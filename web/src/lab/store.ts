@@ -1,12 +1,16 @@
 import { attackerCells, simulate, type Score, type SimRoute } from "../engine/contact";
 import { loadMap, loadTeam } from "../engine/load";
 import { buildPath, STEP, timeRoute, Walker, type BuiltPath, type Timed } from "../engine/route";
-import type { MapData, Preset, Route, RoundResult, Smoke, TeamData } from "../engine/types";
+import type { MapData, Preset, Route, RoundResult, Smoke, TeamData, TeamPreset } from "../engine/types";
 import type { SearchResult } from "../engine/search";
 
 export interface Filters {
   recentOnly: boolean;
   operatorOnly: boolean;
+  /** only these round keys (from a Scout finding) */
+  subset: { keys: string[]; label: string } | null;
+  /** only rounds strictly before this date (Black Box: what the opponent had shown before the match) */
+  before: { date: string; series: string; label: string } | null;
 }
 
 export interface Plan {
@@ -50,7 +54,7 @@ export class LabStore {
   team: TeamData | null = null;
   teamId = "";
   mapName = "";
-  filters: Filters = { recentOnly: false, operatorOnly: false };
+  filters: Filters = { recentOnly: false, operatorOnly: false, subset: null, before: null };
   include = new Uint8Array(0);
   plans: Plan[] = [];
   active = 0; // which plan is being edited (team mode)
@@ -58,6 +62,8 @@ export class LabStore {
   smokes: Smoke[] = [];
   results: RoundResult[] = [];
   score: Score = { clean: 0, crashed: 0, short: 0, tested: 0, rate: 0 };
+  /** team mode: several routes at once */
+  teamStats: { entry: number; reached: number; seen: number; tested: number; rate: number; firstCaught: number[]; medianContact: number | null } | null = null;
   /** best clean rate found by Improve this attack, on unseen rounds */
   ceiling: number | null = null;
   playback: Playback = { mode: "idle", t: 0, real: 0, id: 0 };
@@ -131,6 +137,38 @@ export class LabStore {
     this.emit();
   }
 
+  /** Open a map + opponent with a filter, from Scout or Black Box. */
+  async send(opts: { map: string; team: string; filters?: Partial<Filters>; route?: Route }) {
+    this.filters = { recentOnly: false, operatorOnly: false, subset: null, before: null, ...opts.filters };
+    if (opts.map !== this.mapName || !this.map) {
+      this.loading = true;
+      this.emit();
+      this.map = await loadMap(opts.map);
+      this.walker = new Walker(this.map);
+      this.mapName = opts.map;
+    }
+    this.team = await loadTeam(this.map, opts.team);
+    this.teamId = opts.team;
+    this.selectedRound = -1;
+    this.applyFilters();
+    if (opts.route) {
+      this.plans = [this.makePlan(opts.route)];
+      this.active = 0;
+      this.presetId = null;
+      this.smokes = [];
+      this.ceiling = null;
+      this.search = { phase: "idle", result: null, original: null, originalXY: null, t: 0, error: null };
+      this.evalSet = "all";
+      this.recompute();
+    } else {
+      this.loadPreset(this.map.presets[0], false);
+    }
+    this.loading = false;
+    this.emit();
+    window.location.hash = "#/lab";
+    window.setTimeout(() => this.launch(), 500);
+  }
+
   selectRound(r: number) {
     this.selectedRound = r;
     this.emit();
@@ -169,17 +207,32 @@ export class LabStore {
     this.include = new Uint8Array(R);
     const last = team.rounds.reduce((m, r) => (r.date > m ? r.date : m), "");
     const cutoff = new Date(new Date(last).getTime() - RECENT_DAYS * 86400e3).toISOString();
+    const subset = this.filters.subset ? new Set(this.filters.subset.keys) : null;
     for (let r = 0; r < R; r++) {
       const m = team.rounds[r];
       if (this.filters.recentOnly && m.date < cutoff) continue;
       if (this.filters.operatorOnly && !m.op) continue;
+      if (subset && !subset.has(m.key)) continue;
+      if (this.filters.before && !(m.series !== this.filters.before.series && m.date.slice(0, 10) < this.filters.before.date.slice(0, 10))) continue;
       this.include[r] = 1;
     }
     this.results = Array.from({ length: R }, () => ({ outcome: "clean", step: -1, defender: -1, route: -1 }));
   }
 
+  /** Where the current plan came from, in words. */
+  originTitle = "";
+
+  get planTitle(): string {
+    const p = this.map?.presets.find((x) => x.id === this.presetId) ?? this.map?.teamPresets?.find((x) => x.id === this.presetId);
+    if (p) return p.title;
+    if (this.search.phase === "done" && this.originTitle) return `${this.originTitle}, improved`;
+    if (this.originTitle) return `${this.originTitle}, edited`;
+    return this.plans.length > 1 ? `${this.plans.length}-player plan` : "Your route";
+  }
+
   loadPreset(p: Preset, emit = true) {
     this.presetId = p.id;
+    this.originTitle = p.title;
     this.plans = [this.makePlan({ leave: p.leave, points: p.points.map((q) => ({ ...q })) })];
     this.active = 0;
     this.smokes = [];
@@ -189,6 +242,48 @@ export class LabStore {
     this.selectedPoint = -1;
     this.recompute();
     if (emit) this.emit();
+  }
+
+  loadTeamPreset(tp: TeamPreset) {
+    this.presetId = tp.id;
+    this.originTitle = tp.title;
+    this.plans = tp.routes.map((r) => this.makePlan({ leave: r.leave, points: r.points.map((q) => ({ ...q })) }));
+    this.active = 0;
+    this.smokes = [];
+    this.ceiling = null;
+    this.search = { phase: "idle", result: null, original: null, originalXY: null, t: 0, error: null };
+    this.evalSet = "all";
+    this.selectedPoint = -1;
+    this.recompute();
+    this.emit();
+  }
+
+  addPlayer() {
+    if (!this.map || this.plans.length >= 5) return;
+    // start from a real route to a different site than the ones already planned, if there is one
+    const used = new Set(this.plans.map((p) => p.route.points[p.route.points.length - 1]));
+    const pick = this.map.presets.find((p) => !this.plans.some((q) => Math.hypot(q.route.points.at(-1)!.x - p.points.at(-1)!.x, q.route.points.at(-1)!.y - p.points.at(-1)!.y) < 500)) ?? this.map.presets[0];
+    void used;
+    this.plans.push(this.makePlan({ leave: pick.leave, points: pick.points.map((q) => ({ ...q })) }));
+    this.active = this.plans.length - 1;
+    this.presetId = null;
+    this.recompute();
+    this.emit();
+  }
+
+  removePlayer(i: number) {
+    if (this.plans.length <= 1) return;
+    this.plans.splice(i, 1);
+    this.active = Math.min(this.active, this.plans.length - 1);
+    this.presetId = null;
+    this.recompute();
+    this.emit();
+  }
+
+  setActive(i: number) {
+    this.active = i;
+    this.selectedPoint = -1;
+    this.emit();
   }
 
   makePlan(route: Route): Plan {
@@ -313,6 +408,30 @@ export class LabStore {
     } else {
       this.score = score;
     }
+    this.teamStats = this.plans.length > 1 ? this.computeTeamStats() : null;
+  }
+
+  /** Team metric: did the team reach the site before anyone was seen? */
+  private computeTeamStats() {
+    const team = this.team!;
+    const entry = Math.min(...this.plans.map((p) => p.timed.arrive[p.timed.arrive.length - 1] ?? p.timed.end));
+    let reached = 0;
+    let seen = 0;
+    const firstCaught = this.plans.map(() => 0);
+    const contacts: number[] = [];
+    this.results.forEach((res, r) => {
+      if (!this.incl[r]) return;
+      const t = res.outcome === "crash" ? res.step * STEP : Infinity;
+      if (res.outcome === "crash") {
+        firstCaught[res.route]++;
+        contacts.push(t);
+      }
+      if (t < entry) seen++;
+      else if (team.rounds[r].end >= entry) reached++;
+    });
+    contacts.sort((a, b) => a - b);
+    const tested = reached + seen;
+    return { entry, reached, seen, tested, rate: tested ? reached / tested : 0, firstCaught, medianContact: contacts.length ? contacts[Math.floor(contacts.length / 2)] : null };
   }
 
   /** Run "Improve this attack" in a worker. */
@@ -407,3 +526,6 @@ export class LabStore {
 }
 
 export const lab = new LabStore();
+
+// handy for scripted checks and the demo recorder
+(globalThis as unknown as { __lab: LabStore }).__lab = lab;

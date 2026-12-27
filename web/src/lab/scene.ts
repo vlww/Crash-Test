@@ -135,8 +135,15 @@ export class LabScene {
 
   // ---------- frame loop ----------
 
+  paused = false;
+
   private frame = (now: number) => {
     this.raf = requestAnimationFrame(this.frame);
+    if (this.paused || this.canvas.clientWidth === 0) {
+      this.last = now;
+      return;
+    }
+    if (this.layout.w !== this.canvas.clientWidth || this.layout.h !== this.canvas.clientHeight) this.resize();
     const dt = Math.min(0.05, this.last ? (now - this.last) / 1000 : 0.016);
     this.last = now;
     this.time += dt;
@@ -206,7 +213,7 @@ export class LabScene {
       if (s.search.t >= SEARCH_TOTAL) s.finishSearch();
     }
     const score = s.score;
-    let target = score.rate;
+    let target = s.teamStats ? s.teamStats.rate : score.rate;
     if (pb.mode === "flying") target = score.tested ? Math.min(1, flying / score.tested) : 0;
     if (s.search.phase === "animating" && s.search.result) target = this.searchAltitude(s.search.t);
     this.alt += (target - this.alt) * Math.min(1, dt * (pb.mode === "flying" ? 10 : 4));
@@ -444,6 +451,17 @@ export class LabScene {
         next += every;
       }
       acc += seg;
+    }
+    if (s.plans.length > 1) {
+      const last = plan.route.points[plan.route.points.length - 1];
+      const [ex, ey] = view.toScreen(last.x, last.y);
+      ctx.fillStyle = active ? INK : "rgba(11,31,77,0.7)";
+      ctx.fillRect(ex + 6, ey - 20, 16, 16);
+      ctx.fillStyle = "#fff";
+      ctx.font = `800 11px "Archivo Variable", sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(i + 1), ex + 14, ey - 12);
     }
     if (!active) return;
     // waypoints

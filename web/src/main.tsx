@@ -3,10 +3,10 @@ import { createRoot } from "react-dom/client";
 import "@fontsource-variable/archivo/wdth.css";
 import "@fontsource/departure-mono/400.css";
 import "./styles.css";
-import { Lab } from "./lab/Lab";
+import { App } from "./App";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <Lab />
+    <App />
   </StrictMode>,
 );

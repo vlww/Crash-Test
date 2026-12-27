@@ -18,7 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import config, geo, routes, sight, tracks
+from . import config, geo, routes, scout, sight, tracks
 
 TRACK_STEP = 0.5
 TRACK_T = 100.0
@@ -138,6 +138,25 @@ def build_map(mapname: str, out_root: Path = config.BUILD_DIR, log=print) -> dic
     presets.sort(key=lambda p: -p["count"])
     log(f"[{mapname}] presets: " + "; ".join(f"{p['title']} ({p['count']})" for p in presets))
 
+    # team presets: real executes where at least four attackers reached the same site together
+    by_round = defaultdict(list)
+    for p in site_paths:
+        by_round[(p["round"], p["site"])].append(p)
+    team_presets = []
+    for site in sorted({s["letter"] for s in sites}):
+        cands = [(k, v) for k, v in by_round.items() if k[1] == site and len(v) >= 4 and min(x["density"] for x in v) >= 0.6]
+        if not cands:
+            continue
+        med = float(np.median([np.median([x["t_site"] for x in v]) for _k, v in cands]))
+        spread = lambda v: max(x["t_site"] for x in v) - min(x["t_site"] for x in v)
+        (rkey, _s), members = min(cands, key=lambda kv: abs(float(np.median([x["t_site"] for x in kv[1]])) - med) + 0.5 * spread(kv[1]))
+        members = sorted(members, key=lambda x: x["t_site"])[:5]
+        team_presets.append({
+            "id": f"{mapname}-team-{site}", "title": f"Five-player hit on {site}", "site": site, "source": rkey,
+            "executes": len(cands), "routes": [{"agent": m["agent"], **routes.route_from_path(walk, m["path"])} for m in members],
+        })
+    log(f"[{mapname}] team presets: " + "; ".join(f"{t['title']} ({t['executes']} real executes)" for t in team_presets))
+
     # library for "Improve this attack": diverse real routes per site (dates kept for honesty)
     rng = np.random.default_rng(7)
     lib = []
@@ -157,8 +176,10 @@ def build_map(mapname: str, out_root: Path = config.BUILD_DIR, log=print) -> dic
 
     # per-team defensive rounds
     by_team = defaultdict(list)
+    att_by_team = defaultdict(list)
     for r in rounds:
         by_team[r.defense_team].append(r)
+        att_by_team[r.attack_team].append(r)
     teams = []
     for tid, rs in sorted(by_team.items(), key=lambda kv: -len(kv[1])):
         if len(rs) < MIN_TEAM_ROUNDS:
@@ -169,6 +190,13 @@ def build_map(mapname: str, out_root: Path = config.BUILD_DIR, log=print) -> dic
         (out / "teams" / f"{tid}.bin").write_bytes(arr.astype("<i2").tobytes())
         (out / "teams" / f"{tid}.json").write_text(json.dumps({"team": tid, "rounds": meta}, separators=(",", ":")))
         name = Counter(r.team_names.get(tid, "") for r in rs).most_common(1)[0][0]
+        abil = scout.team_abilities(tid, rs, att_by_team.get(tid, []), names)
+        fnd = scout.findings(name, rs, rounds, sites, names, abil, mapname)
+        (out / "teams" / f"{tid}.scout.json").write_text(json.dumps({
+            "team": tid, "name": name, "abilities": abil, "findings": fnd,
+            "operator": scout.operator_profile(rs, names),
+            "attackRounds": len(att_by_team.get(tid, [])), "defenseRounds": len(rs),
+        }, separators=(",", ":")))
         teams.append({"id": tid, "name": name, "rounds": len(rs), "games": len({r.game_id for r in rs}),
                       "first": rs[0].date[:10], "last": rs[-1].date[:10],
                       "events": sorted({r.event.split(" - ")[0] for r in rs}),
@@ -199,6 +227,7 @@ def build_map(mapname: str, out_root: Path = config.BUILD_DIR, log=print) -> dic
         "sight": {"shots": learned["shots"], "threshold": tau, "minRate": sight.MIN_RATE,
                   "exposureHours": round(learned["exposure_hours"]), "density": round(float(vis.mean()), 4)},
         "presets": presets,
+        "teamPresets": team_presets,
         "library": lib,
         "teams": teams,
         "league": league,

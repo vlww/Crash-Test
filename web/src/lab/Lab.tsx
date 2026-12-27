@@ -6,13 +6,14 @@ import { describeChange } from "./describe";
 import { nearestCallout } from "./danger";
 import { STEP } from "../engine/route";
 import type { Route } from "../engine/types";
+import { Header } from "../ui/Header";
 
 const DEFAULT_MAP = "haven";
 const DEFAULT_TEAM = "96"; // G2 Esports
 const MAPS = ["haven", "lotus", "pearl"];
 let opened = false;
 
-export function Lab() {
+export function Lab({ visible = true }: { visible?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sceneRef = useRef<LabScene | null>(null);
   const bigRef = useRef<HTMLSpanElement>(null);
@@ -20,7 +21,14 @@ export function Lab() {
   const [size, setSize] = useState({ w: window.innerWidth, h: window.innerHeight });
   const [drawMode, setDrawMode] = useState(false);
   const [presetsOpen, setPresetsOpen] = useState(false);
+  const [reporting, setReporting] = useState(false);
   useSyncExternalStore(lab.subscribe, lab.getVersion);
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
+  useEffect(() => {
+    if (sceneRef.current) sceneRef.current.paused = !visible;
+    if (visible) window.setTimeout(() => sceneRef.current?.resize(), 0);
+  }, [visible]);
 
   const setDraw = (on: boolean) => {
     setDrawMode(on);
@@ -60,6 +68,7 @@ export function Lab() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (!visibleRef.current) return;
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "SELECT" || tag === "INPUT" || tag === "TEXTAREA") return;
       const plan = lab.plan;
@@ -102,6 +111,7 @@ export function Lab() {
     if (sr.phase === "animating" && sr.result) {
       lineRef.current.textContent = `Best so far on ${sr.result.split.trainCount} older rounds`;
     } else if (f.mode === "flying") lineRef.current.textContent = `${f.flying} of ${f.tested} rounds still clean at ${fmtTime(f.simT)}`;
+    else if (lab.teamStats) lineRef.current.textContent = `Reached the site unseen in ${lab.teamStats.reached} of ${lab.teamStats.tested} rounds`;
     else lineRef.current.textContent = `${f.clean} of ${f.tested} ${lab.evalSet === "unseen" ? "unseen " : ""}rounds stayed clean`;
   };
 
@@ -255,17 +265,9 @@ export function Lab() {
   return (
     <div className="app">
       <canvas ref={canvasRef} className="stage" aria-label="Map with your attack route and the opponent's recorded rounds" />
-      <header className="header">
-        <a className="wordmark wide" href="#/lab" aria-label="Crash Test">
-          <Mark /> CRASH TEST
-        </a>
-        <nav className="nav" aria-label="Sections">
-          <a href="#/lab" aria-current="page">Lab</a>
-          <a href="#/blackbox">Black Box</a>
-          <a href="#/scout">Scout</a>
-          <a href="#/how">How it works</a>
-        </nav>
-        {map && (
+      <Header
+        page="lab"
+        right={map && (
           <div className="matchup">
             <span>Your attack on</span>
             <select aria-label="Map" value={lab.mapName} onChange={(e) => lab.setMap(e.target.value)}>
@@ -283,13 +285,13 @@ export function Lab() {
             </select>
           </div>
         )}
-      </header>
+      />
 
       {map && plan && (
         <div className="maptools" style={{ left: L.map.x + 4, top: L.header + 2 }}>
           <div className="picker">
             <button className="picker-btn" aria-expanded={presetsOpen} onClick={() => setPresetsOpen(!presetsOpen)}>
-              <span className="dim">Plan</span> <b>{preset ? preset.title : lab.beatIt ? "Your route" : "Custom route"}</b> <span aria-hidden="true">▾</span>
+              <span className="dim">Plan</span> <b>{preset ? preset.title : map.teamPresets?.find((t) => t.id === lab.presetId)?.title ?? (lab.plans.length > 1 ? `${lab.plans.length} players` : lab.beatIt ? "Your route" : "Custom route")}</b> <span aria-hidden="true">▾</span>
             </button>
             {presetsOpen && (
               <div className="picker-menu" role="menu">
@@ -301,12 +303,30 @@ export function Lab() {
                     <span className="p">{p.path}</span>
                   </button>
                 ))}
+                {(map.teamPresets ?? []).length > 0 && <div className="picker-head">Real five-player executes</div>}
+                {(map.teamPresets ?? []).map((tp) => (
+                  <button key={tp.id} role="menuitem" className="preset" aria-pressed={lab.presetId === tp.id} onClick={() => { lab.loadTeamPreset(tp); setPresetsOpen(false); lab.launch(); }}>
+                    <span className="t">{tp.title}</span>
+                    <span className="n">{tp.routes.length} players</span>
+                    <span className="p">One of {tp.executes} real rounds where four or more attackers reached {tp.site} together</span>
+                  </button>
+                ))}
                 <button role="menuitem" className="preset" onClick={() => { setPresetsOpen(false); setDraw(true); }}>
                   <span className="t">Draw your own…</span>
                 </button>
               </div>
             )}
           </div>
+          {lab.filters.subset && (
+            <button className="chip on" onClick={() => lab.setFilters({ subset: null })} aria-label="Remove this filter">
+              Attacking into: {lab.filters.subset.label} ✕
+            </button>
+          )}
+          {lab.filters.before && (
+            <button className="chip on" onClick={() => lab.setFilters({ before: null })} aria-label="Remove this filter">
+              {lab.filters.before.label} ✕
+            </button>
+          )}
           <label className="chip">
             <input type="checkbox" checked={lab.filters.recentOnly} onChange={(e) => lab.setFilters({ recentOnly: e.target.checked })} />
             Last 6 months only
@@ -363,10 +383,41 @@ export function Lab() {
             <div className="btn-row">
               <button className="btn small" aria-pressed={drawMode} onClick={() => setDraw(!drawMode)} title="D">Draw route</button>
               <button className="btn small" onClick={dropSmoke} title="S">Drop smoke</button>
+              <button className="btn small" disabled={flying || reporting} onClick={async () => {
+                setReporting(true);
+                try {
+                  const { downloadReport } = await import("../report/report");
+                  await downloadReport(lab);
+                } finally {
+                  setReporting(false);
+                }
+              }}>{reporting ? "Writing…" : "Crash report PDF"}</button>
               {lab.smokes.length > 0 && (
                 <button className="btn small" onClick={() => lab.removeSmoke(lab.selectedSmoke >= 0 ? lab.selectedSmoke : lab.smokes.length - 1)}>Remove smoke</button>
               )}
             </div>
+            {lab.teamStats && (
+              <div className="team-block">
+                <div className="section-title">Who gets caught first</div>
+                {lab.plans.map((p, i) => (
+                  <div key={i} className={`team-row${i === lab.active ? " on" : ""}`}>
+                    <button className="team-pick" aria-pressed={i === lab.active} onClick={() => lab.setActive(i)}>
+                      <span className="badge">{i + 1}</span> {nearestCallout(map, p.route.points.at(-1)!.x, p.route.points.at(-1)!.y).name}
+                    </button>
+                    <span className="mono">{lab.teamStats!.firstCaught[i]} rounds</span>
+                    <button className="x" aria-label={`Remove player ${i + 1}`} onClick={() => lab.removePlayer(i)}>✕</button>
+                  </div>
+                ))}
+                <p className="note">
+                  First contact at {lab.teamStats.medianContact !== null ? fmtTime(lab.teamStats.medianContact) : "–"} in a typical round. With five players almost every round has some
+                  contact, so the team number is the share of rounds where nobody was seen before the first player reached the end of their route
+                  ({fmtTime(lab.teamStats.entry)}).
+                </p>
+              </div>
+            )}
+            {lab.plans.length < 5 && (
+              <button className="btn small" onClick={() => lab.addPlayer()}>+ Add a player ({lab.plans.length} of 5)</button>
+            )}
             {lab.smokes.length > 0 && (
               <p className="note">Smoke is modelled: it blocks sight lines through it for 15 s, starting shortly before you pass it. The recorded defenders didn't react to it.</p>
             )}
@@ -407,15 +458,6 @@ function fmtDate(iso: string) {
 function fmtMonth(iso?: string) {
   if (!iso) return "";
   return new Date(iso).toLocaleDateString("en-US", { month: "short", year: "numeric" });
-}
-
-function Mark() {
-  return (
-    <svg width="26" height="26" viewBox="0 0 13 13" aria-hidden="true">
-      <path d="M1 9h2v2H1zM3 7h2v2H3zM5 5h2v2H5zM7 3h2v2H7zM9 1h2v2H9z" fill="#fff" />
-      <path d="M9 9h2v2H9zM7 7h2v2H7z" fill="#FF4B2B" />
-    </svg>
-  );
 }
 
 /** A freehand sketch (world coords) to a route: simplify to waypoints, snap to walkable ground. */

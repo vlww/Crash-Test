@@ -34,6 +34,15 @@ for (const step of stepsArg.split(",").filter(Boolean)) {
     const file = path.join(out, `${arg}-${w}x${h}.png`);
     await page.screenshot({ path: file });
     console.log(file);
+  } else if (kind === "download") {
+    const [sel, name] = arg.split("=>");
+    const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 30000 }), page.click(sel)]);
+    const file = path.join(out, name);
+    await dl.saveAs(file);
+    console.log(file);
+  } else if (kind === "scroll") {
+    await page.evaluate((y) => { const el = document.querySelector(".page"); if (el) el.scrollTo(0, y); else window.scrollTo(0, y); }, Number(arg));
+    await page.waitForTimeout(400);
   } else if (kind === "eval") {
     console.log(await page.evaluate(arg));
   }

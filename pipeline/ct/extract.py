@@ -140,6 +140,7 @@ class RoundBuilder:
         self.end = None
         self.winner_team = None
         self.closed = False
+        self.buy_start = None
 
     def rel(self, t: float) -> float:
         return round(t - self.t0, 3)
@@ -150,7 +151,7 @@ class RoundBuilder:
 
     def add(self, ev: Ev, stats: Counter) -> None:
         t = self.rel(ev.t)
-        if not self.closed:
+        if not self.closed and t >= 0:
             for pid, (x, y) in ev.positions.items():
                 pl = self.players.get(pid)
                 if pl is None or not self.alive_at(pid):
@@ -228,6 +229,7 @@ class RoundBuilder:
             "defuse": self.defuse,
             "explode": self.explode,
             "abilities": self.abilities,
+            "buy_start": self.buy_start,
         }
 
 
@@ -245,7 +247,16 @@ def extract_series(series_id: str, data_dir: Path = config.DATA_DIR, games_meta:
     stats: Counter = Counter()
     rounds_by_game: dict[str, list[RoundBuilder]] = {}
     cur: RoundBuilder | None = None
+    buy_phase: list[Ev] = []  # ability casts during the buy phase (traps are mostly placed here)
+    buy_start: float | None = None
     for ev in events:
+        if ev.type == "round-started-freezetime":
+            buy_phase = []
+            buy_start = ev.t
+            continue
+        if ev.type == "player-used-ability" and cur is None and buy_start is not None:
+            buy_phase.append(ev)
+            continue
         if ev.type == "round-ended-freezetime":
             ss = ev.event.get("seriesState") or {}
             game = _current_game(ss)
@@ -253,6 +264,12 @@ def extract_series(series_id: str, data_dir: Path = config.DATA_DIR, games_meta:
                 stats["freeze_without_game"] += 1
                 continue
             cur = RoundBuilder(ev, game)
+            cur.buy_start = round(buy_start - ev.t, 3) if buy_start is not None else None
+            for b in buy_phase:
+                if b.game_id in (None, cur.game_id):
+                    cur.add(b, stats)
+            buy_phase = []
+            buy_start = None
             rounds_by_game.setdefault(cur.game_id, []).append(cur)
             continue
         if cur is None:
@@ -274,6 +291,11 @@ def extract_series(series_id: str, data_dir: Path = config.DATA_DIR, games_meta:
             supp_by_event[c["grid_event_id"]] = c
     stats["supp_casts"] = len(supp)
     stats["supp_joined"] = len(supp_by_event)
+    supp_extra: dict[str, list[dict]] = {}
+    for c in supp:
+        if not c.get("in_grid") and c.get("quality") in ("ok", "missing_after", "missing_before"):
+            c["_t"] = parse_time(c["occurred_at"])
+            supp_extra.setdefault(c["game_id"], []).append(c)
 
     out_games = []
     for gid, rbs in rounds_by_game.items():
@@ -325,6 +347,19 @@ def extract_series(series_id: str, data_dir: Path = config.DATA_DIR, games_meta:
                                     pl["s"].append([ft, _r(fr["position"]["x"]), _r(fr["position"]["y"])])
                                     stats["supp_samples"] += 1
                 abil_out.append(rec)
+            # casts only the supplement knows about (mostly buy-phase signatures)
+            lo = (rb.buy_start if rb.buy_start is not None else -35.0)
+            hi = rb.end if rb.end is not None else 100.0
+            for c in supp_extra.get(gid, []):
+                tt = round(c["_t"] - rb.t0, 3)
+                if lo <= tt <= hi and c.get("interpolated"):
+                    ip = c["interpolated"]
+                    abil_out.append({"t": tt, "p": c["player_id"], "a": c.get("ability"), "x": _r(ip["position"]["x"]),
+                                     "y": _r(ip["position"]["y"]), "z": _r(ip["position"]["z"]),
+                                     "vx": round(ip["view"]["x"], 3), "vy": round(ip["view"]["y"], 3), "vz": round(ip["view"]["z"], 3),
+                                     "slot": c.get("slot"), "q": c.get("quality"), "src": "supp-only"})
+                    stats["supp_only_casts"] += 1
+            abil_out.sort(key=lambda a: a["t"])
             rj["abilities"] = abil_out
             for pl in rj["players"]:
                 s = sorted(pl["s"], key=lambda r: r[0])

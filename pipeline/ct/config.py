@@ -13,7 +13,7 @@ SERIES_CACHE = CACHE_DIR / "series"
 BUILD_DIR = OUT_DIR / "build"
 
 # Bump when the per-series extract format or logic changes; stale cache files are rebuilt.
-EXTRACT_VERSION = 3
+EXTRACT_VERSION = 4
 
 MAPS = ("haven", "lotus", "pearl")
 

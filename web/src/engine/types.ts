@@ -46,6 +46,15 @@ export interface Preset extends Route {
   sourcePlayer: string;
 }
 
+export interface TeamPreset {
+  id: string;
+  title: string;
+  site: string;
+  source: string;
+  executes: number;
+  routes: (Route & { agent: string })[];
+}
+
 export interface LibraryRoute extends Route {
   site: string;
   date: string;
@@ -79,6 +88,7 @@ export interface MapJson {
   callouts: Callout[];
   sight: { shots: number; threshold: number; density: number };
   presets: Preset[];
+  teamPresets?: TeamPreset[];
   library: LibraryRoute[];
   teams: TeamInfo[];
   league: { defenseRounds: number; games: number; opRate: number; attackWin: number };

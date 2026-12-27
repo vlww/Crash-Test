@@ -1,0 +1,35 @@
+import { lazy, Suspense, useEffect, useState } from "react";
+import { Lab } from "./lab/Lab";
+import type { Page } from "./ui/Header";
+
+const How = lazy(() => import("./pages/How").then((m) => ({ default: m.How })));
+const Scout = lazy(() => import("./pages/Scout").then((m) => ({ default: m.Scout })));
+const BlackBox = lazy(() => import("./pages/BlackBox").then((m) => ({ default: m.BlackBox })));
+
+function pageFromHash(): Page {
+  const h = window.location.hash.replace(/^#\/?/, "").split("?")[0];
+  return (["lab", "blackbox", "scout", "how"] as Page[]).includes(h as Page) ? (h as Page) : "lab";
+}
+
+export function App() {
+  const [page, setPage] = useState<Page>(pageFromHash());
+  useEffect(() => {
+    const on = () => setPage(pageFromHash());
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  useEffect(() => {
+    document.title = { lab: "Crash Test", blackbox: "Black Box · Crash Test", scout: "Scout · Crash Test", how: "How it works · Crash Test" }[page];
+  }, [page]);
+  return (
+    <Suspense fallback={<div className="loading">Loading…</div>}>
+      {/* the Lab stays mounted so its state survives a trip to another page */}
+      <div style={{ display: page === "lab" ? "contents" : "none" }}>
+        <Lab visible={page === "lab"} />
+      </div>
+      {page === "how" && <How />}
+      {page === "scout" && <Scout />}
+      {page === "blackbox" && <BlackBox />}
+    </Suspense>
+  );
+}
