@@ -40,6 +40,10 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | flying | {left} of {total} rounds |
 | usuallySpots | {team} usually spots you at {place}. |
 | rarelySpots | {team} rarely spots you on this route. |
+| tooLate | Most rounds are over before you get going. |
+| tooLateLine | Leave earlier or wait less, then launch again. |
+| tooShort | This route is too short to test. |
+| tooShortLine | Drag the end further from the start. |
 | howFar | On average you get {pct}% of the way to the site before they spot you. |
 | strip | Where they spot you |
 | stripStart | Start |

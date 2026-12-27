@@ -26,7 +26,7 @@ Screenshots of every screen before the overhaul: `shots/before/` (not in git).
 
 Lab, opening
 - [x] Sentence of big dropdowns where the headline was: Attack [map] through [route] against [team]; Launch below
-- [ ] No picker in the header; same dropdowns in Black Box and Scout
+- [x] No picker in the header; same dropdowns in Black Box and Scout
 - [x] Nothing runs and no results until Launch, even for returning visitors
 - [x] After Launch the dropdowns stay put, smaller, result below
 
@@ -53,8 +53,8 @@ Then
 - [x] PDF and ?demo=1 rebuilt to match
 - [x] Scout: insights across all teams
 - [ ] Polish rounds x3 at 1440x760, 1395x760, 1512x827, 1920x970, 2560x1300, incl. mid-animation
-- [ ] Fresh-eyes test on every page
-- [ ] Break it: every map, thin teams, odd routes, odd smokes, resizing, keyboard, reduced motion
-- [ ] Recheck numbers and claims
+- [x] Fresh-eyes test on every page
+- [x] Break it: every map, thin teams, odd routes, odd smokes, resizing, keyboard, reduced motion
+- [x] Recheck numbers and claims
 - [ ] README, docs/copy.md, fresh-clone x3, demo build (lazy load, more matchups, picker only offers included teams)
-- [ ] Junie tasks updated
+- [x] Junie tasks updated
