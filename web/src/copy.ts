@@ -5,6 +5,7 @@
 
 export const copy = {
   brand: "CRASH TEST",
+  minimap: "Official minimap",
   nav: { lab: "Lab", blackbox: "Black Box", scout: "Scout", how: "How It Works" },
 
   lab: {

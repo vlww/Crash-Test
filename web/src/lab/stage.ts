@@ -8,6 +8,7 @@ import { copy } from "../copy";
 import { defenderPos } from "./danger";
 import type { LabStore } from "./store";
 import { fz, uiScale } from "../ui/scale";
+import { drawMinimap } from "../render/minimap";
 
 export const INK = "#0B1F4B";
 export const SPOT = "#FF6A1F";
@@ -341,6 +342,7 @@ export class Stage {
     this.ensure();
     const view = this.view!;
     if (this.island) ctx.drawImage(this.island.canvas as HTMLCanvasElement, 0, 0, L.w, L.h);
+    drawMinimap(ctx, view, s.map);
     this.drawSiteLetters(ctx);
     const pb = s.playback;
     const searching = s.search.phase === "animating";

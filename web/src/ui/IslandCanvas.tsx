@@ -3,6 +3,7 @@ import { drawIsland, type IslandLayer } from "../render/island";
 import { mapBounds, View } from "../render/view";
 import type { MapData } from "../engine/types";
 import { fz } from "../ui/scale";
+import { drawMinimap, onMinimapChange } from "../render/minimap";
 
 export interface IslandDraw {
   (ctx: CanvasRenderingContext2D, view: View, t: number): void;
@@ -53,6 +54,7 @@ export function IslandCanvas({ map, draw, animate = true, labels = true, classNa
       ctx.clearRect(0, 0, w, h);
       if (!island || !view) return;
       ctx.drawImage(island.canvas as HTMLCanvasElement, 0, 0, w, h);
+      drawMinimap(ctx, view, map);
       if (labels) {
         ctx.font = `600 ${fz(10.5)}px "Archivo Variable", sans-serif`;
         ctx.textAlign = "center";
@@ -90,7 +92,9 @@ export function IslandCanvas({ map, draw, animate = true, labels = true, classNa
       paint();
     });
     ro.observe(c);
+    const off = onMinimapChange(paint);
     return () => {
+      off();
       cancelAnimationFrame(raf);
       ro.disconnect();
     };
