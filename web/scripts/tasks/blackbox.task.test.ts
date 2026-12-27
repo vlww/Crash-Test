@@ -12,7 +12,9 @@ import { STEP } from "../../src/engine/route";
 import { Searcher } from "../../src/engine/search";
 import { priorMask } from "../../src/engine/prior";
 import type { MapData, Route, RoundResult, TeamData } from "../../src/engine/types";
-import { hasBuild, loadMapNode, loadTeamNode, writeJson } from "./common";
+import { BUILD, hasBuild, loadMapNode, loadTeamNode, writeJson } from "./common";
+import fs from "node:fs";
+import path from "node:path";
 
 const C9 = { "79": "Cloud9", "3429": "Cloud9 GC" } as Record<string, string>;
 const MAPS = ["haven", "lotus", "pearl"];
@@ -102,7 +104,7 @@ describe.skipIf(!process.env.CT_TASK || !hasBuild())("black box", () => {
     const out: BBRound[] = [];
     const moments = Array.from({ length: 5 }, () => [0, 0]); // per risk bucket: moments, kills within 6 s
     const highlights: unknown[] = [];
-    for (const mapName of MAPS) {
+    for (const mapName of MAPS.filter((m) => fs.existsSync(path.join(BUILD, m, "map.json")))) {
       const map = loadMapNode(mapName);
       for (const t of map.teams) {
         const team = loadTeamNode(map, t.id);

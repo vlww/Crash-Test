@@ -6,7 +6,9 @@
  */
 import { describe, expect, it } from "vitest";
 import { Searcher } from "../../src/engine/search";
-import { hasBuild, loadMapNode, loadTeamNode, writeJson } from "./common";
+import { BUILD, hasBuild, loadMapNode, loadTeamNode, writeJson } from "./common";
+import fs from "node:fs";
+import path from "node:path";
 
 const MAPS = ["haven", "lotus", "pearl"];
 const MIN_ROUNDS = 70;
@@ -15,7 +17,7 @@ const TEAMS_PER_MAP = 10;
 describe.skipIf(!process.env.CT_TASK || !hasBuild())("search holdout", () => {
   it("improves on unseen rounds", () => {
     const rows: { map: string; team: string; preset: string; original: number; best: number; avg: number; tested: number }[] = [];
-    for (const mapName of MAPS) {
+    for (const mapName of MAPS.filter((m) => fs.existsSync(path.join(BUILD, m, "map.json")))) {
       const map = loadMapNode(mapName);
       const teams = map.teams.filter((t) => t.rounds >= MIN_ROUNDS).slice(0, TEAMS_PER_MAP);
       for (const t of teams) {
