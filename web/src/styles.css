@@ -1036,7 +1036,7 @@ input {
 .demo-caption {
   position: fixed;
   left: 50%;
-  top: 74px;
+  bottom: 96px;
   transform: translateX(-50%);
   background: var(--ink);
   color: var(--white);

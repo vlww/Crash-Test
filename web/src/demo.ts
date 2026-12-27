@@ -1,7 +1,7 @@
 import { lab } from "./lab/store";
 
 /**
- * ?demo=1 plays a fixed, repeatable sequence for recording the video.
+ * ?demo=1 plays a fixed, repeatable sequence for recording the video (about 2 minutes 30).
  * Effects that use randomness are seeded so every take looks the same.
  */
 export function isDemo(): boolean {
@@ -26,53 +26,57 @@ function waitFor(cond: () => boolean, ms = 20000): Promise<void> {
   });
 }
 
+function scrollHow(step: number) {
+  const el = document.querySelector(".how2-scroll") as HTMLElement | null;
+  el?.scrollTo({ top: el.clientHeight * step, behavior: "smooth" });
+}
+
 export async function runDemo(caption: (text: string) => void) {
   seedRandom();
   await waitFor(() => !!lab.map && !!lab.team && !lab.loading);
+  const presets = () => lab.map!.presets;
   const steps: Step[] = [
-    [0, () => caption("Draw an attack. Launch it against every round G2 really defended on Haven.")],
-    [500, () => lab.launch()],
-    [9500, () => caption("Drag any point and every round re-runs instantly.")],
-    [10200, () => {
-      const p = lab.plan!.route.points;
-      const i = Math.min(3, p.length - 2);
-      lab.movePoint(i, p[i].x - 250, p[i].y + 350);
-    }],
-    [12500, () => caption("Drop a smoke where it gets caught most.")],
-    [13200, () => {
-      const r = lab.results.findIndex((x) => x.outcome === "crash");
-      const plan = lab.plan!;
-      const k = r >= 0 ? lab.results[r].step : Math.floor(plan.timed.steps / 3);
-      lab.addSmoke(plan.timed.pos[2 * k], plan.timed.pos[2 * k + 1]);
+    [0, () => caption("Pick a map, a route and an opponent.")],
+    [3500, () => {
+      caption("Launch runs it against every round G2 really defended.");
       lab.launch();
     }],
-    [22500, () => caption("Improve this attack: hundreds of variations, scored on rounds the search never saw.")],
-    [23000, () => lab.improve()],
-    [34000, () => caption("Every crash is a real round. Click one to replay the moment.")],
-    [34500, () => {
-      const r = lab.results.findIndex((x, i) => lab.incl[i] && x.outcome === "crash");
-      if (r >= 0) lab.selectRound(r);
+    [14000, () => caption("Where they usually spot you, and how far you get.")],
+    [20000, () => {
+      caption("Now try a route to C.");
+      const p = presets().find((x) => x.site === "C") ?? presets()[1];
+      lab.loadPreset(p);
     }],
-    [41000, () => {
-      lab.selectRound(-1);
-      caption("Five players at once: who gets caught first, and when.");
+    [22500, () => lab.launch()],
+    [33000, () => {
+      caption("Improve this attack: hundreds of routes, tested on rounds the search didn't use.");
+      lab.improve();
+    }],
+    [48000, () => caption("Switch between your route and the better one.")],
+    [51000, () => lab.search.phase === "done" && lab.showing === "better" && lab.useOriginal()],
+    [54000, () => lab.search.phase === "done" && lab.useBest()],
+    [58000, () => {
+      caption("Five players at once.");
       const tp = lab.map?.teamPresets?.[0];
       if (tp) lab.loadTeamPreset(tp);
-      lab.launch();
     }],
-    [52000, () => {
-      caption("Scout: where they put utility, and what stands out, with the evidence.");
-      window.location.hash = "#/scout";
-    }],
-    [60000, () => {
-      caption("Black Box: Cloud9's real attacks, against only what each opponent had shown before.");
+    [60000, () => lab.launch()],
+    [72000, () => {
+      caption("Black Box: where a team keeps getting spotted, from its real matches.");
       window.location.hash = "#/blackbox";
     }],
-    [68000, () => {
-      caption("It was never given a map. It learned who can see whom from real kills.");
+    [80000, () => (document.querySelectorAll(".strip-bar")[24] as HTMLElement | undefined)?.click()],
+    [88000, () => {
+      caption("Scout: a team's habits, with the evidence.");
+      window.location.hash = "#/scout";
+    }],
+    [93000, () => (document.querySelector(".habit") as HTMLElement | null)?.click()],
+    [100000, () => {
+      caption("");
       window.location.hash = "#/how";
     }],
-    [80000, () => caption("")],
+    ...Array.from({ length: 9 }, (_, i): Step => [104000 + i * 5000, () => scrollHow(i + 1)]),
+    [152000, () => caption("")],
   ];
   const t0 = performance.now();
   for (const [at, fn] of steps) {

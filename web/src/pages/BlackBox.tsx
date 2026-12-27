@@ -201,7 +201,7 @@ export function BlackBox() {
               </div>
               <Swarm data={data} />
               <RoundStrip data={data} sel={sel} onSel={setSel} />
-              {round && (
+              {round && map?.teams.some((t) => t.id === round.oppId) && (
                 <div className="lab-actions">
                   <button
                     className="btn primary"

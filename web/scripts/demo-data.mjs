@@ -1,4 +1,4 @@
-// Copies the small processed excerpt the hosted demo needs into web/public/data (git-ignored).
+// Copies the processed excerpt the public demo needs into web/public/data (git-ignored).
 // Reads demo.config.json at the repo root. Run before `vite build` (npm run build:demo).
 import fs from "node:fs";
 import path from "node:path";
@@ -7,6 +7,7 @@ const root = path.resolve(import.meta.dirname, "..", "..");
 const src = path.resolve(process.env.CT_DATA_BUILD ?? path.join(root, "data", "build"));
 const dst = path.join(root, "web", "public", "data");
 const cfg = JSON.parse(fs.readFileSync(path.join(root, "demo.config.json"), "utf8"));
+const TOP = ["VCT Americas", "VALORANT Masters"];
 fs.rmSync(dst, { recursive: true, force: true });
 fs.mkdirSync(dst, { recursive: true });
 let bytes = 0;
@@ -16,36 +17,36 @@ const write = (rel, data) => {
   fs.writeFileSync(f, data);
   bytes += Buffer.byteLength(data);
 };
-const keepTeams = {};
-for (const [map, teams] of Object.entries(cfg.maps)) {
-  const mj = JSON.parse(fs.readFileSync(path.join(src, map, "map.json"), "utf8"));
-  mj.teams = mj.teams.filter((t) => teams.includes(t.id));
+const read = (rel) => fs.readFileSync(path.join(src, rel));
+const summary = {};
+for (const map of ["haven", "lotus", "pearl"]) {
+  if (!fs.existsSync(path.join(src, map, "map.json"))) continue;
+  const mj = JSON.parse(read(`${map}/map.json`));
+  const top = mj.teams.filter((t) => t.events.some((e) => TOP.includes(e))).sort((a, b) => b.rounds - a.rounds).slice(0, cfg.teamsPerMap).map((t) => t.id);
+  const keep = new Set([...top, ...cfg.always.filter((id) => mj.teams.some((t) => t.id === id))]);
+  mj.teams = mj.teams.filter((t) => keep.has(t.id));
   const perSite = {};
   mj.library = mj.library.filter((r) => (perSite[r.site] = (perSite[r.site] ?? 0) + 1) <= cfg.libraryRoutesPerSite);
   write(`${map}/map.json`, JSON.stringify(mj));
-  write(`${map}/vis.bin`, fs.readFileSync(path.join(src, map, "vis.bin")));
-  for (const t of teams) {
+  write(`${map}/vis.bin`, read(`${map}/vis.bin`));
+  for (const t of keep)
     for (const ext of ["json", "bin", "scout.json"]) {
-      const f = path.join(src, map, "teams", `${t}.${ext}`);
-      if (fs.existsSync(f)) write(`${map}/teams/${t}.${ext}`, fs.readFileSync(f));
+      const rel = `${map}/teams/${t}.${ext}`;
+      if (fs.existsSync(path.join(src, rel))) write(rel, read(rel));
     }
+  if (cfg.blackBox && fs.existsSync(path.join(src, map, "blackbox", "index.json"))) {
+    const ix = JSON.parse(read(`${map}/blackbox/index.json`));
+    ix.teams = ix.teams.filter((t) => keep.has(t.id));
+    write(`${map}/blackbox/index.json`, JSON.stringify(ix));
+    for (const t of ix.teams) write(`${map}/blackbox/${t.id}.json`, read(`${map}/blackbox/${t.id}.json`));
   }
-  keepTeams[map] = new Set(teams);
+  summary[map] = mj.teams.map((t) => t.name);
 }
-const how = path.join(src, "how.json");
-if (fs.existsSync(how)) {
-  const h = JSON.parse(fs.readFileSync(how, "utf8"));
+if (fs.existsSync(path.join(src, "how.json"))) {
+  const h = JSON.parse(read("how.json"));
   for (const m of Object.values(h.maps)) if (m.killLines) m.killLines = m.killLines.slice(0, cfg.killLines);
   write("how.json", JSON.stringify(h));
 }
-const se = path.join(src, "search-eval.json");
-if (fs.existsSync(se)) write("search-eval.json", JSON.stringify({ summary: JSON.parse(fs.readFileSync(se, "utf8")).summary }));
-const bb = path.join(src, "blackbox.json");
-if (cfg.blackBox && fs.existsSync(bb)) {
-  const b = JSON.parse(fs.readFileSync(bb, "utf8"));
-  b.rounds = b.rounds.filter((r) => keepTeams[r.map]?.has(r.opponentId));
-  const keys = new Set(b.rounds.map((r) => r.key));
-  b.variations = b.variations.filter((v) => keys.has(v.key));
-  write("blackbox.json", JSON.stringify(b));
-}
+if (fs.existsSync(path.join(src, "search-eval.json"))) write("search-eval.json", JSON.stringify({ summary: JSON.parse(read("search-eval.json")).summary }));
 console.log(`demo data: ${(bytes / 1e6).toFixed(1)} MB into ${dst}`);
+for (const [m, names] of Object.entries(summary)) console.log(`  ${m}: ${names.join(", ")}`);

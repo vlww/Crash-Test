@@ -58,12 +58,16 @@ export function describeChange(map: MapData, a: Route, axy: Float64Array, b: Rou
     const f = farthest(axy, bxy);
     if (f.d > 220) out.push(`Go ${Math.round(f.d / 100)} m wider near ${nearestCallout(map, f.x, f.y).name}`);
   }
-  // holds
+  // holds, added up per place
+  const waits = new Map<string, number>();
   b.points.forEach((p) => {
     if (p.hold < 1) return;
     const match = a.points.find((q) => Math.hypot(q.x - p.x, q.y - p.y) < 120 && Math.abs(q.hold - p.hold) < 1);
-    if (!match) out.push(`Wait ${fmt(p.hold)} at ${nearestCallout(map, p.x, p.y).name}`);
+    if (match) return;
+    const at = nearestCallout(map, p.x, p.y).name;
+    waits.set(at, (waits.get(at) ?? 0) + p.hold);
   });
+  for (const [at, s] of waits) out.push(`Wait ${fmt(s)} at ${at}`);
   a.points.forEach((p) => {
     if (p.hold < 1) return;
     const still = b.points.find((q) => Math.hypot(q.x - p.x, q.y - p.y) < 120 && q.hold >= 1);

@@ -50,7 +50,7 @@ Lab, results
 
 Then
 - [x] Black Box, Scout, How It Works rebuilt
-- [ ] PDF and ?demo=1 rebuilt to match
+- [x] PDF and ?demo=1 rebuilt to match
 - [ ] Scout: insights across all teams (league.json is built, not yet shown)
 - [ ] Polish rounds x3 at 1440x760, 1395x760, 1512x827, 1920x970, 2560x1300, incl. mid-animation
 - [ ] Fresh-eyes test on every page

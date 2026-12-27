@@ -1,10 +1,7 @@
 {
-  "note": "Matchups shipped in the hosted demo. Only these processed files are copied; GRID's original files never are.",
-  "maps": {
-    "haven": ["96", "52324"],
-    "lotus": ["97", "1079"],
-    "pearl": ["96", "1079"]
-  },
+  "note": "What the public demo ships. Only processed files are copied; GRID's original files never are. Teams: the top-tier teams with the most rounds on each map, plus the ones listed in 'always'.",
+  "teamsPerMap": 9,
+  "always": ["96", "79", "3429", "1079", "97"],
   "libraryRoutesPerSite": 120,
   "killLines": 5000,
   "blackBox": true
