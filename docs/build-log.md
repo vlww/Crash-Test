@@ -30,3 +30,16 @@ Short factual notes. Tool: Claude Code (Claude Opus 5.5) unless noted.
 - Cloud9 findings checked on later matches (docs/cloud9-findings.md): Cloud9's Lotus attack paths were caught most at A Lobby (194 of 600; older half 83 of 300, newer half 111 of 300); Cloud9 GC's Cypher placed a trapwire from C Site on Haven in 30 of 38 rounds (newer: 9 of 12). Black Box now shows the older/newer check next to its top finding.
 - Reduced motion checked with Playwright's emulation: launch finishes in a few seconds without particles, shake or tumbling squares. Added keyboard waypoint selection (, and .).
 - Fresh-clone run-through (Dec 27): cloned the repo into a temp folder and followed the README for Haven only, with the data repo next to it: `uv sync`, `pytest` (9 passed), extract (1 min 41 s), build (106 s), evaluate, `npm install`, `npm test` (13 passed, 2 task files skipped as intended), both tasks, `vite` dev server; the Lab opened and launched against G2. Lotus and Pearl were not repeated in the clone.
+
+## Overhaul (Dec 27)
+
+- Screenshotted every screen before changing anything (`shots/before/`, not in git); wrote `docs/overhaul.md`.
+- New score: distance covered before first being spotted. Rounds that end, or lose a defender's position for 12 s, are censored; a Kaplan–Meier curve over distance combines them; the headline is the restricted mean share of the route. Python reference and TypeScript still match on the synthetic fixture, now including censoring.
+- Direct exploit test (`web/tests/progress.test.ts`): in a synthetic corridor the old "unseen among finished rounds" score rose from 0% to 37.5% by leaving 45 s late; the distance score did not rise. Improve this attack also caps leave times and holds at the 90th percentile of real pro routes.
+- Tested on later matches (`docs/score-test.md`). Per moment, the old exposure risk predicts real fights better (AUC 0.66–0.69) than the new measure's building block (0.56–0.62). At route level the old score ranks real paths worse than chance (0.38–0.44) and the new one at 0.63–0.72, but that test is flawed: route length alone scores 0.79–0.82, because real paths end at death. Place: the usual spot matched the real first fight 18%/22%/32% vs 17%/11%/14% for always guessing the commonest place.
+- Lab rebuilt: calm first visit, swarm of one plane per round, spotted planes stop, turn orange and fade where they are. The search crashed when a hold variation hit the new cap (returned nothing); fixed. Search planes were invisible (white on white, and they faded within a quarter of each wave); fixed. Routes that double back are no longer generated or suggested.
+- Fresh-eyes test (three new agents, one screenshot each, no context): all three could say what the app is and picked the right button. All three were confused by the unlabeled altitude ruler (removed); two by the strip and "43% of the way" (strip ends now labeled, line now says "before they spot you"); one by whether the three changes all apply ("What changed" label).
+- Repo: `.idea` committed without `workspace.xml` (no personal paths found); `.claude/` ignored and `settings.json` untracked (still used locally); `BRIEF-2.md` ignored. Logo files moved to `web/src/assets/brand/`, favicon from `crash-test-icon.svg`.
+
+## Notes on Air and Junie
+

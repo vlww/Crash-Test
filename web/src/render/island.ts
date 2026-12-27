@@ -15,10 +15,10 @@ export interface IslandTheme {
 }
 
 export const ISLAND: IslandTheme = {
-  floor: "#FBF8F1",
-  floorEdge: "#E3DCCD",
-  blockTop: "#C9D9EE",
-  blockSide: "#8FA9CF",
+  floor: "#FFFDF8",
+  floorEdge: "#E0D8C8",
+  blockTop: "#8FA3CB",
+  blockSide: "#556D9E",
   cliffTop: "#2F67C9",
   cliffBottom: "#173C86",
   shadow: "rgba(8, 28, 78, 0.28)",
@@ -90,7 +90,7 @@ export function drawIsland(map: MapData, view: View, w: number, h: number, dpr: 
   const { outer, holes } = classifyRings(map);
   const sc = view.scale; // px per cm
   const depth = Math.max(10, Math.min(26, 2400 * sc));
-  const lift = Math.max(3, Math.min(8, 700 * sc));
+  const lift = Math.max(4, Math.min(10, 900 * sc));
   const corner = Math.max(2, 120 * sc);
 
   const outerPts = outer.map((i) => screenRing(view, map.outline[i]));

@@ -24,7 +24,7 @@ export function App() {
     if (isDemo()) runDemo(setCaption);
   }, []);
   useEffect(() => {
-    document.title = { lab: "Crash Test", blackbox: "Black Box · Crash Test", scout: "Scout · Crash Test", how: "How it works · Crash Test" }[page];
+    document.title = { lab: "Crash Test", blackbox: "Black Box | Crash Test", scout: "Scout | Crash Test", how: "How It Works | Crash Test" }[page];
   }, [page]);
   return (
     <Suspense fallback={<div className="loading">Loading…</div>}>

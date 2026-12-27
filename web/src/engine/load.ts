@@ -38,6 +38,18 @@ export function decodeMap(j: MapJson, visBuf: ArrayBuffer): MapData {
   };
 }
 
+const mapCache = new Map<string, Promise<MapData>>();
+
+/** loadMap, fetched once per map. */
+export function loadMapCached(name: string): Promise<MapData> {
+  let p = mapCache.get(name);
+  if (!p) {
+    p = loadMap(name);
+    mapCache.set(name, p);
+  }
+  return p;
+}
+
 export async function loadMap(name: string, root = DATA_ROOT): Promise<MapData> {
   const [j, v] = await Promise.all([
     fetch(`${root}/${name}/map.json`).then((r) => {
@@ -70,7 +82,38 @@ export function decodeTeam(map: MapData, meta: { team: string; rounds: TeamData[
       }
     }
   }
-  return { team: meta.team, rounds: meta.rounds, tracks, n, step: map.track.step, defCells };
+  const lostAt = lostTrackTimes(tracks, R, n, map.track.step, unknown, dead);
+  return { team: meta.team, rounds: meta.rounds, tracks, n, step: map.track.step, defCells, lostAt };
+}
+
+/** A defender with no position for this many track steps (4 s beyond the 4 s window: a 12 s gap) is lost. */
+export const LOST_RUN = 8;
+
+/**
+ * When each round loses track of a defender: the start of the first run of LOST_RUN or more
+ * unknown samples for a defender who isn't dead. After that we can't tell whether they'd see you.
+ */
+export function lostTrackTimes(tracks: Int16Array, R: number, n: number, step: number, unknown: number, dead: number, minRun = LOST_RUN): Float32Array {
+  const out = new Float32Array(R).fill(Infinity);
+  for (let r = 0; r < R; r++) {
+    for (let d = 0; d < 5; d++) {
+      const base = (r * 10 + d) * n * 2;
+      let run = 0;
+      for (let s = 0; s < n; s++) {
+        const v = tracks[base + s * 2];
+        if (v === dead) break;
+        if (v === unknown) {
+          run++;
+          if (run === minRun) {
+            const t = (s - minRun + 1) * step;
+            if (t < out[r]) out[r] = t;
+            break;
+          }
+        } else run = 0;
+      }
+    }
+  }
+  return out;
 }
 
 export function cellAt(map: MapData, x: number, y: number, cell = map.grid.cell, cnx = map.grid.cnx, cny = map.grid.cny): number {

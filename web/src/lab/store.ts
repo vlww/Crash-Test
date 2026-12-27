@@ -1,8 +1,10 @@
 import { attackerCells, simulate, type Score, type SimRoute } from "../engine/contact";
-import { loadMap, loadTeam } from "../engine/load";
+import { loadMap, loadMapCached, loadTeam } from "../engine/load";
 import { buildPath, STEP, timeRoute, Walker, type BuiltPath, type Timed } from "../engine/route";
 import type { MapData, Preset, Route, RoundResult, Smoke, TeamData, TeamPreset } from "../engine/types";
 import type { SearchResult } from "../engine/search";
+import { distances, progressOf, type Progress } from "../engine/progress";
+import { nearestCallout } from "./danger";
 
 export interface Filters {
   recentOnly: boolean;
@@ -19,6 +21,43 @@ export interface Plan {
   path: BuiltPath;
   timed: Timed;
   sim: SimRoute;
+  /** cumulative distance per step, and the route length (cm) */
+  dist: Float64Array;
+  length: number;
+}
+
+export interface SpotPlace {
+  place: string;
+  count: number;
+  x: number;
+  y: number;
+}
+
+/** Drop waypoints where a route doubles back on itself (turns of more than 110 degrees). */
+export function straighten(route: Route): Route {
+  let pts = route.points.map((p) => ({ ...p }));
+  for (let pass = 0; pass < 6; pass++) {
+    let removed = false;
+    for (let i = 1; i < pts.length - 1; i++) {
+      const a = pts[i - 1];
+      const b = pts[i];
+      const c = pts[i + 1];
+      const v1x = b.x - a.x;
+      const v1y = b.y - a.y;
+      const v2x = c.x - b.x;
+      const v2y = c.y - b.y;
+      const L = Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y);
+      if (!L) continue;
+      const cos = (v1x * v2x + v1y * v2y) / L;
+      if (cos < Math.cos((110 * Math.PI) / 180) || Math.hypot(v1x, v1y) < 120) {
+        pts = [...pts.slice(0, i), ...pts.slice(i + 1)];
+        removed = true;
+        break;
+      }
+    }
+    if (!removed) break;
+  }
+  return { leave: route.leave, points: pts };
 }
 
 export interface Playback {
@@ -63,6 +102,10 @@ export class LabStore {
   smokes: Smoke[] = [];
   results: RoundResult[] = [];
   score: Score = { clean: 0, crashed: 0, short: 0, tested: 0, rate: 0 };
+  /** the headline: how far you get before they spot you */
+  progress: Progress | null = null;
+  /** where they spot you, most common first */
+  spots: SpotPlace[] = [];
   /** team mode: several routes at once */
   teamStats: {
     entry: number;
@@ -91,6 +134,8 @@ export class LabStore {
   private reqId = 0;
   loading = true;
   error: string | null = null;
+  /** has this visitor launched before (they get the tools straight away) */
+  launched = false;
   version = 0;
   private listeners = new Set<Listener>();
 
@@ -113,6 +158,7 @@ export class LabStore {
     try {
       if (mapName !== this.mapName || !this.map) {
         this.map = await loadMap(mapName);
+        this.map.presets = this.map.presets.map((p) => ({ ...p, ...straighten(p) }));
         this.walker = new Walker(this.map);
         this.mapName = mapName;
       }
@@ -135,6 +181,7 @@ export class LabStore {
     this.loading = true;
     this.emit();
     this.map = await loadMap(mapName);
+    this.map.presets = this.map.presets.map((p) => ({ ...p, ...straighten(p) }));
     this.walker = new Walker(this.map);
     this.mapName = mapName;
     const keep = this.map.teams.find((t) => t.id === this.teamId);
@@ -149,12 +196,13 @@ export class LabStore {
   }
 
   /** Open a map + opponent with a filter, from Scout or Black Box. */
-  async send(opts: { map: string; team: string; filters?: Partial<Filters>; route?: Route }) {
+  async send(opts: { map: string; team: string; filters?: Partial<Filters>; route?: Route; launch?: boolean }) {
     this.filters = { recentOnly: false, operatorOnly: false, subset: null, before: null, ...opts.filters };
     if (opts.map !== this.mapName || !this.map) {
       this.loading = true;
       this.emit();
-      this.map = await loadMap(opts.map);
+      this.map = await loadMapCached(opts.map);
+      this.map.presets = this.map.presets.map((p) => ({ ...p, ...straighten(p) }));
       this.walker = new Walker(this.map);
       this.mapName = opts.map;
     }
@@ -177,7 +225,8 @@ export class LabStore {
     this.loading = false;
     this.emit();
     window.location.hash = "#/lab";
-    window.setTimeout(() => this.launch(), 500);
+    this.playback = { mode: "idle", t: 0, real: 0, id: this.playback.id };
+    if (opts.launch !== false) window.setTimeout(() => this.launch(), 500);
   }
 
   selectRound(r: number) {
@@ -303,7 +352,8 @@ export class LabStore {
     const path = buildPath(w, route);
     const timed = timeRoute(path, route);
     const cells = attackerCells(map, timed.pos, timed.steps);
-    return { route, path, timed, sim: { pos: timed.pos, steps: timed.steps, cells, end: timed.end } };
+    const dist = distances(timed.pos, timed.steps);
+    return { route, path, timed, sim: { pos: timed.pos, steps: timed.steps, cells, end: timed.end }, dist, length: dist[timed.steps - 1] };
   }
 
   get plan(): Plan | undefined {
@@ -420,6 +470,23 @@ export class LabStore {
       this.score = score;
     }
     this.teamStats = this.plans.length > 1 ? this.computeTeamStats() : null;
+    const plan = this.plans[this.active];
+    this.progress = this.teamStats ? null : progressOf(results, this.incl, plan.dist, plan.length);
+    const by = new Map<string, SpotPlace>();
+    results.forEach((res, r) => {
+      if (!this.incl[r] || res.outcome !== "crash") return;
+      const p = this.plans[Math.max(0, res.route)];
+      const k = Math.min(p.timed.steps - 1, res.step);
+      const x = p.timed.pos[2 * k];
+      const y = p.timed.pos[2 * k + 1];
+      const name = nearestCallout(this.map!, x, y).name;
+      const e = by.get(name) ?? { place: name, count: 0, x: 0, y: 0 };
+      e.x = (e.x * e.count + x) / (e.count + 1);
+      e.y = (e.y * e.count + y) / (e.count + 1);
+      e.count++;
+      by.set(name, e);
+    });
+    this.spots = [...by.values()].sort((a, b) => b.count - a.count);
   }
 
   /**
@@ -433,6 +500,7 @@ export class LabStore {
     const R = team.rounds.length;
     const entry = Math.min(...this.plans.map((p) => p.timed.arrive[p.timed.arrive.length - 1] ?? p.timed.end));
     const per = this.plans.map((p) => simulate(map, team, this.incl, [p.sim], this.smokes).results);
+    const shares = this.plans.map((p, q) => progressOf(per[q], this.incl, p.dist, p.length).share);
     let reached = 0;
     let tested = 0;
     let rounds = 0;
@@ -465,10 +533,10 @@ export class LabStore {
       entry,
       reached,
       tested,
-      rate: tested ? reached / tested : 0,
+      rate: shares.reduce((a, b) => a + b, 0) / shares.length,
       perRound: rounds ? reached / rounds : 0,
       players: this.plans.length,
-      perPlayer: perPlayer.map(([k, n]) => (n ? k / n : 0)),
+      perPlayer: shares,
       firstCaught,
       medianContact: contacts.length ? contacts[Math.floor(contacts.length / 2)] : null,
     };
@@ -520,12 +588,20 @@ export class LabStore {
     const res = this.search.result;
     if (!res) return;
     this.search = { ...this.search, phase: "done" };
-    this.ceiling = res.best.test ?? null;
-    this.evalSet = "unseen";
+    this.evalSet = "all";
+    const better = (res.best.test ?? 0) > (res.original.test ?? 0) + 0.02;
+    if (!better) {
+      // nothing beat your plan on the rounds the search didn't use: keep yours
+      this.search = { ...this.search, phase: "done", originalXY: null };
+      this.recompute();
+      this.emit();
+      return;
+    }
     this.plans[this.active] = this.makePlan(res.best.route);
     this.presetId = null;
     this.retimeSmokes();
     this.recompute();
+    this.ceiling = this.progress?.share ?? null;
     this.emit();
   }
 
@@ -552,7 +628,12 @@ export class LabStore {
     this.emit();
   }
 
+  async setMapTeam(mapName: string, teamId: string) {
+    await this.send({ map: mapName, team: teamId, launch: false });
+  }
+
   launch() {
+    this.launched = true;
     this.playback = { mode: "flying", t: 0, real: 0, id: this.playback.id + 1 };
     this.emit();
   }

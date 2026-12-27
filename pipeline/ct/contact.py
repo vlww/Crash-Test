@@ -14,6 +14,27 @@ import math
 import numpy as np
 
 STEP = 0.25
+LOST_RUN = 8  # track steps without a position (a 12 s gap) before a defender counts as lost
+
+
+def lost_track_time(tracks, r, track_step=0.5, unknown=-32768, dead=-32767, min_run=LOST_RUN) -> float:
+    """Seconds into round r when the data loses track of a living defender (inf if never)."""
+    best = math.inf
+    n = tracks.shape[2]
+    for d in range(5):
+        run = 0
+        for s in range(n):
+            v = int(tracks[r, d, s, 0])
+            if v == dead:
+                break
+            if v == unknown:
+                run += 1
+                if run == min_run:
+                    best = min(best, (s - min_run + 1) * track_step)
+                    break
+            else:
+                run = 0
+    return best
 
 
 def cell_at(grid: dict, nearest: np.ndarray, x: float, y: float) -> int:
@@ -39,8 +60,9 @@ def seg_hits_circle(ax, ay, bx, by, cx, cy, r) -> bool:
 
 def simulate_round(grid, nearest, vis, tracks, r, round_end, routes, route_ends, smokes,
                    track_step=0.5, unknown=-32768, dead=-32767):
-    """Returns (outcome, step, defender, route)."""
+    """Returns (outcome, step, defender, route, censor)."""
     n = tracks.shape[2]
+    round_end = min(round_end, lost_track_time(tracks, r, track_step, unknown, dead))
     ratio = track_step / STEP
     cells = [[cell_at(grid, nearest, float(p[0]), float(p[1])) for p in rt] for rt in routes]
     max_steps = max(len(rt) for rt in routes)
@@ -69,5 +91,7 @@ def simulate_round(grid, nearest, vis, tracks, r, round_end, routes, route_ends,
                 ax, ay = float(rt[k][0]), float(rt[k][1])
                 if any(sm["t0"] <= t < sm["t1"] and seg_hits_circle(ax, ay, dx, dy, sm["x"], sm["y"], sm["r"]) for sm in smokes):
                     continue
-                return "crash", k, d, q
-    return ("short" if max(route_ends) > round_end else "clean"), -1, -1, -1
+                return "crash", k, d, q, -1
+    if max(route_ends) > round_end:
+        return "short", -1, -1, -1, max(0, int(math.floor(round_end / STEP)))
+    return "clean", -1, -1, -1, -1

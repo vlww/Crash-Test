@@ -14,8 +14,9 @@ web/public/data/
 *.npz
 *.npy
 
-# Private brief
+# Private briefs
 BRIEF.md
+BRIEF-2.md
 
 # Tooling
 node_modules/
@@ -25,6 +26,7 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .DS_Store
-.idea/
-.claude/settings.local.json
+.idea/workspace.xml
+.idea/shelf/
+.claude/
 shots/

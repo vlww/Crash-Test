@@ -114,6 +114,11 @@ export class Sky {
     this.clouds.sort((a, b) => a.depth - b.depth);
   }
 
+  /** Pointer position in -1..1, for a slight parallax on the clouds. */
+  pointer: [number, number] = [0, 0];
+  private px = 0;
+  private py = 0;
+
   /** Optional box the clouds must stay inside (keeps them away from text). */
   cloudClip: { x: number; y: number; w: number; h: number } | null = null;
 
@@ -149,6 +154,8 @@ export class Sky {
 
     // pixel clouds; they sink as the scene climbs
     const cloudA = 1 - starA * 0.55;
+    this.px += (this.pointer[0] - this.px) * 0.04;
+    this.py += (this.pointer[1] - this.py) * 0.04;
     const sink = alt * h * 0.12;
     ctx.save();
     if (this.cloudClip) {
@@ -158,8 +165,9 @@ export class Sky {
     }
     for (const c of this.clouds) {
       const span = w + c.w * c.cell * 2;
-      const x = ((c.x + (reduced ? 0 : time * c.speed)) % span) - c.w * c.cell;
-      const y = c.y + sink * (0.5 + c.depth);
+      const par = reduced ? 0 : (0.3 + c.depth) * 14;
+      const x = ((c.x + (reduced ? 0 : time * c.speed)) % span) - c.w * c.cell - this.px * par;
+      const y = c.y + sink * (0.5 + c.depth) - this.py * par * 0.5;
       this.drawCloud(ctx, c, Math.round(x), Math.round(y), cloudA * (0.55 + c.depth * 0.45), alt);
     }
     ctx.restore();

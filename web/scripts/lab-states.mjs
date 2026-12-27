@@ -1,0 +1,23 @@
+// Screenshots of the Lab's states: node scripts/lab-states.mjs [WxH] [prefix]
+import { chromium } from "playwright";
+import path from "node:path";
+const [w, h] = (process.argv[2] ?? "1512x827").split("x").map(Number);
+const prefix = process.argv[3] ?? "lab";
+const out = path.resolve(import.meta.dirname, "..", "..", "shots");
+const base = process.env.CT_URL ?? "http://localhost:5199";
+const b = await chromium.launch({ channel: "chrome", headless: true });
+const p = await b.newPage({ viewport: { width: w, height: h } });
+p.on("pageerror", (e) => console.log("pageerror", e.message));
+const shot = async (n) => { await p.screenshot({ path: path.join(out, `${prefix}-${n}-${w}x${h}.png`) }); console.log(n); };
+await p.goto(base + "/", { waitUntil: "networkidle" });
+await p.evaluate(() => localStorage.clear());
+await p.reload({ waitUntil: "networkidle" });
+await p.waitForTimeout(1800); await shot("1-first");
+await p.click("text=Launch"); await p.waitForTimeout(2600); await shot("2-mid");
+await p.waitForTimeout(4400); await shot("2b-late");
+await p.waitForSelector("text=Improve this attack", { timeout: 20000 }); await p.waitForTimeout(600); await shot("3-result");
+await p.click("text=Improve this attack"); await p.waitForTimeout(2400); await shot("4-improve-mid");
+await p.waitForTimeout(3600); await shot("5-improve-late");
+await p.waitForTimeout(3400); await shot("5b-final");
+await p.waitForTimeout(3500); await shot("6-improved");
+await b.close();

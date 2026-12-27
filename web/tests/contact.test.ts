@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { attackerCells, segmentHitsCircle, simulateRound } from "../src/engine/contact";
+import { lostTrackTimes } from "../src/engine/load";
 import type { MapData, RoundResult, TeamData } from "../src/engine/types";
 
 // Synthetic fixture written by pipeline/tests/make_contact_fixture.py (no match data).
@@ -42,7 +43,8 @@ function fixtureTeam(map: MapData): TeamData {
         defCells[(r * 5 + d) * n + s] = ci < 0 || cj < 0 || ci >= map.grid.cnx || cj >= map.grid.cny ? -1 : map.nearestCell[ci * map.grid.cny + cj];
       }
   const rounds = fx.roundEnds.map((end: number) => ({ end }));
-  return { team: "fixture", rounds, tracks, n, step: 0.5, defCells } as unknown as TeamData;
+  const lostAt = lostTrackTimes(tracks, R, n, 0.5, -32768, -32767);
+  return { team: "fixture", rounds, tracks, n, step: 0.5, defCells, lostAt } as unknown as TeamData;
 }
 
 describe("contact rule matches the Python reference", () => {
@@ -55,7 +57,7 @@ describe("contact rule matches the Python reference", () => {
         return { pos, steps: pts.length, cells: attackerCells(map, pos, pts.length), end: c.routeEnds[q] };
       });
       const got = c.expected.map((_, r) => {
-        const out = { outcome: "clean", step: -1, defender: -1, route: -1 } as RoundResult;
+        const out = { outcome: "clean", step: -1, defender: -1, route: -1, censor: -1 } as RoundResult;
         simulateRound(map, team, r, routes, c.smokes, out);
         return out;
       });

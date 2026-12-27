@@ -1,37 +1,32 @@
 import type { ReactNode } from "react";
+import markLight from "../assets/brand/crash-test-mark-light.svg";
+import { copy } from "../copy";
+import { Icon } from "./Icon";
 
 export type Page = "lab" | "blackbox" | "scout" | "how";
 
-const LINKS: [Page, string][] = [
-  ["lab", "Lab"],
-  ["blackbox", "Black Box"],
-  ["scout", "Scout"],
-  ["how", "How it works"],
-];
+const LINKS: Page[] = ["lab", "blackbox", "scout"];
 
 export function Header({ page, right }: { page: Page; right?: ReactNode }) {
   return (
     <header className="header">
-      <a className="wordmark wide" href="#/lab" aria-label="Crash Test, go to the Lab">
-        <Mark /> CRASH TEST
+      <a className="wordmark wide" href="#/lab" aria-label="Crash Test">
+        <img src={markLight} width={30} height={30} alt="" />
+        {copy.brand}
       </a>
       <nav className="nav" aria-label="Sections">
-        {LINKS.map(([p, label]) => (
+        {LINKS.map((p) => (
           <a key={p} href={`#/${p}`} aria-current={p === page ? "page" : undefined}>
-            {label}
+            {copy.nav[p]}
           </a>
         ))}
       </nav>
-      {right}
+      <div className="header-right">
+        {right}
+        <a className="help" href="#/how" aria-label={copy.nav.how} title={copy.nav.how} aria-current={page === "how" ? "page" : undefined}>
+          <Icon name="help" size={22} />
+        </a>
+      </div>
     </header>
-  );
-}
-
-export function Mark() {
-  return (
-    <svg width="26" height="26" viewBox="0 0 13 13" aria-hidden="true">
-      <path d="M1 9h2v2H1zM3 7h2v2H3zM5 5h2v2H5zM7 3h2v2H7zM9 1h2v2H9z" fill="#fff" />
-      <path d="M9 9h2v2H9zM7 7h2v2H7z" fill="#FF4B2B" />
-    </svg>
   );
 }

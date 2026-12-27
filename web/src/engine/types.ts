@@ -143,6 +143,8 @@ export interface TeamData {
   step: number;
   /** walkable cell of each defender per track step, -1 if unknown or dead: rounds*5*n */
   defCells: Int16Array;
+  /** seconds into each round when the data loses track of a defender (Infinity if never) */
+  lostAt: Float32Array;
 }
 
 export interface Smoke {
@@ -164,4 +166,6 @@ export interface RoundResult {
   defender: number;
   /** which route (team mode) was caught, -1 if none */
   route: number;
+  /** for "short": the last step the round could still be checked (ended or lost track) */
+  censor?: number;
 }

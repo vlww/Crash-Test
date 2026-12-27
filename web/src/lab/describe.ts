@@ -46,7 +46,7 @@ function segDist(px: number, py: number, ax: number, ay: number, bx: number, by:
 export function describeChange(map: MapData, a: Route, axy: Float64Array, b: Route, bxy: Float64Array): string[] {
   const out: string[] = [];
   const dl = Math.round((b.leave - a.leave) * 2) / 2;
-  if (Math.abs(dl) >= 1) out.push(dl > 0 ? `Leave ${fmt(dl)} later` : `Leave ${fmt(-dl)} earlier`);
+  if (Math.abs(dl) >= 2) out.push(dl > 0 ? `Leave ${fmt(dl)} later` : `Leave ${fmt(-dl)} sooner`);
   const ra = regionsAlong(map, axy);
   const rb = regionsAlong(map, bxy);
   const newOnes = rb.filter((r) => !ra.includes(r) && r !== "spawn");
@@ -56,7 +56,7 @@ export function describeChange(map: MapData, a: Route, axy: Float64Array, b: Rou
   else if (dropped.length) out.push(`Skip ${list(dropped)}`);
   else {
     const f = farthest(axy, bxy);
-    if (f.d > 220) out.push(`Take a wider line near ${nearestCallout(map, f.x, f.y).name} (${Math.round(f.d / 100)} m off your path)`);
+    if (f.d > 220) out.push(`Go ${Math.round(f.d / 100)} m wider near ${nearestCallout(map, f.x, f.y).name}`);
   }
   // holds
   b.points.forEach((p) => {
@@ -74,7 +74,8 @@ export function describeChange(map: MapData, a: Route, axy: Float64Array, b: Rou
 }
 
 function fmt(s: number) {
-  return `${Number.isInteger(s) ? s : s.toFixed(1)} s`;
+  const v = Math.round(s);
+  return `${v} second${v === 1 ? "" : "s"}`;
 }
 
 function list(xs: string[]) {

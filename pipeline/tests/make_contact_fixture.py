@@ -88,8 +88,8 @@ def build(seed: int = 3) -> dict:
         expected = []
         rts = [np.asarray(rt, dtype=np.float32) for rt in routes]
         for r in range(R):
-            o, k, d, q = contact.simulate_round(grid, nearest.ravel(), vis, tracks, r, round_ends[r], rts, route_ends, smokes)
-            expected.append({"outcome": o, "step": k, "defender": d, "route": q})
+            o, k, d, q, c = contact.simulate_round(grid, nearest.ravel(), vis, tracks, r, round_ends[r], rts, route_ends, smokes)
+            expected.append({"outcome": o, "step": k, "defender": d, "route": q, "censor": c})
         cases.append({"routes": routes, "routeEnds": route_ends, "smokes": smokes, "expected": expected})
     return {
         "note": "Synthetic data for Python/TypeScript parity tests. Not match data.",

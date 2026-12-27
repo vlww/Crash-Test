@@ -1,4 +1,5 @@
 import { attackerCells, simulate, type SimRoute } from "./contact";
+import { distances, progressOf } from "./progress";
 import { buildPath, timeRoute, Walker } from "./route";
 import type { LibraryRoute, MapData, Route, RoundResult, Smoke, TeamData } from "./types";
 
@@ -65,6 +66,36 @@ function rng(seed: number) {
   };
 }
 
+/** True if the route turns back on itself anywhere (more than 110 degrees). */
+export function doublesBack(points: Route["points"]): boolean {
+  for (let i = 1; i < points.length - 1; i++) {
+    const a = points[i - 1];
+    const b = points[i];
+    const c = points[i + 1];
+    const v1x = b.x - a.x;
+    const v1y = b.y - a.y;
+    const v2x = c.x - b.x;
+    const v2y = c.y - b.y;
+    const L = Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y);
+    if (L && (v1x * v2x + v1y * v2y) / L < Math.cos((110 * Math.PI) / 180)) return true;
+  }
+  return false;
+}
+
+/** Remove the waypoints where a route doubles back. */
+export function unwind(points: Route["points"]): Route["points"] {
+  let pts = points.map((p) => ({ ...p }));
+  for (let pass = 0; pass < 8 && doublesBack(pts); pass++) {
+    for (let i = 1; i < pts.length - 1; i++) {
+      if (doublesBack(pts.slice(i - 1, i + 2))) {
+        pts = [...pts.slice(0, i), ...pts.slice(i + 1)];
+        break;
+      }
+    }
+  }
+  return pts;
+}
+
 export class Searcher {
   private walker: Walker;
   private results: RoundResult[];
@@ -73,6 +104,12 @@ export class Searcher {
     private team: TeamData,
   ) {
     this.walker = new Walker(map);
+    const q90 = (xs: number[]) => {
+      const v = [...xs].sort((a, b) => a - b);
+      return v.length ? v[Math.floor(v.length * 0.9)] : 10;
+    };
+    this.leaveCap = q90(map.library.map((l) => l.leave));
+    this.holdCap = q90(map.library.map((l) => l.points.reduce((a, p) => a + p.hold, 0)));
     this.results = Array.from({ length: team.rounds.length }, () => ({ outcome: "clean", step: -1, defender: -1, route: -1 }) as RoundResult);
   }
 
@@ -82,14 +119,18 @@ export class Searcher {
     return { pos: timed.pos, steps: timed.steps, cells: attackerCells(this.map, timed.pos, timed.steps), end: timed.end, xy: path.xy };
   }
 
-  score(route: Route, include: Uint8Array, smokes: Smoke[], others: SimRoute[] = []) {
+  /** How far the plan gets before being spotted (share of its route, Kaplan–Meier, see progress.ts). */
+  score(route: Route, include: Uint8Array, smokes: Smoke[], _others: SimRoute[] = []) {
     const s = this.sim(route);
-    const { score } = simulate(this.map, this.team, include, [s, ...others], smokes, this.results);
-    // rank conservatively: a round that ended before the plan finished counts as not clean,
-    // so the search cannot win by leaving late and letting rounds drop out
-    const all = score.tested + score.short;
-    return { rate: all ? score.clean / all : 0, tested: all, xy: s.xy };
+    const { results } = simulate(this.map, this.team, include, [s], smokes, this.results);
+    const dist = distances(s.pos, s.steps);
+    const p = progressOf(results, include, dist, dist[s.steps - 1]);
+    return { rate: p.share, tested: p.rounds, xy: s.xy, reached: p.reached };
   }
+
+  /** Waiting limits from real pro routes on this map (90th percentile), so suggestions stay playable. */
+  readonly leaveCap: number;
+  readonly holdCap: number;
 
   private snap(x: number, y: number): [number, number] {
     return this.walker.snap(x, y);
@@ -102,11 +143,12 @@ export class Searcher {
     for (let i = 0; i < n; i++) {
       const kind = rand();
       if (kind < 0.3) {
-        const leave = Math.max(0, Math.min(30, base.leave + Math.round((rand() * 2 - 0.6) * 10 * 2) / 2));
+        const leave = Math.max(0, Math.min(this.leaveCap, base.leave + Math.round((rand() * 2 - 0.6) * 10 * 2) / 2));
         out.push({ route: { leave, points: pts.map((p) => ({ ...p })) }, origin: origin === "pro" ? "pro" : "timing" });
-      } else if (kind < 0.5 && pts.length > 2) {
+      } else if (kind < 0.5 && pts.length > 2 && pts.reduce((a, p) => a + p.hold, 0) + 2 <= this.holdCap) {
         const k = 1 + Math.floor(rand() * (pts.length - 2));
-        const hold = [2, 3, 4, 6, 8][Math.floor(rand() * 5)];
+        const total = pts.reduce((a, p) => a + p.hold, 0);
+        const hold = Math.min([2, 3, 4, 6, 8][Math.floor(rand() * 5)], this.holdCap - total);
         out.push({ route: { leave: base.leave, points: pts.map((p, j) => (j === k ? { ...p, hold: Math.min(20, p.hold + hold) } : { ...p })) }, origin: origin === "pro" ? "pro" : "hold" });
       } else {
         const moved = pts.map((p) => ({ ...p }));
@@ -119,7 +161,11 @@ export class Searcher {
           moved[k].x = sx;
           moved[k].y = sy;
         }
-        out.push({ route: { leave: base.leave, points: moved }, origin: origin === "pro" ? "pro" : "detour" });
+        if (doublesBack(moved)) {
+          out.push({ route: { leave: base.leave, points: pts.map((p) => ({ ...p })) }, origin: origin === "pro" ? "pro" : "timing" });
+        } else {
+          out.push({ route: { leave: base.leave, points: moved }, origin: origin === "pro" ? "pro" : "detour" });
+        }
       }
     }
     return out;
@@ -164,7 +210,12 @@ export class Searcher {
       const pts = l.points.map((p) => ({ x: p.x, y: p.y, hold: p.hold }));
       pts[0] = { ...start, hold: 0 };
       pts[pts.length - 1] = { ...end };
-      seeds.push({ route: { leave: l.leave, points: pts }, origin: "pro" });
+      let budget = this.holdCap;
+      for (const p of pts) {
+        p.hold = Math.min(p.hold, budget);
+        budget -= p.hold;
+      }
+      seeds.push({ route: { leave: Math.min(l.leave, this.leaveCap), points: unwind(pts) }, origin: "pro" });
     }
     seeds.push(...this.variations(route, rand, Math.max(0, perGen - seeds.length), "yours"));
     const generations: Candidate[][] = [];

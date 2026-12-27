@@ -9,8 +9,8 @@ import type { MapData, RoundResult, Smoke, TeamData } from "./types";
  * recorded round, take the defender's track sample s = floor(t / track step). The round
  * crashes at the first k where the defender is alive and known, the attacker's cell and the
  * defender's cell share a learned sightline, and no active smoke covers the line between them.
- * If the recorded round ended before the route finished without contact, it is "short":
- * there is no data to test the rest, so it is not counted.
+ * If the recorded round ended, or lost track of a defender, before the route finished, it is
+ * "short" (censored): we only know they hadn't spotted you up to there.
  */
 
 export function visBit(map: MapData, a: number, b: number): boolean {
@@ -54,7 +54,7 @@ export function simulateRound(
 ): RoundResult {
   const n = team.n;
   const ratio = team.step / STEP; // track samples are every 0.5 s, steps every 0.25 s
-  const roundEnd = team.rounds[r].end;
+  const roundEnd = Math.min(team.rounds[r].end, team.lostAt[r]);
   let maxSteps = 0;
   for (const rt of routes) if (rt.steps > maxSteps) maxSteps = rt.steps;
   const tracks = team.tracks;
@@ -92,6 +92,7 @@ export function simulateRound(
           if (blocked) continue;
         }
         out.outcome = "crash";
+        out.censor = -1;
         out.step = k;
         out.defender = d;
         out.route = q;
@@ -102,6 +103,7 @@ export function simulateRound(
   let routeEnd = 0;
   for (const rt of routes) routeEnd = Math.max(routeEnd, rt.end);
   out.outcome = routeEnd > roundEnd ? "short" : "clean";
+  out.censor = out.outcome === "short" ? Math.max(0, Math.floor(roundEnd / STEP)) : -1;
   out.step = -1;
   out.defender = -1;
   out.route = -1;
