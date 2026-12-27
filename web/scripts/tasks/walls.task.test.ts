@@ -1,6 +1,7 @@
 /**
- * Every preset, team preset and library route, built the way the app builds it, must stay off the
- * walls as the map draws them (inside the island, outside every wall block).
+ * Every preset, team preset and library route, and the better route Improve this attack finds for
+ * every preset against three teams, built the way the app builds them, must stay off the walls as
+ * the map draws them (inside the island, outside every wall block).
  *
  *   CT_TASK=1 npx vitest run scripts/tasks/walls.task.test.ts
  */
@@ -10,7 +11,8 @@ import path from "node:path";
 import { buildPath, Walker } from "../../src/engine/route";
 import { classifyRings, pointInRing } from "../../src/render/island";
 import type { MapData, Route } from "../../src/engine/types";
-import { BUILD, hasBuild, loadMapNode } from "./common";
+import { BUILD, hasBuild, loadMapNode, loadTeamNode } from "./common";
+import { Searcher } from "../../src/engine/search";
 import { straighten } from "../../src/lab/store";
 
 function offWall(map: MapData, xy: Float64Array) {
@@ -52,9 +54,31 @@ describe.skipIf(!process.env.CT_TASK || !hasBuild())("routes stay off walls", ()
           if (worst.length < 5) worst.push(`${name}: ${bad}/${total}`);
         }
       }
-      report[m] = { routes: routes.length, onWalls: badRoutes, worst };
+      // the routes Improve this attack suggests
+      let improved = 0;
+      let improvedBad = 0;
+      const include = (n: number) => new Uint8Array(n).fill(1);
+      for (const t of map.teams.filter((x) => x.rounds >= 70).slice(0, 3)) {
+        const team = loadTeamNode(map, t.id);
+        const s = new Searcher(map, team);
+        for (const p of map.presets) {
+          const res = s.run({ leave: p.leave, points: p.points }, include(team.rounds.length), [], map.library, { seed: 11 });
+          const xy = res.best.xy ?? buildPath(w, res.best.route).xy;
+          const { bad, total } = offWall(map, xy);
+          improved++;
+          if (bad / total > 0.01) {
+            improvedBad++;
+            if (worst.length < 8) worst.push(`improved ${p.title} vs ${t.name}: ${bad}/${total}`);
+          }
+        }
+      }
+      report[m] = { routes: routes.length, onWalls: badRoutes, improved, improvedOnWalls: improvedBad, worst };
       console.log(m, JSON.stringify(report[m]));
     }
     expect(Object.keys(report).length).toBeGreaterThan(0);
+    for (const r of Object.values(report) as { onWalls: number; improvedOnWalls: number }[]) {
+      expect(r.onWalls).toBe(0);
+      expect(r.improvedOnWalls).toBe(0);
+    }
   }, 600_000);
 });

@@ -41,5 +41,13 @@ Short factual notes. Tool: Claude Code (Claude Opus 5.5) unless noted.
 - Fresh-eyes test (three new agents, one screenshot each, no context): all three could say what the app is and picked the right button. All three were confused by the unlabeled altitude ruler (removed); two by the strip and "43% of the way" (strip ends now labeled, line now says "before they spot you"); one by whether the three changes all apply ("What changed" label).
 - Repo: `.idea` committed without `workspace.xml` (no personal paths found); `.claude/` ignored and `settings.json` untracked (still used locally); `BRIEF-2.md` ignored. Logo files moved to `web/src/assets/brand/`, favicon from `crash-test-icon.svg`.
 
+- Second Lab pass: one sentence of dropdowns ("Attack [Haven] through [A Long] against [G2 Esports]") and one Launch; nothing runs before it. Tactical markers instead of planes (attacker dot with a wedge, smaller defender dots); the Start-to-Site bar fills with orange marks during Launch. Improve draws each candidate as a line pulled by a dot. Routes no longer cross walls: routing uses the floor as drawn (`npm run task:walls`: 0 of 951 preset and library routes on a wall, and 0 of the 51 better routes Improve found for every preset against three teams per map).
+- Black Box for any team, Scout as one ranked list with an Every team view, How It Works as a ten-step scroll story, the Crash Report in the new look, `?demo=1` rescripted (Launch at 3.5 s, ends at 2:32).
+- Reran the search evaluation after the routing change: 35% to 60% of the way on 7,096 unseen rounds, better in 167 of 170 searches, worse in 3.
+- Public demo build: 30 matchups, first screen 2.3 MB, usable after 0.91 s on a simulated 30 Mbit/s link.
+- Big screens: interface scale from 1512x827 up to 1.6x. Layout audit (`node scripts/audit.mjs`): 0 issues at all five sizes. Break test (`node scripts/break.mjs`): fixed invalid HTML in the dropdown sentence, lost focus after Launch, contradictory text for a zero-length route, "usually spots you" when few rounds spot you at all, narrow-window clipping.
+- Second fresh-eyes pass (Lab, Black Box, Scout, How It Works, PDF): fixed the double negative in the live count, "Try it" without a destination, unlabeled proof bars, the PDF naming one place twice with counts that differed from the Lab, and the PDF's unexplained ruler.
+- `docs/copy.md` is now generated from `copy.ts` (`node scripts/copy-doc.mjs`).
+
 ## Notes on Air and Junie
 
