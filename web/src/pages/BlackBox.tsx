@@ -94,8 +94,9 @@ export function BlackBox() {
         const c = map.callouts.find((q) => q.name === name);
         if (!c) continue;
         const [px, py] = view.toScreen(c.x, c.y);
-        const r = 7 + Math.sqrt(n) * 5;
-        ctx.fillStyle = "rgba(255,75,43,0.85)";
+        const total = Math.max(1, paths.length);
+        const r = 6 + Math.sqrt(n / total) * 34;
+        ctx.fillStyle = "rgba(255,75,43,0.82)";
         ctx.fillRect(px - r, py - r, r * 2, r * 2);
         ctx.fillStyle = "#fff";
         ctx.font = `800 12px "Archivo Variable", sans-serif`;
