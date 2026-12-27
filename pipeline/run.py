@@ -73,6 +73,12 @@ def main(argv=None) -> None:
     v = sub.add_parser("evaluate")
     v.add_argument("--maps", default="haven")
     args = ap.parse_args(argv)
+    if args.cmd == "extract" and not (config.DATA_DIR / "meta" / "games.csv").exists():
+        sys.exit(
+            f"Can't find the hackathon data at {config.DATA_DIR}.\n"
+            "Clone stl-hackathon-2026-grid-starter next to this repo, or set STL_DATA_DIR to that folder "
+            "(the one that contains meta/ and val/)."
+        )
     if args.cmd == "extract":
         cmd_extract(args)
     elif args.cmd == "build":

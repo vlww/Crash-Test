@@ -65,10 +65,10 @@ hackathon/
 └── Crash-Test/                        (this repo)
 ```
 
-Set `STL_DATA_DIR` if the data lives elsewhere. Everything the pipeline writes goes to `data/`, which git ignores.
+If the data repository isn't next to this one, run `export STL_DATA_DIR=/path/to/stl-hackathon-2026-grid-starter` (the folder that contains `meta/` and `val/`) in the same shell before the commands below. Everything the pipeline writes goes to `data/`, which git ignores; the app shows no map until `data/build/` exists.
 
 ```bash
-# 1. pipeline: about 3 minutes to extract, 5 to build three maps, 4 to evaluate (14-core laptop)
+# 1. pipeline: about 2.5 minutes to extract, 4 to build three maps, 1 to evaluate (14-core laptop)
 cd pipeline
 uv sync
 uv run python run.py extract                              # stream the feeds once -> data/cache/
@@ -81,7 +81,7 @@ cd ../web
 npm install
 npm run task:blackbox     # every team's attacks, replayed -> data/build/<map>/blackbox/
 npm run task:search       # Improve this attack on unseen rounds -> data/build/search-eval.json
-npm run minimaps          # optional: official minimaps from valorant-api.com (not committed)
+npm run minimaps          # optional, needs internet: official minimaps from valorant-api.com (not committed)
 npm run dev               # http://localhost:5199
 ```
 

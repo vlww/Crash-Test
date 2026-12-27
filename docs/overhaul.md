@@ -56,5 +56,5 @@ Then
 - [x] Fresh-eyes test on every page
 - [x] Break it: every map, thin teams, odd routes, odd smokes, resizing, keyboard, reduced motion
 - [x] Recheck numbers and claims
-- [ ] README, docs/copy.md, fresh-clone x3, demo build (lazy load, more matchups, picker only offers included teams)
+- [x] README, docs/copy.md, fresh-clone x3, demo build (lazy load, more matchups, picker only offers included teams)
 - [x] Junie tasks updated

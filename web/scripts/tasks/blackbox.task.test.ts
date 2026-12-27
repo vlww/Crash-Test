@@ -2,7 +2,7 @@
  * Black Box for every team: each real attack path, replayed against only the opponent's rounds
  * from earlier days, scored by how far it gets before being spotted.
  *
- *   CT_TASK=1 npx vitest run scripts/tasks/blackbox2.task.test.ts
+ *   CT_TASK=1 npx vitest run scripts/tasks/blackbox.task.test.ts
  *
  * Writes data/build/<map>/blackbox/<team>.json and data/build/<map>/blackbox/index.json (git-ignored).
  */

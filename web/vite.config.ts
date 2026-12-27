@@ -7,7 +7,7 @@ import path from "node:path";
  * Serves the processed per-map files from data/build (git-ignored) at /data in dev.
  * Production builds copy only the matchups listed in demo.config.json (see scripts/demo-data.mjs).
  */
-const BUILD_DIR = path.resolve(process.env.CT_DATA_BUILD ?? path.join(__dirname, "..", "data", "build"));
+const BUILD_DIR = path.resolve(process.env.CT_DATA_BUILD ?? path.join(import.meta.dirname, "..", "data", "build"));
 
 function localData(): Plugin {
   return {
