@@ -51,7 +51,7 @@ Lab, results
 Then
 - [x] Black Box, Scout, How It Works rebuilt
 - [x] PDF and ?demo=1 rebuilt to match
-- [ ] Scout: insights across all teams (league.json is built, not yet shown)
+- [x] Scout: insights across all teams
 - [ ] Polish rounds x3 at 1440x760, 1395x760, 1512x827, 1920x970, 2560x1300, incl. mid-animation
 - [ ] Fresh-eyes test on every page
 - [ ] Break it: every map, thin teams, odd routes, odd smokes, resizing, keyboard, reduced motion

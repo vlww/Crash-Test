@@ -47,6 +47,7 @@ if (fs.existsSync(path.join(src, "how.json"))) {
   for (const m of Object.values(h.maps)) if (m.killLines) m.killLines = m.killLines.slice(0, cfg.killLines);
   write("how.json", JSON.stringify(h));
 }
+if (fs.existsSync(path.join(src, "league.json"))) write("league.json", read("league.json"));
 if (fs.existsSync(path.join(src, "search-eval.json"))) write("search-eval.json", JSON.stringify({ summary: JSON.parse(read("search-eval.json")).summary }));
 console.log(`demo data: ${(bytes / 1e6).toFixed(1)} MB into ${dst}`);
 for (const [m, names] of Object.entries(summary)) console.log(`  ${m}: ${names.join(", ")}`);

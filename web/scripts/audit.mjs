@@ -27,6 +27,7 @@ const states = [
   ["blackbox-round", async (p) => { await p.click(".strip-bar >> nth=10"); await p.waitForTimeout(1500); }],
   ["scout", async (p) => { await p.goto(base + "/#/scout"); await p.waitForTimeout(3500); await p.click(".habit >> nth=0"); await p.waitForTimeout(600); }],
   ["scout-op", async (p) => { await p.click("text=Operator"); await p.waitForTimeout(800); }],
+  ["scout-every", async (p) => { await p.click("text=Utility"); await p.click(".split-side .dd-btn >> nth=0"); await p.waitForTimeout(300); await p.click("text=Every team"); await p.waitForTimeout(1200); }],
   ["how-0", async (p) => { await p.goto(base + "/#/how"); await p.waitForTimeout(3500); }],
   ["how-5", async (p) => { await p.evaluate(() => { const el = document.querySelector(".how2-scroll"); el.scrollTo(0, el.clientHeight * 5); }); await p.waitForTimeout(1800); }],
   ["how-8", async (p) => { await p.evaluate(() => { const el = document.querySelector(".how2-scroll"); el.scrollTo(0, el.clientHeight * 8); }); await p.waitForTimeout(1800); }],

@@ -118,13 +118,30 @@ export function RouteMenu({ choices, current, onPick, close }: { choices: RouteC
   );
 }
 
-export function TeamMenu({ map, current, onPick, close, include }: { map: MapData; current: string; onPick: (id: string) => void; close: () => void; include?: (id: string) => boolean }) {
+export function TeamMenu({
+  map,
+  current,
+  onPick,
+  close,
+  include,
+  extra,
+}: {
+  map: MapData;
+  current: string;
+  onPick: (id: string) => void;
+  close: () => void;
+  include?: (id: string) => boolean;
+  /** An extra first choice, such as "Every team". */
+  extra?: { id: string; label: string; rounds: number };
+}) {
   const [q, setQ] = useState("");
   const all = useMemo(() => pickerTeams(map.teams.filter((t) => !include || include(t.id))), [map, include]);
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
-    return s ? all.filter((t) => t.label.toLowerCase().includes(s) || t.name.toLowerCase().includes(s)).slice(0, 12) : mainList(all);
-  }, [all, q]);
+    const found = s ? all.filter((t) => t.label.toLowerCase().includes(s) || t.name.toLowerCase().includes(s)).slice(0, 12) : mainList(all);
+    const head = extra && (!s || extra.label.toLowerCase().includes(s)) ? [{ id: extra.id, label: extra.label, name: extra.label, rounds: extra.rounds }] : [];
+    return [...head, ...found];
+  }, [all, q, extra]);
   const keys = useListKeys(list.length, (i) => {
     close();
     onPick(list[i].id);

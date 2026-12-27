@@ -60,7 +60,20 @@ def league(mapname: str) -> dict:
     for (ag, ab, at, _r) in traps:
         per[(ag, ab, at)] += 1
     top = [{"agent": ag, "ability": ab, "at": at, "rounds": n, "agentRounds": rounds_by_agent[ag]} for (ag, ab, at), n in per.most_common(12)]
-    return {"map": mapname, "traps": top}
+    # league rates that every team's findings carry (the same for all teams on the map)
+    sites: dict[str, dict] = {}
+    op = None
+    for p in sorted(teams_dir.glob("*.scout.json")):
+        for f in json.loads(p.read_text())["findings"]:
+            if f.get("league") is None:
+                continue
+            if f["kind"] in ("empty", "stack"):
+                letter = f["text"].split(" site")[0].split()[-1]
+                sites.setdefault(letter, {"letter": letter})[f["kind"]] = f["league"]
+                sites[letter]["rounds"] = f["leagueN"]
+            elif f["kind"] == "op" and op is None:
+                op = {"rate": f["league"], "rounds": f["leagueN"]}
+    return {"map": mapname, "traps": top, "sites": sorted(sites.values(), key=lambda x: x["letter"]), "operator": op}
 
 
 def main():

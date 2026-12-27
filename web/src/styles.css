@@ -1997,3 +1997,7 @@ li,
 .lab-h {
   font-size: clamp(28px, calc(2.3vw / var(--z)), 42px);
 }
+
+.habit.static {
+  cursor: default;
+}

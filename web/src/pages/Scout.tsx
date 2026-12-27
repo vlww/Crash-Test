@@ -52,6 +52,22 @@ interface ScoutData {
   operator: { r: string; player: string | null; "5": [string, number] | null; "15": [string, number] | null; "30": [string, number] | null; "45": [string, number] | null }[];
   defenseRounds: number;
 }
+interface League {
+  maps: Record<
+    string,
+    {
+      traps: { agent: string; ability: string; at: string; rounds: number; agentRounds: number }[];
+      sites?: { letter: string; empty?: number; stack?: number; rounds: number }[];
+      operator?: { rate: number; rounds: number } | null;
+    }
+  >;
+}
+let leagueCache: Promise<League | null> | null = null;
+const loadLeague = () =>
+  (leagueCache ??= fetch(`${DATA_ROOT}/league.json`)
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null));
+
 interface Habit {
   id: string;
   cat: Cat | "site" | "op";
@@ -145,16 +161,22 @@ export function Scout() {
   const [sel, setSel] = useState<string | null>(null);
   const [more, setMore] = useState(false);
   const [side, setSide] = useState<"d" | "a">("d");
+  const [league, setLeague] = useState<League | null>(null);
+  const every = teamId === "all";
+  useEffect(() => {
+    loadLeague().then(setLeague);
+  }, []);
 
   useEffect(() => {
     loadMapCached(mapName).then((m) => {
       setMap(m);
-      if (!m.teams.find((t) => t.id === teamId)) setTeamId(m.teams[0].id);
+      if (teamId !== "all" && !m.teams.find((t) => t.id === teamId)) setTeamId(m.teams[0].id);
     });
   }, [mapName]);
   useEffect(() => {
     setData(null);
     setSel(null);
+    if (teamId === "all") return;
     fetch(`${DATA_ROOT}/${mapName}/teams/${teamId}.scout.json`)
       .then((r) => (r.ok ? r.json() : null))
       .then(setData)
@@ -240,9 +262,50 @@ export function Scout() {
     }
     return out.sort((a, b) => (a.cat === "site" ? 1 : b.cat === "site" ? -1 : 0) || Number(b.cat === "trap") - Number(a.cat === "trap") || b.k / b.n - a.k / a.n).slice(0, 7);
   }, [data]);
+  // every team: the most common trap spots across the league
+  const leagueHabits = useMemo(() => {
+    const traps = league?.maps[mapName]?.traps ?? [];
+    const seen = new Set<string>();
+    const out: { id: string; label: string; k: number; n: number; agent: string; at: string }[] = [];
+    for (const t of traps) {
+      const key = `${t.agent}:${t.ability}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ id: `L:${key}:${t.at}`, label: `${agentName(t.agent)} ${abName(t.ability)} at ${t.at}`, k: t.rounds, n: t.agentRounds, agent: agentName(t.agent), at: t.at });
+      if (out.length >= 7) break;
+    }
+    return out;
+  }, [league, mapName]);
   const selected = habits.find((h) => h.id === sel) ?? null;
 
   const draw = (ctx: CanvasRenderingContext2D, v: View) => {
+    if (every && map) {
+      const max = Math.max(...leagueHabits.map((h) => h.k / h.n), 0.01);
+      const z = fz(1);
+      leagueHabits.forEach((h) => {
+        const c = map.callouts.find((q) => q.name === h.at);
+        if (!c) return;
+        let [x, y] = v.toScreen(c.x, c.y);
+        // several habits at one place sit side by side, below the site letter
+        const group = leagueHabits.filter((q) => q.at === h.at);
+        const i = group.indexOf(h);
+        x += (i - (group.length - 1) / 2) * 34 * z;
+        if (/Site$/.test(h.at)) y += 34 * z;
+        const on = !sel || sel === h.id;
+        const r = (8 + Math.sqrt(h.k / h.n / max) * 8) * z;
+        ctx.globalAlpha = on ? 1 : 0.3;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(255,255,255,0.92)";
+        ctx.fill();
+        ctx.lineWidth = sel === h.id ? 3 : 2;
+        ctx.strokeStyle = SPOT;
+        ctx.stroke();
+        glyph(ctx, "trap", x, y, 5 * z, SPOT);
+        ctx.globalAlpha = 1;
+      });
+      return;
+    }
     if (!data || !map) return;
     if (view === "op") {
       const counts = new Map<string, number>();
@@ -305,7 +368,7 @@ export function Scout() {
       <main className="split">
         <section className="split-map">
           {map && <IslandCanvas map={map} draw={draw} className="split-canvas" ariaLabel="Where this team uses utility" />}
-          <div className="map-filters">
+          {!every && <div className="map-filters">
             <div className="seg2" role="group" aria-label="View">
               <button aria-pressed={view === "utility"} onClick={() => setView("utility")}>
                 {copy.scout.utility}
@@ -352,14 +415,14 @@ export function Scout() {
                 />
               </label>
             )}
-          </div>
+          </div>}
         </section>
         <section className="split-side">
           {map && (
             <p className="sentence sentence-small">
               <span className="sw">{copy.scout.how}</span>{" "}
-              <Dropdown label="Team" size="small" value={info ? shortName(info) : ""}>
-                {(close) => <TeamMenu map={map} current={teamId} close={close} onPick={setTeamId} />}
+              <Dropdown label="Team" size="small" value={every ? copy.scout.allTeams : info ? shortName(info) : ""}>
+                {(close) => <TeamMenu map={map} current={teamId} close={close} onPick={setTeamId} extra={{ id: "all", label: copy.scout.everyTeam, rounds: map.league.defenseRounds }} />}
               </Dropdown>{" "}
               <span className="sw">{copy.scout.defend}</span>{" "}
               <Dropdown label="Map" size="small" value={cap(mapName)}>
@@ -368,7 +431,64 @@ export function Scout() {
               <span className="sw">{copy.scout.q}</span>
             </p>
           )}
-          {data && view === "utility" && (
+          {every && (
+            <>
+              <ol className="habits">
+                {leagueHabits.map((h) => (
+                  <li key={h.id}>
+                    <button className="habit" aria-pressed={sel === h.id} onClick={() => setSel(sel === h.id ? null : h.id)} onMouseEnter={() => setSel(h.id)}>
+                      <GlyphIcon cat="trap" />
+                      <span className="habit-label">{h.label}</span>
+                      <span className="bar2" aria-hidden="true">
+                        <i style={{ width: `${(h.k / Math.max(1, h.n)) * 100}%`, background: color("trap") }} />
+                      </span>
+                      <span className="habit-n">{copy.scout.agentRounds(h.k, h.n, h.agent)}</span>
+                    </button>
+                  </li>
+                ))}
+                {(() => {
+                  const L = league?.maps[mapName];
+                  return (
+                    <>
+                      {L?.operator && (
+                        <li>
+                          <div className="habit static">
+                            <GlyphIcon cat="op" />
+                            <span className="habit-label">{copy.scout.opRow}</span>
+                            <span className="bar2" aria-hidden="true">
+                              <i style={{ width: `${L.operator.rate * 100}%` }} />
+                            </span>
+                            <span className="habit-n">{copy.scout.pctOf(Math.round(L.operator.rate * 100), L.operator.rounds)}</span>
+                          </div>
+                        </li>
+                      )}
+                      {L?.sites && L.sites.length > 0 && (
+                        <li>
+                          <div className="habit static">
+                            <GlyphIcon cat="site" />
+                            <span className="habit-label">{copy.scout.sites}</span>
+                            <span className="sites-mini" aria-label={L.sites.map((x) => `${x.letter} ${Math.round((x.empty ?? 0) * 100)}%`).join("; ")}>
+                              {L.sites.map((x) => (
+                                <span key={x.letter} className="site-mini">
+                                  <b>{x.letter}</b>
+                                  <span className="bar2">
+                                    <i style={{ width: `${(x.empty ?? 0) * 100}%` }} />
+                                  </span>
+                                  <span>{Math.round((x.empty ?? 0) * 100)}%</span>
+                                </span>
+                              ))}
+                            </span>
+                          </div>
+                        </li>
+                      )}
+                    </>
+                  );
+                })()}
+              </ol>
+              {map && <p className="legend-line">{copy.scout.leagueNote(map.league.defenseRounds, map.league.games)}</p>}
+            </>
+          )}
+          {data && !every && view === "utility" && (
             <>
               <ol className="habits">
                 {habits.map((h) => (
@@ -416,7 +536,7 @@ export function Scout() {
               </p>
             </>
           )}
-          {data && view === "op" && (
+          {data && !every && view === "op" && (
             <div>
               <h1 className="page-h wide">{copy.scout.opShare(data.operator.length, data.defenseRounds)}</h1>
               <p className="lab-line">{copy.scout.opLeague(Math.round((map?.league.opRate ?? 0) * 100))}</p>
