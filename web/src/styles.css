@@ -11,7 +11,7 @@
   --white-faint: rgba(255, 255, 255, 0.5);
   --display: "Archivo Variable", "Archivo", system-ui, sans-serif;
   --text: "Archivo Variable", "Archivo", system-ui, sans-serif;
-  --mono: "Departure Mono", ui-monospace, monospace;
+  --mono: var(--text);
   --radius: 10px;
   color-scheme: light;
 }

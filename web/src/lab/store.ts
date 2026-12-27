@@ -287,6 +287,18 @@ export class LabStore {
   /** Where the current plan came from, in words. */
   originTitle = "";
 
+  /** The route as the Lab's sentence names it ("A Long"). */
+  get routeTitle(): string {
+    const p = this.map?.presets.find((x) => x.id === this.presetId);
+    if (p) {
+      const via = p.title.split(" via ")[1] ?? p.title;
+      return /^(Mid|A|B|C)\b/.test(via) ? via : `${p.site} ${via}`;
+    }
+    const t = this.map?.teamPresets?.find((x) => x.id === this.presetId);
+    if (t) return `${t.site} with five players`;
+    return this.search.phase === "done" && this.showing === "better" ? "The better route" : "Your route";
+  }
+
   get planTitle(): string {
     const p = this.map?.presets.find((x) => x.id === this.presetId) ?? this.map?.teamPresets?.find((x) => x.id === this.presetId);
     if (p) return p.title;

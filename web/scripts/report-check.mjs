@@ -1,4 +1,5 @@
 // Generates a Crash Report in the running app and saves it to ../shots/<name>.pdf
+// node scripts/report-check.mjs <name> [improve]
 import { chromium } from "playwright";
 import fs from "node:fs";
 import path from "node:path";
@@ -10,10 +11,12 @@ const browser = await chromium.launch({ channel: "chrome", headless: true });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 page.on("pageerror", (e) => console.log("pageerror", e.message));
 await page.goto(base + "/", { waitUntil: "networkidle" });
+await page.waitForTimeout(2500);
+await page.evaluate(() => window.__lab.launch());
 await page.waitForTimeout(9000);
 if (setup === "improve") {
-  await page.click("text=Improve this attack");
-  await page.waitForTimeout(9000);
+  await page.evaluate(() => window.__lab.improve());
+  await page.waitForTimeout(14000);
 }
 const res = await page.evaluate(async () => {
   try {
