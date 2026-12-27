@@ -18,7 +18,7 @@ const SKY = rgb(46 / 255, 155 / 255, 1);
 const CRASH = rgb(1, 75 / 255, 43 / 255);
 const ORANGE = rgb(1, 106 / 255, 31 / 255);
 
-/** The Crash Test mark, dark version (src/assets/brand/crash-test-mark-dark.svg), centred at (cx, top+size/2). */
+/** The Crash Test mark, dark version (src/assets/brand/crash-test-mark-dark.svg), centered at (cx, top+size/2). */
 function drawMark(page: PDFPage, cx: number, cyTop: number, size: number) {
   const L: [number, number][] = [[0, -48], [-5, -44], [-8, -36], [-8, -14], [-45, 15], [-45, 25], [-8, 14], [-6.2, 31], [-20, 41], [-20, 47.5], [-4, 43.5], [0, 49]];
   const R = L.map(([x, y]) => [-x, y] as [number, number]);
@@ -300,7 +300,7 @@ export async function crashReport(lab: LabStore): Promise<Blob> {
   const limits = [
     `${lab.progress?.rounds ?? lab.score.tested} rounds${filters ? ` (${filters})` : ""} from ${teamInfo.games} games. Rounds that ended early count up to where they ended.${lab.score.tested < 30 ? " Small sample: treat this as a hint." : ""}`,
     "Recorded defenders can't react to you, so each round stops at the first sighting. It measures how far you get before they spot you, not whether you win.",
-    `Sightlines were learned from ${map.sight.shots.toLocaleString()} real shots and kills on ${cap(map.map)}, no map file was used. A defender counts as known only within 4 s of a recorded position.${lab.smokes.length ? " Smokes are modelled: the recorded defenders never saw them." : ""}`,
+    `Sightlines were learned from ${map.sight.shots.toLocaleString()} real shots and kills on ${cap(map.map)}, no map file was used. A defender counts as known only within 4 s of a recorded position.${lab.smokes.length ? " Smokes are modeled: the recorded defenders never saw them." : ""}`,
   ];
   const colW = (W - 2 * M - 40) / 3;
   limits.forEach((l, i) => para(page, l, M + i * (colW + 20), ly, 8, f.reg, colW, INK));

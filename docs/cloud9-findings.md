@@ -1,27 +1,39 @@
-# Findings for Cloud9
+# Patterns in Cloud9's matches
 
-Each finding comes from the built data (`data/build/blackbox.json` and the Scout files). The "older / newer" split is by match date, and the newer half was never used to pick the finding. Numbers as of the Dec 26, 2026 build.
+Useful patterns from Cloud9's and Cloud9 GC's recorded matches, the kind a team reviews about itself. They come from the built Scout and Black Box files (Dec 27, 2026 build). "Older" and "newer" split each team's rounds by match date, to show whether a pattern was still there later. Samples for Cloud9 GC are small, so their rows are marked and should be read as hints.
 
-## Where Cloud9's attacks get caught (Black Box)
+## 1. Cloud9 GC's trapwire at C Site on Haven
 
-Each real Cloud9 attack path, up to death, plant or 40 s, was replayed against the opponent's defending rounds from *earlier days only*. A path counts as caught at a place when it stayed clean in fewer than half of those earlier rounds and that place was where it was caught most.
+**30 of 38 defense rounds** (4 games, Jul 20 to Sep 1, 2026). Small sample: 38 rounds.
 
-| Team, map | Most exposed place | All paths | Older half | Newer half |
-|---|---|---:|---:|---:|
-| Cloud9, Lotus (Mar–Aug 2025) | A Lobby | 194 of 600 | 83 of 300 | 111 of 300 |
-| Cloud9, Haven (Apr–Aug 2025) | A Lobby | 106 of 400 | 53 of 200 | 53 of 200 |
-| Cloud9 GC, Lotus (Aug 2026) | C Lobby | 33 of 120 | 15 of 60 | 18 of 60 |
+| | Rounds |
+|---|---:|
+| Older rounds | 21 of 26 |
+| Newer rounds | 9 of 12 |
+| Every team on Haven, same spot | 2,453 of 5,023 defense rounds with a Cypher (49%) |
 
-**Use:** A Lobby on Lotus is the most exposed part of Cloud9's attacks, and it got worse over the season. In the Lab, load *A site via Tree* or *A site via Main* against NRG or Sentinels (Cloud9's most frequent Lotus opponents in the data), drop a smoke on the first danger spot, and compare timing with *Improve this attack*.
+Their Cypher set a trapwire from C Site in about four of five rounds, and it was still there in the newer matches. Across every team, Cypher puts one there in about half of rounds, so this is a common setup played more consistently. In Scout, pick Cloud9 GC on Haven: it's the top row, and "Try it in the Lab" sends exactly those rounds to the Lab so you can rehearse a C attack into it.
 
-## What opponents can read from Cloud9 GC's defence (Scout, self-scouting)
+Positions are where the player stood when they used it; GRID doesn't record where it landed.
 
-| Finding | Rounds | Older | Newer |
+## 2. Where Cloud9's attacks get spotted (Black Box)
+
+Each real Cloud9 attack path, up to death, plant or 40 s, replayed against only the rounds its opponent had played *before* that match. The place is where the rehearsal most often spots the path first.
+
+| Team, map | Rounds | Place spotted most | Attack paths |
+|---|---|---|---:|
+| Cloud9, Lotus | Mar 21 to Aug 30, 2025 | A Lobby | 172 of 584 |
+| Cloud9, Haven | Apr 18 to Aug 29, 2025 | A Lobby | 98 of 386 |
+| Cloud9 GC, Lotus (small sample) | Aug 3 to Aug 17, 2026 | C Lobby | 30 of 118 |
+
+**Use:** on Lotus, A Lobby is where Cloud9's attacks were most often seen first, ahead of A Root (99) and C Mound (95). In Black Box, pick Cloud9 on Lotus and click any round in the strip to replay it; "Try it in the Lab" rehearses the same attack against that opponent's earlier rounds, where you can try a smoke or a different timing.
+
+## 3. More defensive habits (Scout)
+
+| Pattern | Rounds | Older | Newer |
 |---|---:|---:|---:|
-| Cloud9 GC's Cypher placed a trapwire from C Site on Haven | 30 of 38 | 21 of 26 | 9 of 12 |
-| Cloud9's Vyse placed a Razorvine from C Main on Lotus (2025) | 42 of 71 | 30 of 48 | 12 of 23 |
-| Cloud9's Killjoy placed an alarm bot from B Site on Haven (2025) | 28 of 51 | 21 of 41 | 7 of 10 |
+| Cloud9's Vyse set a Razorvine from C Main on Lotus (2025) | 42 of 71 | 30 of 48 | 12 of 23 |
+| Cloud9's Killjoy set an alarm bot from B Site on Haven (2025) | 28 of 51 | 21 of 41 | 7 of 10 |
+| Cloud9's Vyse set a Shear wall from B Site on Lotus (2025) | 37 of 71 | 28 of 48 | 9 of 23 |
 
-**Use:** these are the setups an opponent scouting Cloud9 would find first. The C-site trapwire on Haven is placed in the same spot in roughly four of five rounds, and it held up in the newer matches.
-
-Positions are "cast from": landing spots are not recorded. Samples are small for Cloud9 GC (one or two matches per map), so read their rows as hints.
+Rounds count only the rounds where that agent was played.
