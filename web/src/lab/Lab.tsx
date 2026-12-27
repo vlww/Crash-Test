@@ -22,6 +22,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
   const [drawMode, setDrawMode] = useState(false);
   const [presetsOpen, setPresetsOpen] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const [formH, setFormH] = useState(0);
   useSyncExternalStore(lab.subscribe, lab.getVersion);
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
@@ -41,6 +42,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
     sceneRef.current = scene;
     scene.onFrame = (f: FrameInfo) => paintScore(f);
     scene.onSelectRound = (r) => lab.selectRound(r);
+    scene.onFormation = (h) => setFormH(h);
     scene.onSketch = (pts) => {
       const route = sketchToRoute(pts);
       if (route) {
@@ -57,7 +59,8 @@ export function Lab({ visible = true }: { visible?: boolean }) {
     if (!opened) {
       opened = true;
       lab.open(DEFAULT_MAP, DEFAULT_TEAM, 0).then(() => {
-        window.setTimeout(() => lab.launch(), 900);
+        // opens alive; the demo recorder drives its own timing
+        if (!new URLSearchParams(window.location.search).has("demo")) window.setTimeout(() => lab.launch(), 900);
       });
     }
     return () => {
@@ -110,8 +113,10 @@ export function Lab({ visible = true }: { visible?: boolean }) {
     const sr = lab.search;
     if (sr.phase === "animating" && sr.result) {
       lineRef.current.textContent = `Best so far on ${sr.result.split.trainCount} older rounds`;
+    } else if (f.mode === "flying" && lab.teamStats) {
+      lineRef.current.textContent = `First contact in ${f.tested - f.flying} of ${f.tested} rounds by ${fmtTime(f.simT)}`;
     } else if (f.mode === "flying") lineRef.current.textContent = `${f.flying} of ${f.tested} rounds still clean at ${fmtTime(f.simT)}`;
-    else if (lab.teamStats) lineRef.current.textContent = `Reached the site unseen in ${lab.teamStats.reached} of ${lab.teamStats.tested} rounds`;
+    else if (lab.teamStats) lineRef.current.textContent = `On average ${lab.teamStats.perRound.toFixed(1)} of ${lab.teamStats.players} players reached their spot unseen`;
     else lineRef.current.textContent = `${f.clean} of ${f.tested} ${lab.evalSet === "unseen" ? "unseen " : ""}rounds stayed clean`;
   };
 
@@ -136,7 +141,6 @@ export function Lab({ visible = true }: { visible?: boolean }) {
   const flying = lab.playback.mode === "flying";
   const danger = sceneRef.current?.dangerList ?? [];
   const search = lab.search;
-  const preset = map?.presets.find((p) => p.id === lab.presetId);
   const selRound = lab.selectedRound >= 0 && team ? team.rounds[lab.selectedRound] : null;
 
   const contextBlock = () => {
@@ -263,7 +267,8 @@ export function Lab({ visible = true }: { visible?: boolean }) {
   };
 
   return (
-    <div className="app">
+    <div className={`app${L.compact ? " scroll" : ""}`}>
+      {L.compact && <div aria-hidden="true" style={{ height: L.panel.y + 640 }} />}
       <canvas ref={canvasRef} className="stage" aria-label="Map with your attack route and the opponent's recorded rounds" />
       <Header
         page="lab"
@@ -288,10 +293,10 @@ export function Lab({ visible = true }: { visible?: boolean }) {
       />
 
       {map && plan && (
-        <div className="maptools" style={{ left: L.map.x + 4, top: L.header + 2 }}>
+        <div className="maptools" style={{ left: L.map.x + 4, top: L.compact ? L.header : L.header + 2 }}>
           <div className="picker">
             <button className="picker-btn" aria-expanded={presetsOpen} onClick={() => setPresetsOpen(!presetsOpen)}>
-              <span className="dim">Plan</span> <b>{preset ? preset.title : map.teamPresets?.find((t) => t.id === lab.presetId)?.title ?? (lab.plans.length > 1 ? `${lab.plans.length} players` : lab.beatIt ? "Your route" : "Custom route")}</b> <span aria-hidden="true">▾</span>
+              <span className="dim">Plan</span> <b>{lab.planTitle}</b> <span aria-hidden="true">▾</span>
             </button>
             {presetsOpen && (
               <div className="picker-menu" role="menu">
@@ -345,7 +350,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
       )}
 
       {map && team && plan && (
-        <div className="panel" style={{ left: L.panel.x, top: L.panel.y, width: L.panel.w, height: L.panel.h }}>
+        <div className={`panel${L.compact ? " compact" : ""}`} style={{ left: L.panel.x, top: L.panel.y, width: L.compact ? L.panel.w * 0.5 : L.panel.w, height: L.panel.h }}>
           <div className="score wide" aria-live="polite">
             <span ref={bigRef}>{Math.round(lab.score.rate * 100)}</span>
             <span className="unit">%</span>
@@ -367,7 +372,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
               {lab.beatIt && lab.evalSet === "unseen" && lab.score.rate > lab.ceiling && <b> · You beat it!</b>}
             </div>
           )}
-          <div className="below-formation" style={{ top: L.formation.y - L.panel.y + L.formation.h + 8, bottom: 0 }}>
+          <div className="below-formation" style={{ top: L.compact ? Math.max((formH || L.formation.h) + 28, 236) : L.formation.y - L.panel.y + (formH || L.formation.h) + 10, bottom: L.compact ? undefined : 0 }}>
             <div className="formation-legend">
               <span><i style={{ background: "#fff" }} />one recorded round, still clean</span>
               <span><i style={{ boxShadow: "inset 0 0 0 1px rgba(255,255,255,.7)" }} />caught · click to replay</span>
@@ -402,21 +407,20 @@ export function Lab({ visible = true }: { visible?: boolean }) {
                 {lab.plans.map((p, i) => (
                   <div key={i} className={`team-row${i === lab.active ? " on" : ""}`}>
                     <button className="team-pick" aria-pressed={i === lab.active} onClick={() => lab.setActive(i)}>
-                      <span className="badge">{i + 1}</span> {nearestCallout(map, p.route.points.at(-1)!.x, p.route.points.at(-1)!.y).name}
+                      <span className="badge">{i + 1}</span> {p.label ? `${cap(p.label)} → ` : ""}{nearestCallout(map, p.route.points.at(-1)!.x, p.route.points.at(-1)!.y).name}
                     </button>
-                    <span className="mono">{lab.teamStats!.firstCaught[i]} rounds</span>
+                    <span className="mono" title="This player's own clean rate, and how often they were the first one seen">{Math.round(lab.teamStats!.perPlayer[i] * 100)}% · first seen in {lab.teamStats!.firstCaught[i]}</span>
                     <button className="x" aria-label={`Remove player ${i + 1}`} onClick={() => lab.removePlayer(i)}>✕</button>
                   </div>
                 ))}
                 <p className="note">
-                  First contact at {lab.teamStats.medianContact !== null ? fmtTime(lab.teamStats.medianContact) : "–"} in a typical round. With five players almost every round has some
-                  contact, so the team number is the share of rounds where nobody was seen before the first player reached the end of their route
-                  ({fmtTime(lab.teamStats.entry)}).
+                  With several players nearly every round has some contact (here the first comes at {lab.teamStats.medianContact !== null ? fmtTime(lab.teamStats.medianContact) : "–"} in a typical round),
+                  so "every player clean" would almost always read zero. The big number is the share of players who reached their own end point unseen.
                 </p>
               </div>
             )}
             {lab.plans.length < 5 && (
-              <button className="btn small" onClick={() => lab.addPlayer()}>+ Add a player ({lab.plans.length} of 5)</button>
+              <button className="linkish" onClick={() => lab.addPlayer()}>+ Add a player for a team plan ({lab.plans.length} of 5)</button>
             )}
             {lab.smokes.length > 0 && (
               <p className="note">Smoke is modelled: it blocks sight lines through it for 15 s, starting shortly before you pass it. The recorded defenders didn't react to it.</p>

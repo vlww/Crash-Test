@@ -1,0 +1,11 @@
+{
+  "note": "Matchups shipped in the hosted demo. Only these processed files are copied; GRID's original files never are.",
+  "maps": {
+    "haven": ["96", "52324"],
+    "lotus": ["97", "1079"],
+    "pearl": ["96", "1079"]
+  },
+  "libraryRoutesPerSite": 120,
+  "killLines": 5000,
+  "blackBox": true
+}

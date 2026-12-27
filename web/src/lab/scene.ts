@@ -119,6 +119,8 @@ export class LabScene {
     this.canvas.height = Math.round(h * this.dpr);
     this.layout = labLayout(w, h);
     this.sky.resize(w, h);
+    const L = this.layout;
+    this.sky.cloudClip = L.compact ? { x: 0, y: L.map.y, w, h: L.map.h } : { x: 0, y: L.map.y, w: L.panel.x - 24, h: L.timeline.y - L.map.y - 34 };
     this.islandKey = "";
   }
 
@@ -307,6 +309,11 @@ export class LabScene {
       cols = Math.max(1, Math.floor(F.w / size));
     }
     const gap = Math.max(2, Math.round(size * 0.22));
+    const usedH = Math.ceil(n / cols) * size;
+    if (usedH !== this.formationH) {
+      this.formationH = usedH;
+      this.onFormation?.(usedH);
+    }
     const pos = new Map<number, number>();
     idx.forEach((r, i) => pos.set(r, i));
     return { idx, cols, size, gap, pos, F };
@@ -728,6 +735,8 @@ export class LabScene {
   }
 
   hoverSlot = -1;
+  formationH = 0;
+  onFormation: ((h: number) => void) | null = null;
 
   // ---------- replay of one real round around the moment it crashed ----------
 
@@ -960,12 +969,14 @@ export class LabScene {
       bins.set(b, (bins.get(b) ?? 0) + 1);
     });
     const bw = Math.max(2, (0.5 / span) * T.w - 1);
-    const unit = 3;
+    let maxBin = 1;
+    for (const n of bins.values()) maxBin = Math.max(maxBin, n);
+    const unit = Math.min(3, 44 / maxBin);
     for (const [b, n] of bins) {
       const x = tx(b * 0.5);
       for (let i = 0; i < n; i++) {
         ctx.fillStyle = i % 2 ? "rgba(255,75,43,0.85)" : "rgba(255,110,80,0.95)";
-        ctx.fillRect(x, base - 3 - (i + 1) * unit, bw, unit - 1);
+        ctx.fillRect(x, base - 3 - (i + 1) * unit, bw, Math.max(0.6, unit - (unit > 1.6 ? 1 : 0.3)));
       }
     }
     // route phases: waiting, moving, holding

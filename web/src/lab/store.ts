@@ -14,6 +14,7 @@ export interface Filters {
 }
 
 export interface Plan {
+  label?: string;
   route: Route;
   path: BuiltPath;
   timed: Timed;
@@ -63,7 +64,17 @@ export class LabStore {
   results: RoundResult[] = [];
   score: Score = { clean: 0, crashed: 0, short: 0, tested: 0, rate: 0 };
   /** team mode: several routes at once */
-  teamStats: { entry: number; reached: number; seen: number; tested: number; rate: number; firstCaught: number[]; medianContact: number | null } | null = null;
+  teamStats: {
+    entry: number;
+    reached: number; // player-rounds that reached their end point unseen
+    tested: number; // player-rounds tested
+    rate: number;
+    perRound: number; // average players unseen per round
+    players: number;
+    perPlayer: number[]; // each player's own clean rate
+    firstCaught: number[];
+    medianContact: number | null;
+  } | null = null;
   /** best clean rate found by Improve this attack, on unseen rounds */
   ceiling: number | null = null;
   playback: Playback = { mode: "idle", t: 0, real: 0, id: 0 };
@@ -247,7 +258,7 @@ export class LabStore {
   loadTeamPreset(tp: TeamPreset) {
     this.presetId = tp.id;
     this.originTitle = tp.title;
-    this.plans = tp.routes.map((r) => this.makePlan({ leave: r.leave, points: r.points.map((q) => ({ ...q })) }));
+    this.plans = tp.routes.map((r) => ({ ...this.makePlan({ leave: r.leave, points: r.points.map((q) => ({ ...q })) }), label: r.agent }));
     this.active = 0;
     this.smokes = [];
     this.ceiling = null;
@@ -311,7 +322,7 @@ export class LabStore {
     if (!plan || !this.walker) return;
     const [sx, sy] = this.walker.snap(x, y);
     const points = plan.route.points.map((p, k) => (k === i ? { ...p, x: sx, y: sy } : p));
-    this.plans[this.active] = this.makePlan({ ...plan.route, points });
+    this.plans[this.active] = { ...this.makePlan({ ...plan.route, points }), label: plan.label };
     this.presetId = null;
     this.retimeSmokes();
     this.recompute();
@@ -411,27 +422,56 @@ export class LabStore {
     this.teamStats = this.plans.length > 1 ? this.computeTeamStats() : null;
   }
 
-  /** Team metric: did the team reach the site before anyone was seen? */
+  /**
+   * Team metric. With several players nearly every round has some contact, so "all clean" collapses
+   * to zero. Instead: the share of players who reached their own end point unseen, judging each
+   * route on its own against the same recorded rounds.
+   */
   private computeTeamStats() {
+    const map = this.map!;
     const team = this.team!;
+    const R = team.rounds.length;
     const entry = Math.min(...this.plans.map((p) => p.timed.arrive[p.timed.arrive.length - 1] ?? p.timed.end));
+    const per = this.plans.map((p) => simulate(map, team, this.incl, [p.sim], this.smokes).results);
     let reached = 0;
-    let seen = 0;
+    let tested = 0;
+    let rounds = 0;
+    const perPlayer = this.plans.map(() => [0, 0]);
+    for (let r = 0; r < R; r++) {
+      if (!this.incl[r]) continue;
+      let any = false;
+      per.forEach((res, q) => {
+        const o = res[r].outcome;
+        if (o === "short") return;
+        any = true;
+        tested++;
+        perPlayer[q][1]++;
+        if (o === "clean") {
+          reached++;
+          perPlayer[q][0]++;
+        }
+      });
+      if (any) rounds++;
+    }
     const firstCaught = this.plans.map(() => 0);
     const contacts: number[] = [];
     this.results.forEach((res, r) => {
-      if (!this.incl[r]) return;
-      const t = res.outcome === "crash" ? res.step * STEP : Infinity;
-      if (res.outcome === "crash") {
-        firstCaught[res.route]++;
-        contacts.push(t);
-      }
-      if (t < entry) seen++;
-      else if (team.rounds[r].end >= entry) reached++;
+      if (!this.incl[r] || res.outcome !== "crash") return;
+      firstCaught[res.route]++;
+      contacts.push(res.step * STEP);
     });
     contacts.sort((a, b) => a - b);
-    const tested = reached + seen;
-    return { entry, reached, seen, tested, rate: tested ? reached / tested : 0, firstCaught, medianContact: contacts.length ? contacts[Math.floor(contacts.length / 2)] : null };
+    return {
+      entry,
+      reached,
+      tested,
+      rate: tested ? reached / tested : 0,
+      perRound: rounds ? reached / rounds : 0,
+      players: this.plans.length,
+      perPlayer: perPlayer.map(([k, n]) => (n ? k / n : 0)),
+      firstCaught,
+      medianContact: contacts.length ? contacts[Math.floor(contacts.length / 2)] : null,
+    };
   }
 
   /** Run "Improve this attack" in a worker. */

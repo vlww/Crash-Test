@@ -114,6 +114,9 @@ export class Sky {
     this.clouds.sort((a, b) => a.depth - b.depth);
   }
 
+  /** Optional box the clouds must stay inside (keeps them away from text). */
+  cloudClip: { x: number; y: number; w: number; h: number } | null = null;
+
   draw(ctx: CanvasRenderingContext2D, alt: number, time: number, reduced: boolean) {
     const { w, h } = this;
     const { top, bottom } = skyColors(alt);
@@ -147,12 +150,19 @@ export class Sky {
     // pixel clouds; they sink as the scene climbs
     const cloudA = 1 - starA * 0.55;
     const sink = alt * h * 0.12;
+    ctx.save();
+    if (this.cloudClip) {
+      ctx.beginPath();
+      ctx.rect(this.cloudClip.x, this.cloudClip.y, this.cloudClip.w, this.cloudClip.h);
+      ctx.clip();
+    }
     for (const c of this.clouds) {
       const span = w + c.w * c.cell * 2;
       const x = ((c.x + (reduced ? 0 : time * c.speed)) % span) - c.w * c.cell;
       const y = c.y + sink * (0.5 + c.depth);
       this.drawCloud(ctx, c, Math.round(x), Math.round(y), cloudA * (0.55 + c.depth * 0.45), alt);
     }
+    ctx.restore();
   }
 
   private drawCloud(ctx: CanvasRenderingContext2D, c: Cloud, x: number, y: number, a: number, alt: number) {

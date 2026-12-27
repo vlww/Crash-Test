@@ -1020,3 +1020,67 @@ input {
 .calib-col.thin .calib-val {
   opacity: 0.6;
 }
+.linkish {
+  background: none;
+  border: none;
+  color: var(--white);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: rgba(255, 255, 255, 0.5);
+  cursor: pointer;
+  padding: 0;
+  align-self: flex-start;
+  font-size: 13.5px;
+}
+.demo-caption {
+  position: fixed;
+  left: 50%;
+  top: 74px;
+  transform: translateX(-50%);
+  background: var(--ink);
+  color: var(--white);
+  padding: 12px 20px;
+  border-radius: 12px;
+  font-size: 19px;
+  font-weight: 700;
+  z-index: 50;
+  max-width: 80vw;
+  text-align: center;
+  box-shadow: 0 8px 0 rgba(0, 0, 0, 0.2);
+}
+@media (max-width: 1099px) {
+  .header {
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    padding: 14px 16px 0;
+  }
+  .wordmark {
+    font-size: 21px;
+  }
+  .nav a {
+    padding: 6px 9px;
+    font-size: 13px;
+  }
+  .matchup {
+    margin-left: 0;
+    width: 100%;
+    justify-content: flex-start;
+    font-size: 14px;
+  }
+  .panel.compact .below-formation {
+    width: 196%;
+  }
+  .panel.compact .score {
+    font-size: 84px;
+  }
+  .page-main {
+    padding: 16px;
+  }
+}
+.app.scroll {
+  overflow-y: auto;
+}
+.app.scroll .stage {
+  height: 100vh;
+}

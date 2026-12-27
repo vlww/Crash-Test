@@ -19,14 +19,14 @@ export interface LabLayout {
 
 export function labLayout(w: number, h: number): LabLayout {
   const compact = w < 1100;
-  const header = compact ? 64 : 76;
+  const header = compact ? 104 : 76;
   if (compact) {
-    const mapH = Math.min(h * 0.58, w * 0.95);
-    const map = { x: 12, y: header, w: w - 24, h: mapH };
-    const timeline = { x: 16, y: header + mapH + 4, w: w - 32, h: 64 };
+    const mapH = Math.min(h * 0.55, w * 0.92);
+    const map = { x: 12, y: header + 44, w: w - 24, h: mapH };
+    const timeline = { x: 16, y: map.y + mapH + 4, w: w - 32, h: 64 };
     const panel = { x: 16, y: timeline.y + timeline.h + 8, w: w - 32, h: Math.max(320, h - timeline.y - timeline.h - 8) };
     const formation = { x: panel.x + panel.w * 0.52, y: panel.y + 18, w: panel.w * 0.46, h: 150 };
-    const tape = { x: w - 10, y: header + 10, w: 6, h: mapH - 20 };
+    const tape = { x: w - 10, y: map.y + 10, w: 6, h: mapH - 20 };
     return { w, h, compact, header, map, panel, formation, timeline, tape };
   }
   const panelW = Math.max(360, Math.min(480, w * 0.28));

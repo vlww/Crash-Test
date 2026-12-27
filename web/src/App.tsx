@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Lab } from "./lab/Lab";
 import type { Page } from "./ui/Header";
+import { isDemo, runDemo } from "./demo";
 
 const How = lazy(() => import("./pages/How").then((m) => ({ default: m.How })));
 const Scout = lazy(() => import("./pages/Scout").then((m) => ({ default: m.Scout })));
@@ -18,6 +19,10 @@ export function App() {
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
   }, []);
+  const [caption, setCaption] = useState("");
+  useEffect(() => {
+    if (isDemo()) runDemo(setCaption);
+  }, []);
   useEffect(() => {
     document.title = { lab: "Crash Test", blackbox: "Black Box · Crash Test", scout: "Scout · Crash Test", how: "How it works · Crash Test" }[page];
   }, [page]);
@@ -30,6 +35,7 @@ export function App() {
       {page === "how" && <How />}
       {page === "scout" && <Scout />}
       {page === "blackbox" && <BlackBox />}
+      {caption && <div className="demo-caption" role="status">{caption}</div>}
     </Suspense>
   );
 }
