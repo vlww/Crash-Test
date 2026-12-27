@@ -129,6 +129,7 @@ export function How() {
       dpr = Math.min(2, window.devicePixelRatio || 1);
       w = c.clientWidth;
       h = c.clientHeight;
+      if (!w || !h) return;
       c.width = Math.round(w * dpr);
       c.height = Math.round(h * dpr);
       sky.resize(w, h);
@@ -190,7 +191,7 @@ export function How() {
       const isl = ease(clamp((p - 2.9) / 1.0));
       if (isl > 0 && island) {
         ctx.globalAlpha = isl;
-        ctx.drawImage(island.canvas as HTMLCanvasElement, 0, 0, w, h);
+        if (w && h) ctx.drawImage(island.canvas as HTMLCanvasElement, 0, 0, w, h);
         ctx.globalAlpha = 1;
       }
       const r = scene.route;

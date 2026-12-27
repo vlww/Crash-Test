@@ -11,6 +11,7 @@ import { SkyBackdrop } from "../ui/SkyBackdrop";
 import { Dropdown, MapMenu, TeamMenu, cap } from "../ui/Sentence";
 import { shortName } from "../ui/teams";
 import type { View } from "../render/view";
+import { fz } from "../ui/scale";
 
 type Cat = "trap" | "recon" | "smoke" | "stall" | "flash";
 interface Cast {
@@ -261,7 +262,7 @@ export function Scout() {
         ctx.fill();
         ctx.globalAlpha = 1;
         ctx.fillStyle = "#FFFFFF";
-        ctx.font = `800 12px "Archivo Variable", sans-serif`;
+        ctx.font = `800 ${fz(12)}px "Archivo Variable", sans-serif`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(String(n), x, y);

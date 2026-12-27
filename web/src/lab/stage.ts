@@ -7,6 +7,7 @@ import { mapBounds, View } from "../render/view";
 import { copy } from "../copy";
 import { defenderPos } from "./danger";
 import type { LabStore } from "./store";
+import { fz, uiScale } from "../ui/scale";
 
 export const INK = "#0B1F4B";
 export const SPOT = "#FF6A1F";
@@ -23,22 +24,23 @@ export interface StageLayout {
   tools: { x: number; y: number };
 }
 
-const HEADER = 64;
 
 export function stageLayout(w: number, h: number): StageLayout {
   const compact = w < 1100;
+  const z = uiScale(w, h);
+  const HEADER = 64 * z;
   if (compact) {
     const bar = { x: 28, y: HEADER + 14, w: w - 56 };
     const mh = Math.min(h * 0.5, w * 0.95);
     const map = { x: 12, y: bar.y + 46, w: w - 24, h: mh };
     return { w, h, compact, map, bar, side: { x: 20, y: map.y + mh + 64, w: w - 40, h: h - map.y - mh - 70 }, tools: { x: w / 2, y: map.y + mh + 6 } };
   }
-  const sideW = Math.max(380, Math.min(540, w * 0.3));
+  const sideW = Math.max(380, Math.min(540, (w / z) * 0.3)) * z;
   const left = 36;
   const right = w - sideW - 64;
-  const bar = { x: left + 40, y: HEADER + 16, w: right - left - 80 };
-  const toolsH = 70;
-  const map = { x: left, y: bar.y + 50, w: right - left, h: h - (bar.y + 50) - toolsH - 8 };
+  const bar = { x: left + 40, y: HEADER + 16 * z, w: right - left - 80 };
+  const toolsH = 70 * z;
+  const map = { x: left, y: bar.y + 50 * z, w: right - left, h: h - (bar.y + 50 * z) - toolsH - 8 };
   return {
     w,
     h,
@@ -46,7 +48,7 @@ export function stageLayout(w: number, h: number): StageLayout {
     map,
     bar,
     side: { x: right + 40, y: HEADER, w: sideW, h: h - HEADER - 16 },
-    tools: { x: left + (right - left) / 2, y: h - toolsH + 6 },
+    tools: { x: left + (right - left) / 2, y: h - toolsH + 6 * z },
   };
 }
 
@@ -479,9 +481,9 @@ export class Stage {
 
   /** Put a tag near (x, y) where it covers neither the route nor a place name. */
   private placeTag(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, color: string) {
-    ctx.font = `700 12.5px "Archivo Variable", sans-serif`;
-    const w = ctx.measureText(text).width + 16;
-    const h = 22;
+    ctx.font = `700 ${fz(12.5)}px "Archivo Variable", sans-serif`;
+    const w = ctx.measureText(text).width + 16 * uiScale();
+    const h = 22 * uiScale();
     const route: [number, number][] = [];
     const view = this.view!;
     for (const p of this.store.plans) for (let k = 0; k < p.path.xy.length; k += 2) route.push(view.toScreen(p.path.xy[k], p.path.xy[k + 1]));
@@ -589,7 +591,7 @@ export class Stage {
     const s = this.store;
     const view = this.view!;
     const map = s.map!;
-    ctx.font = `600 11px "Archivo Variable", sans-serif`;
+    ctx.font = `600 ${fz(11)}px "Archivo Variable", sans-serif`;
     if (!this.labels.length) {
       const placed: Label[] = [];
       const routePts: [number, number][] = [];
@@ -751,7 +753,7 @@ export class Stage {
     ctx.rotate(Math.PI / 4);
     ctx.fillRect(-5, -5, 10, 10);
     ctx.restore();
-    ctx.font = `600 12.5px "Archivo Variable", sans-serif`;
+    ctx.font = `600 ${fz(12.5)}px "Archivo Variable", sans-serif`;
     ctx.textBaseline = "top";
     ctx.fillStyle = "rgba(255,255,255,0.85)";
     ctx.textAlign = "left";
@@ -962,9 +964,9 @@ function along(pts: [number, number][], d: number) {
 
 /** A small rounded label with its top centre at (x, top). */
 export function tag(ctx: CanvasRenderingContext2D, text: string, x: number, top: number, color = INK) {
-  ctx.font = `700 12.5px "Archivo Variable", sans-serif`;
-  const w = ctx.measureText(text).width + 16;
-  const h = 22;
+  ctx.font = `700 ${fz(12.5)}px "Archivo Variable", sans-serif`;
+  const w = ctx.measureText(text).width + 16 * uiScale();
+  const h = 22 * uiScale();
   ctx.fillStyle = color;
   roundRect(ctx, x - w / 2, top, w, h, 11);
   ctx.fill();

@@ -144,6 +144,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
       <Dropdown label="Map" size={size2} value={cap(lab.mapName)}>
         {(close) => <MapMenu current={lab.mapName} close={close} onPick={(m) => m !== lab.mapName && lab.setMapTeam(m, lab.teamId)} />}
       </Dropdown>{" "}
+      <span className="nowrap">
       <span className="sw">{copy.lab.through}</span>{" "}
       <Dropdown label="Route" size={size2} value={routeText}>
         {(close) => (
@@ -160,11 +161,14 @@ export function Lab({ visible = true }: { visible?: boolean }) {
             }}
           />
         )}
-      </Dropdown>{" "}
+      </Dropdown>
+      </span>{" "}
+      <span className="nowrap">
       <span className="sw">{copy.lab.against}</span>{" "}
       <Dropdown label="Team" size={size2} value={teamLabel}>
         {(close) => <TeamMenu map={map} current={lab.teamId} close={close} onPick={(id) => lab.setTeam(id)} />}
       </Dropdown>
+      </span>
     </p>
   );
 

@@ -11,6 +11,7 @@ import { Dropdown, MapMenu, TeamMenu, cap } from "../ui/Sentence";
 import { shortName } from "../ui/teams";
 import type { View } from "../render/view";
 import { buildPath, Walker } from "../engine/route";
+import { fz } from "../ui/scale";
 
 interface BBPlayer {
   name: string;
@@ -114,7 +115,7 @@ export function BlackBox() {
         ctx.stroke();
         if (i < 3) {
           const text = `${s.place}  ${s.n}`;
-          ctx.font = `700 12.5px "Archivo Variable", sans-serif`;
+          ctx.font = `700 ${fz(12.5)}px "Archivo Variable", sans-serif`;
           const tw = ctx.measureText(text).width + 14;
           ctx.fillStyle = i === 0 && dominant ? "#FF6A1F" : "rgba(11,31,75,0.85)";
           ctx.beginPath();
@@ -263,7 +264,7 @@ function Swarm({ data }: { data: BBTeam }) {
       });
     });
     ctx.fillStyle = "rgba(255,255,255,0.88)";
-    ctx.font = `600 12.5px "Archivo Variable", sans-serif`;
+    ctx.font = `600 ${fz(12.5)}px "Archivo Variable", sans-serif`;
     ctx.textBaseline = "top";
     ctx.textAlign = "left";
     ctx.fillText(copy.bb.leftAxis, 4, base + 7);

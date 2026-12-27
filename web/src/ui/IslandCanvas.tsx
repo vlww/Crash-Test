@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { drawIsland, type IslandLayer } from "../render/island";
 import { mapBounds, View } from "../render/view";
 import type { MapData } from "../engine/types";
+import { fz } from "../ui/scale";
 
 export interface IslandDraw {
   (ctx: CanvasRenderingContext2D, view: View, t: number): void;
@@ -39,6 +40,7 @@ export function IslandCanvas({ map, draw, animate = true, labels = true, classNa
       dpr = Math.min(2, window.devicePixelRatio || 1);
       w = c.clientWidth;
       h = c.clientHeight;
+      if (!w || !h) return;
       c.width = Math.round(w * dpr);
       c.height = Math.round(h * dpr);
       view = new View(map.transform, { x: 0, y: 0, w, h: h - 22 }, mapBounds(map), 0.04);
@@ -47,11 +49,12 @@ export function IslandCanvas({ map, draw, animate = true, labels = true, classNa
     };
     const paint = () => {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (!w || !h) return;
       ctx.clearRect(0, 0, w, h);
       if (!island || !view) return;
       ctx.drawImage(island.canvas as HTMLCanvasElement, 0, 0, w, h);
       if (labels) {
-        ctx.font = `600 10.5px "Archivo Variable", sans-serif`;
+        ctx.font = `600 ${fz(10.5)}px "Archivo Variable", sans-serif`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         for (const s of map.sites) {
@@ -60,7 +63,7 @@ export function IslandCanvas({ map, draw, animate = true, labels = true, classNa
           ctx.fillStyle = "rgba(226, 85, 43, 0.75)";
           ctx.fillText(s.letter, x, y);
         }
-        ctx.font = `600 10.5px "Archivo Variable", sans-serif`;
+        ctx.font = `600 ${fz(10.5)}px "Archivo Variable", sans-serif`;
         for (const co of labels === "sites" ? [] : map.callouts) {
           if (co.region === "Site") continue;
           const [x, y] = view.toScreen(co.x, co.y);

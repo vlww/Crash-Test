@@ -1182,13 +1182,13 @@ li,
   z-index: 2;
 }
 .lab-q {
-  font-size: clamp(30px, 2.9vw, 52px);
+  font-size: clamp(30px, calc(2.9vw / var(--z)), 52px);
   line-height: 1.04;
   margin: 0;
   color: var(--white);
 }
 .lab-line {
-  font-size: clamp(18px, 1.35vw, 23px);
+  font-size: clamp(18px, calc(1.35vw / var(--z)), 23px);
   margin: 0;
   font-weight: 600;
   color: var(--white);
@@ -1401,10 +1401,10 @@ li,
   text-wrap: balance;
 }
 .sentence-big {
-  font-size: clamp(28px, 2.5vw, 42px);
+  font-size: clamp(28px, calc(2.5vw / var(--z)), 42px);
 }
 .sentence-small {
-  font-size: clamp(18px, 1.35vw, 22px);
+  font-size: clamp(18px, calc(1.35vw / var(--z)), 22px);
   line-height: 1.6;
 }
 .sentence .sw {
@@ -1501,7 +1501,7 @@ li,
   min-height: 240px;
 }
 .lab-h {
-  font-size: clamp(28px, 2.6vw, 46px);
+  font-size: clamp(28px, calc(2.6vw / var(--z)), 46px);
   line-height: 1.05;
   margin: 0;
   color: var(--white);
@@ -1513,7 +1513,7 @@ li,
   color: var(--white);
 }
 .live-n {
-  font-size: clamp(72px, 7vw, 124px);
+  font-size: clamp(72px, calc(7vw / var(--z)), 124px);
   line-height: 0.9;
   font-variant-numeric: tabular-nums;
 }
@@ -1648,7 +1648,7 @@ li,
 }
 .page .page-h,
 .page-h {
-  font-size: clamp(26px, 2.2vw, 38px);
+  font-size: clamp(26px, calc(2.2vw / var(--z)), 38px);
   line-height: 1.08;
   margin: 0;
   color: var(--white);
@@ -1955,4 +1955,45 @@ li,
   .how2-scroll {
     scroll-snap-type: none;
   }
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+.lab-h {
+  font-size: clamp(28px, 2.3vw, 42px);
+}
+.page.fixed {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+.page.fixed .split {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+}
+.strip {
+  gap: 1px;
+}
+.strip-bar {
+  min-width: 0;
+}
+
+/* ===== interface scale (see src/ui/scale.ts) ===== */
+:root {
+  --z: 1;
+}
+.header,
+.lab-side > *,
+.split-side > *,
+.toolbar-wrap > *,
+.map-filters {
+  zoom: var(--z);
+}
+.split {
+  grid-template-columns: minmax(0, 1fr) clamp(380px, 32vw, calc(560px * var(--z)));
+}
+.lab-h {
+  font-size: clamp(28px, calc(2.3vw / var(--z)), 42px);
 }
