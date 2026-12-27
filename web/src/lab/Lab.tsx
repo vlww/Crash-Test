@@ -56,6 +56,11 @@ export function Lab({ visible = true }: { visible?: boolean }) {
     stage.onWave = (w) => setWave(w);
     stage.onSettle = () => {
       setHasTools(true);
+      // Launch disappears while flying; give keyboard users a place to land
+      requestAnimationFrame(() => {
+        if (document.activeElement && document.activeElement !== document.body) return;
+        (document.querySelector(".lab-side .lab-actions .btn") as HTMLElement | null)?.focus({ preventScroll: true });
+      });
       try {
         window.localStorage.setItem("ct-launched", "1");
       } catch {
@@ -139,7 +144,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
   const big = !launchedNow;
   const size2 = big ? "big" : "small";
   const sentence = map && (
-    <p className={`sentence sentence-${size2}`}>
+    <div className={`sentence sentence-${size2}`}>
       <span className="sw">{copy.lab.attack}</span>{" "}
       <Dropdown label="Map" size={size2} value={cap(lab.mapName)}>
         {(close) => <MapMenu current={lab.mapName} close={close} onPick={(m) => m !== lab.mapName && lab.setMapTeam(m, lab.teamId)} />}
@@ -169,7 +174,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
         {(close) => <TeamMenu map={map} current={lab.teamId} close={close} onPick={(id) => lab.setTeam(id)} />}
       </Dropdown>
       </span>
-    </p>
+    </div>
   );
 
   const result = () => {
@@ -248,10 +253,26 @@ export function Lab({ visible = true }: { visible?: boolean }) {
     const ts = lab.teamStats;
     const share = Math.round((ts ? ts.rate : (pr?.share ?? 0)) * 100);
     const total = pr ? pr.rounds : lab.score.tested;
+    const short = plan.length < 300;
+    const late = !short && !ts && (pr?.share ?? 0) < 0.05 && lab.spottedRounds < total * 0.5;
+    if (short || late) {
+      return (
+        <>
+          <h1 className="lab-h wide">{short ? copy.lab.tooShort : copy.lab.tooLate}</h1>
+          <p className="lab-line">{short ? copy.lab.tooShortLine : copy.lab.tooLateLine}</p>
+          <div className="lab-actions">
+            <button className="btn primary" onClick={launch}>
+              {copy.lab.launchAgain}
+            </button>
+          </div>
+        </>
+      );
+    }
+    const rare = lab.spottedRounds < total * 0.2;
     return (
       <>
-        <h1 className="lab-h wide">{top ? copy.lab.usuallySpots(name, top.place) : lab.spottedRounds < total * 0.2 ? copy.lab.rarelySpots(name) : copy.lab.allAlong(name)}</h1>
-        {top && <p className="lab-line">{copy.lab.spotsThere(top.count, total)}</p>}
+        <h1 className="lab-h wide">{rare ? copy.lab.rarelySpots(name) : top ? copy.lab.usuallySpots(name, top.place) : copy.lab.allAlong(name)}</h1>
+        {top && !rare && <p className="lab-line">{copy.lab.spotsThere(top.count, total)}</p>}
         <p className="lab-line" title={info ? `${info.rounds} rounds on ${info.games} maps, ${fmtMonth(info.first)} to ${fmtMonth(info.last)}` : undefined}>
           {copy.lab.howFar(share)}
         </p>

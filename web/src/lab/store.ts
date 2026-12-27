@@ -518,7 +518,9 @@ export class LabStore {
     this.spottedRounds = this.spots.reduce((a, b) => a + b.count, 0);
     const [top, second] = this.spots;
     // "usually" only when one place is clearly the most common: well ahead of the next, and a real share
-    this.usualSpot = top && top.count >= 3 && top.count >= 1.25 * (second?.count ?? 0) && top.count >= 0.2 * this.spottedRounds ? top : null;
+    const included = this.incl.reduce((n, v) => n + v, 0);
+    this.usualSpot =
+      top && top.count >= 3 && top.count >= 1.25 * (second?.count ?? 0) && top.count >= 0.2 * this.spottedRounds && this.spottedRounds >= 0.2 * included ? top : null;
   }
 
   /**

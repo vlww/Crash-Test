@@ -181,7 +181,7 @@ export function BlackBox() {
         <section className="split-map">{map && <IslandCanvas map={map} draw={draw} labels="sites" className="split-canvas" ariaLabel="Where this team gets spotted" />}</section>
         <section className="split-side">
           {map && (
-            <p className="sentence sentence-small">
+            <div className="sentence sentence-small">
               <span className="sw">{copy.bb.where}</span>{" "}
               <Dropdown label="Team" size="small" value={name}>
                 {(close) => <TeamMenu map={map} current={teamId} close={close} include={include} onPick={setTeamId} />}
@@ -191,7 +191,7 @@ export function BlackBox() {
                 {(close) => <MapMenu current={mapName} close={close} onPick={setMapName} />}
               </Dropdown>
               <span className="sw">{copy.bb.q}</span>
-            </p>
+            </div>
           )}
           {missing && <p className="lab-line">{copy.bb.none}</p>}
           {data && (

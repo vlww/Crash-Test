@@ -2062,3 +2062,18 @@ button.help[aria-pressed="true"] {
   background: var(--white);
   color: var(--ink);
 }
+
+/* narrow windows: Black Box and Scout stack and may scroll */
+@media (max-width: 1099px) {
+  .page.fixed {
+    overflow-y: auto;
+  }
+  .page.fixed .split {
+    height: auto;
+    flex: none;
+  }
+  .page.fixed .split-side {
+    justify-content: flex-start;
+    padding-bottom: 32px;
+  }
+}

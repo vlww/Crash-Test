@@ -20,9 +20,13 @@ export function SkyBackdrop({ altitude = 0.35, cloudsLeftOf = 1 }: { altitude?: 
       c.height = Math.round(c.clientHeight * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       sky.resize(c.clientWidth, c.clientHeight);
-      sky.cloudClip = { x: 0, y: 64, w: c.clientWidth * cloudsLeftOf, h: c.clientHeight - 64 };
+      // keep clouds off the text: left of the map column when there is one
+      const mapCol = document.querySelector(".split-map")?.getBoundingClientRect();
+      const right = cloudsLeftOf < 1 && mapCol && mapCol.width > 0 ? Math.min(mapCol.right, c.clientWidth * cloudsLeftOf) : c.clientWidth * cloudsLeftOf;
+      sky.cloudClip = { x: 0, y: 64, w: right, h: c.clientHeight - 64 };
     };
     size();
+    requestAnimationFrame(size);
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
       t += Math.min(0.05, last ? (now - last) / 1000 : 0.016);

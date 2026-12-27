@@ -28,6 +28,10 @@ export const copy = {
     // result
     usuallySpots: (team: string, place: string) => `${team} usually spots you at ${place}.`,
     rarelySpots: (team: string) => `${team} rarely spots you on this route.`,
+    tooLate: "Most rounds are over before you get going.",
+    tooLateLine: "Leave earlier or wait less, then launch again.",
+    tooShort: "This route is too short to test.",
+    tooShortLine: "Drag the end further from the start.",
     howFar: (pct: number) => `On average you get ${pct}% of the way to the site before they spot you.`,
     strip: "Where they spot you",
     stripStart: "Start",

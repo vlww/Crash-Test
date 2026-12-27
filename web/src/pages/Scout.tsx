@@ -419,7 +419,7 @@ export function Scout() {
         </section>
         <section className="split-side">
           {map && (
-            <p className="sentence sentence-small">
+            <div className="sentence sentence-small">
               <span className="sw">{copy.scout.how}</span>{" "}
               <Dropdown label="Team" size="small" value={every ? copy.scout.allTeams : info ? shortName(info) : ""}>
                 {(close) => <TeamMenu map={map} current={teamId} close={close} onPick={setTeamId} extra={{ id: "all", label: copy.scout.everyTeam, rounds: map.league.defenseRounds }} />}
@@ -429,7 +429,7 @@ export function Scout() {
                 {(close) => <MapMenu current={mapName} close={close} onPick={setMapName} />}
               </Dropdown>
               <span className="sw">{copy.scout.q}</span>
-            </p>
+            </div>
           )}
           {every && (
             <>
