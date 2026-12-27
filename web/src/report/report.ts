@@ -7,7 +7,7 @@ import xboldUrl from "../assets/pdf-fonts/Archivo-ExpandedBold.ttf?url";
 import { STEP } from "../engine/route";
 import type { MapData } from "../engine/types";
 import { classifyRings } from "../render/island";
-import { dangerSpots, defenderPos, nearestCallout } from "../lab/danger";
+import { spotsByPlace, defenderPos, nearestCallout } from "../lab/danger";
 import { describeChange } from "../lab/describe";
 import type { LabStore } from "../lab/store";
 
@@ -37,7 +37,6 @@ function drawMark(page: PDFPage, cx: number, cyTop: number, size: number) {
   }
 }
 const BLOCK = rgb(0.79, 0.85, 0.93);
-const GOLD = rgb(1, 176 / 255, 32 / 255);
 const W = 595.28;
 const H = 841.89;
 const M = 36;
@@ -161,6 +160,8 @@ export async function crashReport(lab: LabStore): Promise<Blob> {
   page.drawRectangle({ x: sx, y: sy, width: sw, height: 40, borderColor: sc, borderWidth: 2.5, rotate: degrees(-7) });
   page.drawRectangle({ x: sx + 4, y: sy + 4, width: sw - 8, height: 32, borderColor: sc, borderWidth: 1, rotate: degrees(-7) });
   page.drawText(stamp, { x: sx + 12 + (good ? 0 : 2), y: sy + 13, size: good ? 14 : 20, font: f.black, color: sc, rotate: degrees(-7) });
+  const cap2 = good ? "Gets past halfway, on average" : "Spotted before halfway, on average";
+  text(page, cap2, sx + sw / 2 - f.reg.widthOfTextAtSize(cap2, 7.5) / 2, H - sy + 30, 7.5, f.reg, INK_SOFT);
   y += 124;
 
   // map
@@ -179,12 +180,17 @@ export async function crashReport(lab: LabStore): Promise<Blob> {
     const [cx, cy] = P(s.center[0], s.center[1]);
     page.drawText(s.letter, { x: cx - 6, y: H - cy - 7, size: 18, font: f.black, color: CRASH, opacity: 0.85 });
   }
+  const spots = spotsByPlace(map, team, lab.plans, lab.results, lab.incl);
+  const markers = spots.map((sp) => P(sp.x, sp.y));
   for (const c of map.callouts) {
     if (c.region === "Site") continue;
     const [cx, cy] = P(c.x, c.y);
+    // leave room for the numbered spot markers
+    if (markers.some(([mx, my]) => Math.abs(mx + 10 - cx) < 22 && Math.abs(my - 8 - cy) < 12)) continue;
     const label = c.super === "Attacker Side" ? "Attacker spawn" : c.super === "Defender Side" ? "Defender spawn" : c.region;
     const w = f.reg.widthOfTextAtSize(label, 5.5);
-    page.drawText(label, { x: cx - w / 2, y: H - cy - 2, size: 5.5, font: f.reg, color: INK_SOFT });
+    const lx = Math.max(mapBox.x + 3, Math.min(mapBox.x + mapBox.w - 3 - w, cx - w / 2));
+    page.drawText(label, { x: lx, y: H - cy - 2, size: 5.5, font: f.reg, color: INK_SOFT });
   }
   // crash marks
   lab.results.forEach((res, r) => {
@@ -218,7 +224,6 @@ export async function crashReport(lab: LabStore): Promise<Blob> {
     }
     page.drawSvgPath(d.join(" "), { x: 0, y: H, borderColor: INK, borderWidth: 1.2, borderDashArray: [2, 3], borderOpacity: 0.6 });
   }
-  const spots = dangerSpots(map, team, lab.plans, lab.results, lab.incl);
   for (const s of spots) {
     const [cx, cy] = P(s.x, s.y);
     page.drawRectangle({ x: cx + 5, y: H - cy + 3, width: 11, height: 11, color: CRASH });
@@ -286,22 +291,6 @@ export async function crashReport(lab: LabStore): Promise<Blob> {
     ry = para(page, lab.search.phase === "done" ? "Improve this attack found no better route on their latest rounds." : "Run Improve this attack in the Lab to add a better route.", cx0, ry, 9, f.reg, cw, INK_SOFT);
   }
 
-  // altimeter strip along the right edge
-  const ax = W - 14;
-  const aTop = 90;
-  const aBot = H - 70;
-  page.drawLine({ start: { x: ax, y: H - aTop }, end: { x: ax, y: H - aBot }, thickness: 0.8, color: INK_SOFT });
-  for (let i = 0; i <= 10; i++) {
-    const yy = H - (aBot - (aBot - aTop) * (i / 10));
-    page.drawLine({ start: { x: ax - (i % 5 ? 3 : 6), y: yy }, end: { x: ax, y: yy }, thickness: 0.6, color: INK_SOFT });
-  }
-  const my = H - (aBot - (aBot - aTop) * rate);
-  page.drawSvgPath(`M0 0 L-8 -4 L-8 4 Z`, { x: ax - 1, y: my, color: INK });
-  if (lab.ceiling !== null) {
-    const cy = H - (aBot - (aBot - aTop) * lab.ceiling);
-    page.drawLine({ start: { x: ax - 30, y: cy }, end: { x: ax, y: cy }, thickness: 0.8, color: GOLD, dashArray: [2, 2] });
-  }
-
   // sample and limits
   let ly = Math.max(ry + 18, mapBox.y + mapBox.h + 150);
   page.drawLine({ start: { x: M, y: H - ly + 8 }, end: { x: W - M - 20, y: H - ly + 8 }, thickness: 0.6, color: INK_SOFT, opacity: 0.4 });
@@ -309,7 +298,7 @@ export async function crashReport(lab: LabStore): Promise<Blob> {
   ly += 20;
   const filters = [lab.filters.recentOnly && "last 6 months only", lab.filters.operatorOnly && "only rounds with an Operator", lab.filters.subset && lab.filters.subset.label, lab.filters.before && lab.filters.before.label].filter(Boolean).join(", ");
   const limits = [
-    `${lab.progress?.rounds ?? lab.score.tested} rounds${filters ? ` (${filters})` : ""} from ${teamInfo.games} maps. Rounds that ended early count up to where they ended.${lab.score.tested < 30 ? " Small sample: treat this as a hint." : ""}`,
+    `${lab.progress?.rounds ?? lab.score.tested} rounds${filters ? ` (${filters})` : ""} from ${teamInfo.games} games. Rounds that ended early count up to where they ended.${lab.score.tested < 30 ? " Small sample: treat this as a hint." : ""}`,
     "Recorded defenders can't react to you, so each round stops at the first sighting. It measures how far you get before they spot you, not whether you win.",
     `Sightlines were learned from ${map.sight.shots.toLocaleString()} real shots and kills on ${cap(map.map)}, no map file was used. A defender counts as known only within 4 s of a recorded position.${lab.smokes.length ? " Smokes are modelled: the recorded defenders never saw them." : ""}`,
   ];

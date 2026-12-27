@@ -259,7 +259,7 @@ export function How() {
       // 7: every round; the orange marks build up
       if (p > 6 && p < 8.6) {
         const u = clamp((p - 6) / 0.5);
-        const fade = clamp(1 - (p - 8) / 0.6);
+        const fade = clamp(1 - (p - 7.9) / 0.4);
         ctx.fillStyle = `rgba(255, 106, 31, ${0.75 * fade})`;
         scene.results.forEach((res, i) => {
           if (res.outcome !== "crash" || res.step > u * (r.steps - 1)) return;
@@ -272,8 +272,11 @@ export function How() {
       // 8: the swarm finds a better way
       if (p > 7 && p < 9.6) {
         const u = clamp((p - 7) / 0.6);
-        const fade = clamp(1 - (p - 9) / 0.6);
+        // the others fade once the proof comes up; the winner stays until the last step
+        const fade = clamp(1 - (p - 7.9) / 0.4);
+        const winFade = clamp(1 - (p - 9.1) / 0.5);
         scene.swarm.forEach((s, i) => {
+          if (fade <= 0 && i !== scene.best) return;
           const pts: [number, number][] = [];
           for (let k = 0; k < s.xy.length; k += 2) pts.push(v.toScreen(s.xy[k], s.xy[k + 1]));
           let total = 0;
@@ -283,7 +286,7 @@ export function How() {
           let d = Math.min(stop, total * u);
           ctx.strokeStyle = win ? GOLD : `rgba(30, 70, 160, ${0.4 * fade})`;
           ctx.lineWidth = win ? 5 : 1.5;
-          ctx.globalAlpha = win ? fade : 1;
+          ctx.globalAlpha = win ? winFade : 1;
           ctx.beginPath();
           ctx.moveTo(pts[0][0], pts[0][1]);
           let acc = 0;
@@ -305,7 +308,11 @@ export function How() {
           }
           ctx.stroke();
           ctx.globalAlpha = 1;
-          if (win) drawAttacker(ctx, hx, hy, 0, 7);
+          if (win) {
+            ctx.globalAlpha = winFade;
+            drawAttacker(ctx, hx, hy, 0, 7);
+            ctx.globalAlpha = 1;
+          }
           else {
             ctx.beginPath();
             ctx.arc(hx, hy, 2.6, 0, Math.PI * 2);
@@ -338,18 +345,20 @@ export function How() {
             {i === 5 && <p className="how2-small">{copy.how.cantReact}</p>}
             {i === 8 && proof && (
               <div className="proof">
-                <div className="proof-row">
-                  <span className="proof-n wide">{Math.round(proof.from * 100)}%</span>
-                  <span className="proof-track">
-                    <i style={{ width: `${proof.from * 100}%` }} />
-                  </span>
-                </div>
-                <div className="proof-row best">
-                  <span className="proof-n wide">{Math.round(proof.to * 100)}%</span>
-                  <span className="proof-track">
-                    <i style={{ width: `${proof.to * 100}%` }} />
-                  </span>
-                </div>
+                {[
+                  [copy.how.proofPros, proof.from, ""],
+                  [copy.how.proofBetter, proof.to, " best"],
+                ].map(([label, v, cls]) => (
+                  <div key={label as string} className={`proof-row${cls}`}>
+                    <span className="proof-n wide">{Math.round((v as number) * 100)}%</span>
+                    <span className="proof-bar">
+                      <span className="proof-lab">{label as string}</span>
+                      <span className="proof-track">
+                        <i style={{ width: `${(v as number) * 100}%` }} />
+                      </span>
+                    </span>
+                  </div>
+                ))}
                 <h2 className="how2-line wide">{copy.how.proofLine(Math.round(proof.from * 100), Math.round(proof.to * 100))}</h2>
                 <p className="how2-small">{copy.how.proofSmall(proof.rounds.toLocaleString(), proof.teams)}</p>
               </div>
@@ -371,6 +380,7 @@ export function How() {
                 )}
               </div>
             )}
+            {i === 0 && <p className="how2-small">{copy.how.intro}</p>}
             {i === 0 && <span className="how2-hint">{copy.how.scroll}</span>}
           </section>
         ))}

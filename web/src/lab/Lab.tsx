@@ -237,7 +237,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
           )}
           <div className="lab-actions">
             <button className="btn primary" onClick={launch}>
-              {copy.lab.launch}
+              {copy.lab.launchAgain}
             </button>
           </div>
         </>
@@ -255,7 +255,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
         <p className="lab-line" title={info ? `${info.rounds} rounds on ${info.games} maps, ${fmtMonth(info.first)} to ${fmtMonth(info.last)}` : undefined}>
           {copy.lab.howFar(share)}
         </p>
-        {pr && <p className="lab-small">{copy.lab.reached(pr.reached, pr.rounds)}</p>}
+        {pr && <p className="lab-line soft">{copy.lab.reached(pr.reached, pr.rounds)}</p>}
         <div className="lab-actions">
           <button className="btn primary" onClick={() => lab.improve()}>
             {copy.lab.improve}

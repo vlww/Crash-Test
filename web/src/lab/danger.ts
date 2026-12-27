@@ -88,3 +88,46 @@ export function dangerSpots(map: MapData, team: TeamData, plans: Plan[], results
   }
   return spots;
 }
+
+/**
+ * Where they spot you, grouped by place the same way the Lab does (the place nearest the
+ * attacker at the moment of the sighting). Top three places with at least two rounds.
+ */
+export function spotsByPlace(map: MapData, team: TeamData, plans: Plan[], results: RoundResult[], include: Uint8Array): DangerSpot[] {
+  const by = new Map<string, { xs: number; ys: number; ts: number[]; rounds: number[]; votes: Map<string, number> }>();
+  results.forEach((res, r) => {
+    if (!include[r] || res.outcome !== "crash") return;
+    const plan = plans[Math.max(0, res.route)];
+    const k = Math.min(plan.timed.steps - 1, res.step);
+    const x = plan.timed.pos[2 * k];
+    const y = plan.timed.pos[2 * k + 1];
+    const name = nearestCallout(map, x, y).name;
+    const e = by.get(name) ?? { xs: 0, ys: 0, ts: [] as number[], rounds: [] as number[], votes: new Map<string, number>() };
+    e.xs += x;
+    e.ys += y;
+    e.ts.push(res.step * STEP);
+    e.rounds.push(r);
+    const p = defenderPos(map, team, r, res.defender, res.step * STEP);
+    if (p) {
+      const c = nearestCallout(map, p[0], p[1]).name;
+      e.votes.set(c, (e.votes.get(c) ?? 0) + 1);
+    }
+    by.set(name, e);
+  });
+  return [...by.entries()]
+    .filter(([, e]) => e.rounds.length >= 2)
+    .sort((a, b) => b[1].rounds.length - a[1].rounds.length)
+    .slice(0, 3)
+    .map(([at, e], i) => {
+      const ts = [...e.ts].sort((a, b) => a - b);
+      return {
+        rank: i + 1,
+        t: ts[Math.floor(ts.length / 2)],
+        x: e.xs / e.rounds.length,
+        y: e.ys / e.rounds.length,
+        rounds: e.rounds,
+        from: [...e.votes.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "",
+        at,
+      };
+    });
+}

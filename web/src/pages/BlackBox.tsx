@@ -202,11 +202,12 @@ export function BlackBox() {
               </div>
               <Swarm data={data} />
               <RoundStrip data={data} sel={sel} onSel={setSel} />
-              {round && map?.teams.some((t) => t.id === round.oppId) && (
-                <div className="lab-actions">
+              {(
+                <div className="lab-actions" style={{ visibility: round && map?.teams.some((t) => t.id === round.oppId) ? "visible" : "hidden" }}>
                   <button
                     className="btn primary"
                     onClick={() => {
+                      if (!round) return;
                       const p = round.players[0];
                       const pts = [];
                       for (let i = 0; i < p.path.length; i += 8) pts.push({ x: p.path[i], y: p.path[i + 1], hold: 0 });
@@ -294,6 +295,7 @@ function RoundStrip({ data, sel, onSel }: { data: BBTeam; sel: string | null; on
   const rounds = data.rounds.slice(-150);
   let lastMatch = "";
   return (
+    <figure className="strip-fig">
     <div className="strip" role="listbox" aria-label={copy.bb.rounds}>
       {rounds.map((r) => {
         const match = `${r.date}${r.opp}`;
@@ -314,5 +316,7 @@ function RoundStrip({ data, sel, onSel }: { data: BBTeam; sel: string | null; on
         );
       })}
     </div>
+    <figcaption>{copy.bb.stripCap}</figcaption>
+    </figure>
   );
 }
