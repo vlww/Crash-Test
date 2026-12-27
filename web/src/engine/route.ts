@@ -39,6 +39,9 @@ export class Walker {
     this.clearance = clearanceMap(this.mask, this.nx, this.ny, 6);
   }
 
+  /** Fine cells of room a straightened segment keeps from the walls (2 = about a metre), so a drawn route never touches one. */
+  room = 2;
+
   /** True if (x, y) is walkable and at least `cells` fine cells from any wall. */
   roomy(x: number, y: number, cells = 1): boolean {
     const i = Math.floor((x - this.x0) / this.f);
@@ -124,7 +127,7 @@ export class Walker {
       const x = ax + (bx - ax) * t;
       const y = ay + (by - ay) * t;
       const nearEnd = t * L < 60 || (1 - t) * L < 60;
-      if (nearEnd ? !this.walkable(x, y) : !this.roomy(x, y, 1)) return false;
+      if (nearEnd ? !this.walkable(x, y) : !this.roomy(x, y, this.room)) return false;
     }
     return true;
   }
@@ -222,6 +225,96 @@ export class Walker {
     }
     return null;
   }
+}
+
+const floors = new WeakMap<MapData, { floor: Uint8Array; near: Int32Array }>();
+
+/**
+ * The drawn floor, and for every cell within `reach` fine cells of it the nearest floor cell
+ * (-1 farther away). Cached per map.
+ */
+export function floorIndex(map: MapData, reach = 4): { floor: Uint8Array; near: Int32Array } {
+  const hit = floors.get(map);
+  if (hit) return hit;
+  const { nx, ny } = map.grid;
+  const floor = drawnFloor(map);
+  const near = new Int32Array(nx * ny).fill(-1);
+  const dist = new Uint8Array(nx * ny).fill(255);
+  let frontier: number[] = [];
+  for (let c = 0; c < nx * ny; c++)
+    if (floor[c]) {
+      near[c] = c;
+      dist[c] = 0;
+      frontier.push(c);
+    }
+  for (let d = 1; d <= reach && frontier.length; d++) {
+    const next: number[] = [];
+    for (const c of frontier) {
+      const i = Math.floor(c / ny);
+      const j = c - i * ny;
+      for (let di = -1; di <= 1; di++)
+        for (let dj = -1; dj <= 1; dj++) {
+          const a = i + di;
+          const b = j + dj;
+          if ((!di && !dj) || a < 0 || b < 0 || a >= nx || b >= ny) continue;
+          const cc = a * ny + b;
+          if (dist[cc] <= d) continue;
+          dist[cc] = d;
+          near[cc] = near[c];
+          next.push(cc);
+        }
+    }
+    frontier = next;
+  }
+  const out = { floor, near };
+  floors.set(map, out);
+  return out;
+}
+
+/** (x, y) if it is on the drawn floor, else the nearest floor cell centre within 2 m, else null. */
+export function onFloor(map: MapData, x: number, y: number): [number, number] | null {
+  const { nx, ny, x0, y0, fine } = map.grid;
+  const i = Math.floor((x - x0) / fine);
+  const j = Math.floor((y - y0) / fine);
+  if (i < 0 || j < 0 || i >= nx || j >= ny) return null;
+  const { floor, near } = floorIndex(map);
+  const c = i * ny + j;
+  if (floor[c]) return [x, y];
+  const n = near[c];
+  if (n < 0) return null;
+  const a = Math.floor(n / ny);
+  return [x0 + (a + 0.5) * fine, y0 + (n - a * ny + 0.5) * fine];
+}
+
+/** Like onFloor, but searches as far as needed: for markers that sum up many positions. */
+export function nearestFloor(map: MapData, x: number, y: number): [number, number] {
+  const p = onFloor(map, x, y);
+  if (p) return p;
+  const { nx, ny, x0, y0, fine } = map.grid;
+  const { floor } = floorIndex(map);
+  const ci = Math.floor((x - x0) / fine);
+  const cj = Math.floor((y - y0) / fine);
+  for (let r = 1; r < 200; r++) {
+    let best = -1;
+    let bd = Infinity;
+    for (let di = -r; di <= r; di++)
+      for (let dj = -r; dj <= r; dj++) {
+        if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
+        const a = ci + di;
+        const b = cj + dj;
+        if (a < 0 || b < 0 || a >= nx || b >= ny || !floor[a * ny + b]) continue;
+        const d = di * di + dj * dj;
+        if (d < bd) {
+          bd = d;
+          best = a * ny + b;
+        }
+      }
+    if (best >= 0) {
+      const a = Math.floor(best / ny);
+      return [x0 + (a + 0.5) * fine, y0 + (best - a * ny + 0.5) * fine];
+    }
+  }
+  return [x, y];
 }
 
 /** Fine cells that are walkable and inside the drawn island (outer rings minus wall blocks), even-odd scanline. */

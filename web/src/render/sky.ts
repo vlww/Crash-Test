@@ -56,24 +56,36 @@ function rand(seed: number) {
   };
 }
 
-function cloudShape(r: () => number, w: number, h: number): Uint8Array {
-  // union of a few blobs on a small grid, flattened at the bottom
+/**
+ * A cumulus on a small grid: rounded bumps standing on a flat base, the biggest near the middle.
+ * Each cloud gets its own number and size of bumps, so no two look alike. Returns the shape and
+ * its height in cells.
+ */
+function cloudShape(r: () => number, w: number): { shape: Uint8Array; h: number } {
+  const bumps = 3 + Math.floor(r() * 3);
+  const parts: { cx: number; rad: number }[] = [];
+  for (let i = 0; i < bumps; i++) {
+    const t = i / (bumps - 1);
+    const mid = 1 - Math.abs(t - 0.5) * 1.5;
+    parts.push({ cx: w * (0.18 + 0.64 * t) + (r() - 0.5) * w * 0.06, rad: w * (0.11 + 0.15 * mid) * (0.75 + r() * 0.45) });
+  }
+  const h = Math.ceil(Math.max(...parts.map((p) => p.rad))) + 2;
   const g = new Uint8Array(w * h);
-  const blobs = 3 + Math.floor(r() * 3);
-  for (let b = 0; b < blobs; b++) {
-    const cx = (0.2 + r() * 0.6) * w;
-    const cy = h * (0.45 + r() * 0.35);
-    const rx = w * (0.16 + r() * 0.2);
-    const ry = h * (0.32 + r() * 0.3);
+  const base = h - 1.5;
+  for (const p of parts) {
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
-        const dx = (x + 0.5 - cx) / rx;
-        const dy = (y + 0.5 - cy) / ry;
-        if (dx * dx + dy * dy <= 1 && y < h - 0) g[y * w + x] = 1;
+        const dx = (x + 0.5 - p.cx) / (p.rad * 1.05);
+        const dy = (y + 0.5 - base) / p.rad;
+        if (dx * dx + dy * dy <= 1) g[y * w + x] = 1;
       }
     }
   }
-  return g;
+  // a flat bottom joining the bumps
+  const x0 = Math.floor(parts[0].cx - parts[0].rad * 0.6);
+  const x1 = Math.ceil(parts[bumps - 1].cx + parts[bumps - 1].rad * 0.6);
+  for (let y = h - 2; y < h; y++) for (let x = Math.max(0, x0); x < Math.min(w, x1); x++) g[y * w + x] = 1;
+  return { shape: g, h };
 }
 
 /** One distant plane crossing the sky, with a contrail. Its schedule depends only on time. */
@@ -98,39 +110,40 @@ export class Sky {
       s: r() < 0.12 ? 2 : 1,
       tw: r() * Math.PI * 2,
     }));
+    // near layer: a few large clouds; cells of 6 to 8 px, at least 30 cells wide
     const rc = rand(99);
-    const n = Math.max(5, Math.round(w / 230));
+    const n = Math.max(3, Math.round(w / 420));
     this.clouds = Array.from({ length: n }, (_, i) => {
       const depth = rc();
-      const cell = Math.round(5 + depth * 5);
-      const cw = 14 + Math.floor(rc() * 16);
-      const ch = 5 + Math.floor(rc() * 4);
+      const cell = Math.round(6 + depth * 2);
+      const cw = 30 + Math.floor(rc() * 16);
+      const { shape, h: ch } = cloudShape(rc, cw);
       return {
-        x: (i / n) * w + rc() * 120,
-        y: h * (0.55 + depth * 0.42) - ch * cell,
+        x: (i / n) * w * 1.2 + rc() * 160,
+        y: h * (this.band[0] + depth * (this.band[1] - this.band[0])) - ch * cell * 0.5,
         cell,
-        shape: cloudShape(rc, cw, ch),
+        shape,
         w: cw,
         h: ch,
-        speed: 3 + depth * 7,
+        speed: 4 + depth * 6,
         depth,
       };
     });
     this.clouds.sort((a, b) => a.depth - b.depth);
-    // a far, faint layer: small and slow, higher up
+    // far layer: fainter, slower and higher, but never small (cells of 5 px, at least 28 wide)
     const rf = rand(7);
-    const nf = Math.max(6, Math.round(w / 180));
+    const nf = Math.max(3, Math.round(w / 360));
     this.far = Array.from({ length: nf }, (_, i) => {
-      const cw = 10 + Math.floor(rf() * 12);
-      const ch = 3 + Math.floor(rf() * 3);
+      const cw = 28 + Math.floor(rf() * 12);
+      const { shape, h: ch } = cloudShape(rf, cw);
       return {
-        x: (i / nf) * w + rf() * 160,
-        y: h * (0.3 + rf() * 0.3),
-        cell: 3,
-        shape: cloudShape(rf, cw, ch),
+        x: (i / nf) * w * 1.2 + rf() * 200,
+        y: h * (Math.max(0.04, this.band[0] - 0.28) + rf() * 0.3),
+        cell: 5,
+        shape,
         w: cw,
         h: ch,
-        speed: 1.2 + rf() * 0.8,
+        speed: 1.4 + rf() * 0.8,
         depth: 0,
       };
     });
@@ -141,8 +154,14 @@ export class Sky {
   private px = 0;
   private py = 0;
 
-  /** Optional box the clouds must stay inside (keeps them away from text). */
-  cloudClip: { x: number; y: number; w: number; h: number } | null = null;
+  /**
+   * Where the clouds live: they drift right and dissolve before `right` (the text column), over a
+   * soft fade `fade` px wide, and fade in below `top` (the header). Never a hard edge.
+   */
+  cloudArea: { top: number; right: number; fade: number; bottom?: number } | null = null;
+  /** the band (fractions of the height) the near clouds float in; set before resize */
+  band: [number, number] = [0.5, 0.9];
+  private layer: HTMLCanvasElement | null = null;
 
   draw(ctx: CanvasRenderingContext2D, alt: number, time: number, reduced: boolean) {
     const { w, h } = this;
@@ -175,70 +194,123 @@ export class Sky {
     }
 
     // pixel clouds; they sink as the scene climbs
-    const cloudA = 1 - starA * 0.55;
+    const cloudA = 1 - starA * 0.8;
     this.px += (this.pointer[0] - this.px) * 0.04;
     this.py += (this.pointer[1] - this.py) * 0.04;
     const sink = alt * h * 0.12;
-    ctx.save();
-    if (this.cloudClip) {
-      ctx.beginPath();
-      ctx.rect(this.cloudClip.x, this.cloudClip.y, this.cloudClip.w, this.cloudClip.h);
-      ctx.clip();
+    // clouds and planes go on their own layer, which is then faded out toward the text
+    const dpr = ctx.getTransform().a || 1;
+    if (!this.layer) this.layer = document.createElement("canvas");
+    const L = this.layer;
+    if (L.width !== Math.round(w * dpr) || L.height !== Math.round(h * dpr)) {
+      L.width = Math.round(w * dpr);
+      L.height = Math.round(h * dpr);
     }
+    const lc = L.getContext("2d")!;
+    lc.setTransform(dpr, 0, 0, dpr, 0, 0);
+    lc.clearRect(0, 0, w, h);
     for (const c of this.far) {
       const span = w + c.w * c.cell * 2;
       const x = ((c.x + (reduced ? 0 : time * c.speed)) % span) - c.w * c.cell - this.px * 3;
-      this.drawCloud(ctx, c, Math.round(x), Math.round(c.y + sink * 0.3), cloudA * 0.32, alt);
+      this.drawCloud(lc, c, Math.round(x), Math.round(c.y + sink * 0.3), cloudA * 0.4, alt);
     }
-    if (alt < 0.6) this.drawPlanes(ctx, reduced ? 30 : time, cloudA * (1 - alt));
+    if (alt < 0.6) this.drawPlanes(lc, reduced ? 30 : time, cloudA * (1 - alt));
     for (const c of this.clouds) {
       const span = w + c.w * c.cell * 2;
       const par = reduced ? 0 : (0.3 + c.depth) * 14;
       const x = ((c.x + (reduced ? 0 : time * c.speed)) % span) - c.w * c.cell - this.px * par;
       const y = c.y + sink * (0.5 + c.depth) - this.py * par * 0.5;
-      this.drawCloud(ctx, c, Math.round(x), Math.round(y), cloudA * (0.55 + c.depth * 0.45), alt);
+      this.drawCloud(lc, c, Math.round(x), Math.round(y), cloudA * (0.6 + c.depth * 0.4), alt);
     }
+    const area = this.cloudArea;
+    if (area) {
+      lc.save();
+      lc.globalCompositeOperation = "destination-in";
+      const gx = lc.createLinearGradient(area.right - area.fade, 0, area.right, 0);
+      gx.addColorStop(0, "rgba(0,0,0,1)");
+      gx.addColorStop(1, "rgba(0,0,0,0)");
+      lc.fillStyle = gx;
+      lc.fillRect(0, 0, w, h);
+      const gy = lc.createLinearGradient(0, area.top, 0, area.top + 70);
+      gy.addColorStop(0, "rgba(0,0,0,0)");
+      gy.addColorStop(1, "rgba(0,0,0,1)");
+      lc.fillStyle = gy;
+      lc.fillRect(0, 0, w, h);
+      if (area.bottom !== undefined) {
+        const gb = lc.createLinearGradient(0, area.bottom - 90, 0, area.bottom);
+        gb.addColorStop(0, "rgba(0,0,0,1)");
+        gb.addColorStop(1, "rgba(0,0,0,0)");
+        lc.fillStyle = gb;
+        lc.fillRect(0, 0, w, h);
+      }
+      lc.restore();
+    }
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(L, 0, 0);
     ctx.restore();
   }
 
-  /** Distant planes with contrails, far behind everything. */
+  /** Distant planes with contrails, far behind everything: small, but shaped like planes. */
   private drawPlanes(ctx: CanvasRenderingContext2D, time: number, a: number) {
     const { w, h } = this;
-    const box = this.cloudClip ?? { x: 0, y: 0, w, h };
+    const top = (this.cloudArea?.top ?? 0) + 40;
+    const box = { x: 0, y: top, w: this.cloudArea ? this.cloudArea.right : w, h: h * 0.62 - top };
     const last = Math.floor(time / PLANE_EVERY);
     for (let k = last - 2; k <= last; k++) {
       const u = (time - k * PLANE_EVERY) / PLANE_DUR;
       if (k < 0 || u < 0 || u > 1) continue;
       const r = rand(500 + k);
       const dir = r() < 0.5 ? 1 : -1;
-      const y0 = box.y + box.h * (0.04 + r() * 0.82);
-      const climb = (r() - 0.5) * box.h * 0.12;
-      const len = w * (0.22 + r() * 0.12);
-      const x0 = dir > 0 ? box.x - 40 : box.x + box.w + 40;
-      const x = x0 + dir * u * (box.w + 80);
+      const y0 = box.y + Math.max(0, box.h) * (0.05 + r() * 0.9);
+      const climb = (r() - 0.5) * 60;
+      const len = w * (0.2 + r() * 0.1);
+      const x0 = dir > 0 ? box.x - 60 : box.x + box.w + 60;
+      const x = x0 + dir * u * (box.w + 120);
       const y = y0 + climb * u;
-      const slope = climb / (box.w + 80);
+      const ang = Math.atan2(climb * dir, box.w + 120);
       // contrail: two lines that drift apart and fade
-      const tx = x - dir * len;
-      const ty = y - slope * dir * len;
-      for (const off of [-1.5, 1.5]) {
+      const tx = x - dir * len * Math.cos(ang);
+      const ty = y - len * Math.sin(ang) * dir;
+      for (const off of [-2.2, 2.2]) {
         const g = ctx.createLinearGradient(x, y, tx, ty);
-        g.addColorStop(0, `rgba(255,255,255,${(0.7 * a).toFixed(3)})`);
+        g.addColorStop(0, `rgba(255,255,255,${(0.65 * a).toFixed(3)})`);
         g.addColorStop(1, "rgba(255,255,255,0)");
         ctx.strokeStyle = g;
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.moveTo(x - dir * 6, y + off);
-        ctx.lineTo(tx, ty + off * 2.4);
+        ctx.moveTo(x - dir * 10, y + off);
+        ctx.lineTo(tx, ty + off * 2.6);
         ctx.stroke();
       }
-      // the plane: a few pixels
-      ctx.fillStyle = `rgba(255,255,255,${Math.min(1, a + 0.1).toFixed(3)})`;
-      const px = Math.round(x);
-      const py = Math.round(y);
-      ctx.fillRect(px - 5, py - 1, 10, 2); // body
-      ctx.fillRect(px - dir * 1 - 1, py - 5, 3, 10); // wings
-      ctx.fillRect(px - dir * 5 - 1, py - 3, 2, 6); // tail
+      // the plane, seen from below: fuselage, swept wings and a tailplane, about 26 px long
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(ang);
+      ctx.scale(dir, 1);
+      ctx.fillStyle = `rgba(255,255,255,${Math.min(1, a + 0.15).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.moveTo(13, 0);
+      ctx.quadraticCurveTo(11, -1.8, 6, -1.8);
+      ctx.lineTo(1, -1.8);
+      ctx.lineTo(-4, -11);
+      ctx.lineTo(-7, -11);
+      ctx.lineTo(-4, -1.8);
+      ctx.lineTo(-9, -1.6);
+      ctx.lineTo(-12, -5.5);
+      ctx.lineTo(-14, -5.5);
+      ctx.lineTo(-12.5, 0);
+      ctx.lineTo(-14, 5.5);
+      ctx.lineTo(-12, 5.5);
+      ctx.lineTo(-9, 1.6);
+      ctx.lineTo(-4, 1.8);
+      ctx.lineTo(-7, 11);
+      ctx.lineTo(-4, 11);
+      ctx.lineTo(1, 1.8);
+      ctx.lineTo(6, 1.8);
+      ctx.quadraticCurveTo(11, 1.8, 13, 0);
+      ctx.fill();
+      ctx.restore();
     }
   }
 
@@ -250,7 +322,7 @@ export class Sky {
         if (!shape[j * w + i]) continue;
         const px = x + i * cell;
         const py = y + j * cell;
-        const lower = j > h * 0.55;
+        const lower = j >= h - Math.max(2, Math.round(h * 0.3));
         ctx.fillStyle = lower ? `${shade}${a})` : `rgba(255,255,255,${a})`;
         ctx.fillRect(px, py, cell, cell);
       }

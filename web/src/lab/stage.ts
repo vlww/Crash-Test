@@ -8,7 +8,6 @@ import { copy } from "../copy";
 import { defenderPos } from "./danger";
 import type { LabStore } from "./store";
 import { fz, uiScale } from "../ui/scale";
-import { drawMinimap } from "../render/minimap";
 
 export const INK = "#0B1F4B";
 export const SPOT = "#FF6A1F";
@@ -127,6 +126,8 @@ export class Stage {
   reduced = false;
   editable = false;
   drawMode = false;
+  smokeMode = false;
+  onSmoke: ((x: number, y: number) => void) | null = null;
   onSketch: ((pts: [number, number][]) => void) | null = null;
   onFrame: ((left: number, total: number) => void) | null = null;
   onSettle: (() => void) | null = null;
@@ -167,7 +168,7 @@ export class Stage {
     this.layout = stageLayout(w, h);
     this.sky.resize(w, h);
     const L = this.layout;
-    this.sky.cloudClip = L.compact ? { x: 0, y: L.map.y, w, h: L.map.h } : { x: 0, y: L.map.y, w: L.side.x - 24, h: L.map.h };
+    this.sky.cloudArea = L.compact ? { top: L.map.y, right: w + 400, fade: 300, bottom: L.map.y + L.map.h } : { top: L.bar.y + 40, right: L.side.x - 12, fade: 280 };
     this.key = "";
   }
 
@@ -183,6 +184,7 @@ export class Stage {
     if (key === this.key) return;
     this.view = new View(map.transform, L.map, mapBounds(map), 0.02);
     this.island = drawIsland(map, this.view, L.w, L.h, this.dpr);
+    this.waysLayer = null;
     this.siteCenters = siteCentres(map);
     this.labels = [];
     this.key = key;
@@ -342,10 +344,14 @@ export class Stage {
     this.ensure();
     const view = this.view!;
     if (this.island) ctx.drawImage(this.island.canvas as HTMLCanvasElement, 0, 0, L.w, L.h);
-    drawMinimap(ctx, view, s.map);
     this.drawSiteLetters(ctx);
     const pb = s.playback;
     const searching = s.search.phase === "animating";
+    if (s.ways) {
+      this.drawWays(ctx);
+      this.drawCallouts(ctx);
+      return;
+    }
     this.drawSmokes(ctx);
     if (searching) {
       this.drawRoute(ctx, s.active, true, 0.3);
@@ -532,7 +538,7 @@ export class Stage {
           yv += (team.tracks[base + k2 * 2 + 1] - yv) * u;
         }
         const [px, py] = view.toScreen(map.grid.x0 + xv * 10, map.grid.y0 + yv * 10);
-        drawDefender(ctx, px, py, 2.6, 0.35);
+        drawDefender(ctx, px, py, 2.2, 0.1);
       }
     }
   }
@@ -646,24 +652,125 @@ export class Stage {
     this.labels = [];
   }
 
+  private fxStart = 0;
+  private fxId = -1;
+
   private drawSmokes(ctx: CanvasRenderingContext2D) {
     const s = this.store;
     const view = this.view!;
     const t = s.playback.mode === "flying" ? s.playback.t : -1;
+    const fx = s.smokeFx;
+    if (fx && fx.id !== this.fxId) {
+      this.fxId = fx.id;
+      this.fxStart = this.time;
+    }
+    const age = fx ? (this.reduced ? 9 : this.time - this.fxStart) : 9;
     s.smokes.forEach((sm, i) => {
       const [x, y] = view.toScreen(sm.x, sm.y);
-      const r = sm.r * view.scale;
+      const landing = fx && fx.smokes.some((q) => q.id === sm.id);
+      // a new smoke lands after its sightlines have been shown: it drops in and spreads
+      const u = landing ? Math.max(0, Math.min(1, (age - 0.7) / 0.6)) : 1;
+      if (u <= 0) return;
+      const grow = 1 - Math.pow(1 - u, 3);
+      const r = sm.r * view.scale * (0.35 + 0.65 * grow);
       const active = t < 0 || (t >= sm.t0 && t < sm.t1);
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fillStyle = active ? "rgba(110, 120, 150, 0.62)" : "rgba(110, 120, 150, 0.2)";
+      ctx.fillStyle = active ? `rgba(110, 120, 150, ${0.62 * grow})` : "rgba(110, 120, 150, 0.2)";
       ctx.fill();
-      ctx.strokeStyle = i === s.selectedSmoke ? GOLD : "rgba(255,255,255,0.9)";
+      ctx.strokeStyle = i === s.selectedSmoke ? GOLD : `rgba(255,255,255,${0.9 * grow})`;
       ctx.lineWidth = 2;
       ctx.stroke();
     });
+    // the sightlines it blocks: drawn first, then cut where the smoke lands, then gone
+    if (fx && age < 2.6 && s.playback.mode !== "flying") {
+      const show = Math.min(1, age / 0.35);
+      const cut = Math.max(0, Math.min(1, (age - 1.2) / 0.5));
+      const fade = Math.max(0, 1 - (age - 1.9) / 0.7);
+      ctx.save();
+      ctx.lineCap = "round";
+      for (const l of fx.lines) {
+        const [ax, ay] = view.toScreen(l.ax, l.ay);
+        const [dx, dy] = view.toScreen(l.dx, l.dy);
+        ctx.strokeStyle = `rgba(255, 106, 31, ${0.85 * show * (age > 1.9 ? fade : 1)})`;
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash(cut > 0 ? [6, 5 + 20 * cut] : []);
+        ctx.beginPath();
+        ctx.moveTo(dx, dy);
+        ctx.lineTo(dx + (ax - dx) * show, dy + (ay - dy) * show);
+        ctx.stroke();
+        drawDefender(ctx, dx, dy, 4, show * (age > 1.9 ? fade : 1));
+      }
+      ctx.restore();
+    }
   }
 
+  /** "Find the best way in": every route faint, the leaders clear, the strongest in gold. */
+  private drawWays(ctx: CanvasRenderingContext2D) {
+    const s = this.store;
+    const res = s.ways?.result;
+    if (!res) return;
+    const view = this.view!;
+    const line = (xy: Float64Array) => {
+      ctx.beginPath();
+      for (let k = 0; k < xy.length; k += 2) {
+        const [x, y] = view.toScreen(xy[k], xy[k + 1]);
+        if (k === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+    };
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    if (!this.waysLayer || this.waysKey !== res) {
+      // every route, drawn once into a layer
+      const c = document.createElement("canvas");
+      c.width = this.canvas.width;
+      c.height = this.canvas.height;
+      const g = c.getContext("2d")!;
+      g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      g.lineWidth = 1.2;
+      g.strokeStyle = "rgba(11, 31, 75, 0.07)";
+      for (const w of res.routes) {
+        g.beginPath();
+        for (let k = 0; k < w.xy.length; k += 2) {
+          const [x, y] = view.toScreen(w.xy[k], w.xy[k + 1]);
+          if (k === 0) g.moveTo(x, y);
+          else g.lineTo(x, y);
+        }
+        g.stroke();
+      }
+      this.waysLayer = c;
+      this.waysKey = res;
+    }
+    ctx.drawImage(this.waysLayer, 0, 0, this.layout.w, this.layout.h);
+    const top = res.groups.slice(0, 6);
+    const hover = s.ways!.hover;
+    top.forEach((g, i) => {
+      if (i === 0 || i === hover) return;
+      line(res.routes[g.best].xy);
+      ctx.strokeStyle = "rgba(255,255,255,0.85)";
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.strokeStyle = hover >= 0 ? "rgba(11, 31, 75, 0.35)" : "rgba(11, 31, 75, 0.6)";
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+    });
+    for (const i of hover > 0 ? [0, hover] : [0]) {
+      const g = top[i];
+      if (!g) continue;
+      line(res.routes[g.best].xy);
+      ctx.strokeStyle = "rgba(255,255,255,0.95)";
+      ctx.lineWidth = 9;
+      ctx.stroke();
+      ctx.strokeStyle = i === 0 ? GOLD : INK;
+      ctx.lineWidth = 4.5;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  private waysLayer: HTMLCanvasElement | null = null;
+  private waysKey: unknown = null;
 
   // ---------- Improve this attack ----------
 
@@ -765,28 +872,41 @@ export class Stage {
     ctx.textAlign = "center";
     ctx.fillText(copy.lab.strip, B.x + B.w / 2, y + 10);
     if (pb.mode === "idle" || s.search.phase === "animating") return;
-    // a dot for every round that spotted you, stacked where along the route it happened
-    const nb = Math.max(30, Math.round(B.w / 9));
-    const bins = new Uint16Array(nb);
+    // one dot for every round that spotted you, where along the route it happened. Dots stack up
+    // to a few rows; past that they spread sideways, so every round keeps its own dot.
+    const ds: number[] = [];
     s.results.forEach((res, r) => {
       if (!s.incl[r] || res.outcome !== "crash") return;
       if (pb.mode === "flying" && !this.fired[r]) return;
-      const d = plan.dist[Math.min(plan.dist.length - 1, res.step)] / Math.max(1, plan.length);
-      bins[Math.min(nb - 1, Math.floor(d * nb))]++;
+      ds.push(plan.dist[Math.min(plan.dist.length - 1, res.step)] / Math.max(1, plan.length));
     });
-    const bw = B.w / nb;
-    let max = 1;
-    for (const v of bins) max = Math.max(max, v);
-    const per = Math.max(1, Math.ceil(max / 5)); // at most five dots high
+    ds.sort((a, b) => a - b);
+    const z = uiScale();
+    const pitch = 4.6 * z;
+    const rows = 6;
+    const cols = Math.max(1, Math.floor(B.w / pitch));
+    const fill = new Uint8Array(cols + 1);
     ctx.fillStyle = SPOT;
-    bins.forEach((v, b) => {
-      const dots = Math.ceil(v / per);
-      for (let i = 0; i < dots; i++) {
-        ctx.beginPath();
-        ctx.arc(B.x + (b + 0.5) * bw, y - 7 - i * 5.5, 2.4, 0, Math.PI * 2);
-        ctx.fill();
+    for (const d of ds) {
+      const want = Math.min(cols, Math.round(d * cols));
+      let c = want;
+      for (let off = 0; off <= cols; off++) {
+        const l = want - off;
+        const r2 = want + off;
+        if (l >= 0 && fill[l] < rows) {
+          c = l;
+          break;
+        }
+        if (r2 <= cols && fill[r2] < rows) {
+          c = r2;
+          break;
+        }
       }
-    });
+      const row = fill[c]++;
+      ctx.beginPath();
+      ctx.arc(B.x + c * pitch, y - 7 * z - row * pitch, 1.9 * z, 0, Math.PI * 2);
+      ctx.fill();
+    }
     // where the attacker is now, or how far you get on average
     if (pb.mode === "flying") {
       const k = Math.min(plan.timed.steps - 1, Math.floor(pb.t / STEP));
@@ -836,6 +956,11 @@ export class Stage {
   private down = (e: PointerEvent) => {
     const [px, py] = this.local(e);
     const s = this.store;
+    if (this.smokeMode && this.inMap(px, py) && this.view) {
+      const [wx, wy] = this.view.toWorld(px, py);
+      this.onSmoke?.(wx, wy);
+      return;
+    }
     if (this.drawMode && this.inMap(px, py)) {
       this.sketch = [[px, py]];
       this.canvas.setPointerCapture(e.pointerId);
@@ -881,7 +1006,7 @@ export class Stage {
       return;
     }
     this.hover = this.hitPoint(px, py);
-    this.canvas.style.cursor = this.drawMode ? "crosshair" : this.hover >= 0 || this.hitSmoke(px, py) >= 0 ? "grab" : "default";
+    this.canvas.style.cursor = this.drawMode || this.smokeMode ? "crosshair" : this.hover >= 0 || this.hitSmoke(px, py) >= 0 ? "grab" : "default";
   };
 
   private up = () => {

@@ -1,4 +1,5 @@
 import type { MapData, MapJson, TeamData } from "./types";
+import { floorIndex } from "./route";
 
 export const DATA_ROOT = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL
   ? `${(import.meta as { env: { BASE_URL: string } }).env.BASE_URL}data`
@@ -70,6 +71,7 @@ export function decodeTeam(map: MapData, meta: { team: string; rounds: TeamData[
   const { x0, y0, cell, cnx, cny } = map.grid;
   const unknown = map.track.unknown;
   const dead = map.track.dead;
+  fixTracks(map, tracks, R, n);
   for (let r = 0; r < R; r++) {
     for (let d = 0; d < 5; d++) {
       const base = ((r * 10 + d) * n) * 2;
@@ -84,6 +86,43 @@ export function decodeTeam(map: MapData, meta: { team: string; rounds: TeamData[
   }
   const lostAt = lostTrackTimes(tracks, R, n, map.track.step, unknown, dead);
   return { team: meta.team, rounds: meta.rounds, tracks, n, step: map.track.step, defCells, lostAt };
+}
+
+/**
+ * The 0.5 s tracks fill the gaps between GRID's samples with straight lines, which can cut
+ * through a wall. Every position off the drawn floor moves to the nearest floor within 2 m (most
+ * are players hugging a wall); farther than that it was never a real position, so it becomes
+ * unknown. Returns how many positions moved and how many were dropped.
+ */
+export function fixTracks(map: MapData, tracks: Int16Array, R: number, n: number): { moved: number; dropped: number } {
+  const { nx, ny, x0, y0, fine } = map.grid;
+  const { floor, near } = floorIndex(map);
+  const unknown = map.track.unknown;
+  const dead = map.track.dead;
+  let moved = 0;
+  let dropped = 0;
+  for (let k = 0; k < R * 10 * n; k++) {
+    const xv = tracks[2 * k];
+    if (xv === unknown || xv === dead) continue;
+    const x = x0 + xv * 10;
+    const y = y0 + tracks[2 * k + 1] * 10;
+    const i = Math.floor((x - x0) / fine);
+    const j = Math.floor((y - y0) / fine);
+    const c = i >= 0 && j >= 0 && i < nx && j < ny ? i * ny + j : -1;
+    if (c >= 0 && floor[c]) continue;
+    const to = c >= 0 ? near[c] : -1;
+    if (to < 0) {
+      tracks[2 * k] = unknown;
+      tracks[2 * k + 1] = unknown;
+      dropped++;
+      continue;
+    }
+    const a = Math.floor(to / ny);
+    tracks[2 * k] = Math.round(((a + 0.5) * fine) / 10);
+    tracks[2 * k + 1] = Math.round(((to - a * ny + 0.5) * fine) / 10);
+    moved++;
+  }
+  return { moved, dropped };
 }
 
 /** A defender with no position for this many track steps (4 s beyond the 4 s window: a 12 s gap) is lost. */

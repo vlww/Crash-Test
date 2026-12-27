@@ -1,4 +1,9 @@
-import { STEP } from "../engine/route";
+import { nearestFloor, STEP } from "../engine/route";
+
+function xyOnFloor(map: MapData, x: number, y: number) {
+  const [fx, fy] = nearestFloor(map, x, y);
+  return { x: fx, y: fy };
+}
 import type { Callout, MapData, RoundResult, TeamData } from "../engine/types";
 import type { Plan } from "./store";
 
@@ -123,8 +128,7 @@ export function spotsByPlace(map: MapData, team: TeamData, plans: Plan[], result
       return {
         rank: i + 1,
         t: ts[Math.floor(ts.length / 2)],
-        x: e.xs / e.rounds.length,
-        y: e.ys / e.rounds.length,
+        ...xyOnFloor(map, e.xs / e.rounds.length, e.ys / e.rounds.length),
         rounds: e.rounds,
         from: [...e.votes.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "",
         at,

@@ -10,7 +10,6 @@ stl-hackathon-2026-grid-starter/
 # Everything the pipeline writes: caches, per-map bundles, round files
 data/
 web/public/data/
-web/public/minimaps/
 *.bin
 *.npz
 *.npy

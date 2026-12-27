@@ -35,6 +35,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
   const [size, setSize] = useState({ w: window.innerWidth, h: window.innerHeight });
   const [panel, setPanel] = useState<Panel>(null);
   const [drawMode, setDrawMode] = useState(false);
+  const [smokeMode, setSmokeMode] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [, setWave] = useState(0);
   const [hasTools, setHasTools] = useState(returning());
@@ -44,7 +45,17 @@ export function Lab({ visible = true }: { visible?: boolean }) {
 
   const setDraw = (on: boolean) => {
     setDrawMode(on);
+    if (on) setSmoke(false);
     if (stageRef.current) stageRef.current.drawMode = on;
+  };
+  const setSmoke = (on: boolean) => {
+    setSmokeMode(on);
+    if (on) {
+      setDrawMode(false);
+      if (stageRef.current) stageRef.current.drawMode = false;
+      setPanel(null);
+    }
+    if (stageRef.current) stageRef.current.smokeMode = on;
   };
 
   useEffect(() => {
@@ -66,6 +77,10 @@ export function Lab({ visible = true }: { visible?: boolean }) {
       } catch {
         /* storage blocked */
       }
+    };
+    stage.onSmoke = (x, y) => {
+      lab.addSmoke(x, y);
+      setSmoke(false);
     };
     stage.onSketch = (pts) => {
       const route = sketchToRoute(pts);
@@ -103,6 +118,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
       if (!visibleRef.current || e.key !== "Escape") return;
       setPanel(null);
       setDraw(false);
+      setSmoke(false);
       lab.selectedPoint = -1;
       lab.emit();
     };
@@ -120,8 +136,8 @@ export function Lab({ visible = true }: { visible?: boolean }) {
   const flying = pb.mode === "flying";
   const search = lab.search;
   const searching = search.phase === "running" || search.phase === "animating";
-  const launchedNow = pb.mode !== "idle" || search.phase !== "idle";
-  const showTools = (hasTools || launchedNow) && !flying && !searching;
+  const launchedNow = pb.mode !== "idle" || search.phase !== "idle" || !!lab.ways;
+  const showTools = (hasTools || launchedNow) && !flying && !searching && !lab.ways;
   if (stageRef.current) stageRef.current.editable = showTools;
 
   const launch = () => {
@@ -132,6 +148,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
   // the sentence: Attack [map] through [route] against [team]
   const routeChoices: RouteChoice[] = map
     ? [
+        { id: "ways", label: copy.lab.bestWay },
         ...map.presets.map((p) => ({ id: p.id, label: routeLabel(p), hint: `${p.count.toLocaleString()} pros` })),
         ...(map.teamPresets ?? []).map((t) => ({ id: t.id, label: `${t.site} with five players`, hint: "5 routes" })),
         { id: "draw", label: copy.lab.drawOwn },
@@ -139,7 +156,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
     : [];
   const preset = map?.presets.find((p) => p.id === lab.presetId);
   const teamPreset = map?.teamPresets?.find((t) => t.id === lab.presetId);
-  const routeText = preset ? routeLabel(preset) : teamPreset ? `${teamPreset.site} with five players` : copy.lab.yourRoute;
+  const routeText = lab.ways ? copy.lab.bestWayValue : preset ? routeLabel(preset) : teamPreset ? `${teamPreset.site} with five players` : lab.wayTitle || copy.lab.yourRoute;
   const teamLabel = map && info ? (pickerTeams(map.teams).find((t) => t.id === info.id)?.label ?? info.name) : "";
   const big = !launchedNow;
   const size2 = big ? "big" : "small";
@@ -159,6 +176,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
             close={close}
             onPick={(id) => {
               if (id === "draw") return setDraw(true);
+              if (id === "ways") return lab.findWays();
               const p = map.presets.find((x) => x.id === id);
               if (p) return lab.loadPreset(p);
               const t = map.teamPresets?.find((x) => x.id === id);
@@ -177,9 +195,30 @@ export function Lab({ visible = true }: { visible?: boolean }) {
     </div>
   );
 
+  const finish = (
+    <div className="lab-finish">
+      <button
+        className="btn dark report-btn"
+        aria-busy={reporting || undefined}
+        onClick={async () => {
+          setReporting(true);
+          try {
+            const { downloadReport } = await import("../report/report");
+            await downloadReport(lab);
+          } finally {
+            setReporting(false);
+          }
+        }}
+      >
+        <Icon name="report" size={18} />
+        {copy.lab.report}
+      </button>
+    </div>
+  );
+
   const result = () => {
     if (!map || !team || !plan) return null;
-    if (pb.mode === "idle" && search.phase === "idle") {
+    if (pb.mode === "idle" && search.phase === "idle" && !lab.ways) {
       return (
         <div className="lab-actions">
           <button className="btn primary big launch" onClick={launch}>
@@ -203,28 +242,65 @@ export function Lab({ visible = true }: { visible?: boolean }) {
       const title = !res || t < W ? copy.lab.trying(res ? res.evaluated : 600) : t < 2 * W ? copy.lab.fewer(16) : t < 3 * W ? copy.lab.fewer(5) : copy.lab.found;
       return <h1 className="lab-h wide">{title}</h1>;
     }
+    if (lab.ways) {
+      const w = lab.ways;
+      const res = w.result;
+      if (!res) return <h1 className="lab-h wide">{copy.lab.waysRunning(map.library.length + map.presets.length)}</h1>;
+      return (
+        <>
+          <h1 className="lab-h wide">{copy.lab.waysTitle(name)}</h1>
+          <ol className="ways" onMouseLeave={() => ((w.hover = -1), lab.emit())}>
+            {res.groups.slice(0, 6).map((g, i) => (
+              <li key={`${g.site}${g.name}`}>
+                <button
+                  className={`way${i === 0 ? " top" : ""}`}
+                  onMouseEnter={() => ((w.hover = i), lab.emit())}
+                  onFocus={() => ((w.hover = i), lab.emit())}
+                  onClick={() => lab.pickWay(i)}
+                >
+                  <span className="way-site">{g.site}</span>
+                  <span className="way-name">
+                    <b>{wayLabel(g)}</b> {copy.lab.wayGets} {Math.round(g.share * 100)}% {copy.lab.ofTheWay}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ol>
+          <p className="lab-line soft">{copy.lab.waysNote(res.routes.length, res.rounds)}</p>
+          <p className="lab-line soft">{copy.lab.waysSame(cap(lab.mapName))}</p>
+        </>
+      );
+    }
     if (search.phase === "done" && search.result && search.original) {
       const res = search.result;
       const o = res.original.test ?? 0;
       const b = res.best.test ?? 0;
       const better = b > o + 0.02;
       if (!better) {
+        const thin = res.split.testCount < 15 || res.split.trainCount < 30;
         return (
           <>
-            <h1 className="lab-h wide">{copy.lab.noBetter}</h1>
+            <h1 className="lab-h wide">{thin ? copy.lab.thin : copy.lab.noBetter}</h1>
+            <p className="lab-line">{thin ? copy.lab.thinLine(name, res.split.trainCount + res.split.testCount) : copy.lab.noBetterLine(name, res.split.testCount)}</p>
             <div className="lab-actions">
-              <button className="btn primary" onClick={launch}>
-                {copy.lab.launchAgain}
+              <button className="btn primary" onClick={() => lab.findWays()}>
+                {copy.lab.bestWay}
+              </button>
+              <button className="btn quiet" onClick={() => setSmoke(true)}>
+                {copy.lab.addSmoke}
               </button>
             </div>
+            {finish}
           </>
         );
       }
-      const changes = describeChange(map, search.original, search.originalXY!, res.best.route, res.best.xy!).slice(0, 3);
+      const changes = describeChange(map, search.original, search.originalXY!, res.best.route, res.best.xy!, res.best.smokes).slice(0, 4);
+      const smoked = res.best.smokes.some((q) => q.id.startsWith("auto"));
       return (
         <>
           <h1 className="lab-h wide">{copy.lab.found}</h1>
-          <p className="lab-line">{copy.lab.latest(name, res.split.testCount, Math.round(b * 100), Math.round(o * 100))}</p>
+          <p className="lab-line">{copy.lab.latest(name, res.split.testCount)}</p>
+          <FromTo from={o} to={b} delay={lab.smokeFx ? 1.4 : 0} key={`ft${res.ms}`} />
           <div className="seg2" role="group" aria-label="Which route to show">
             <button aria-pressed={lab.showing === "mine"} onClick={() => lab.useOriginal()}>
               {copy.lab.mine}
@@ -240,11 +316,13 @@ export function Lab({ visible = true }: { visible?: boolean }) {
               ))}
             </ul>
           )}
+          {smoked && <p className="lab-line soft">{copy.lab.smokesModeled}</p>}
           <div className="lab-actions">
-            <button className="btn primary" onClick={launch}>
+            <button className="btn quiet" onClick={launch}>
               {copy.lab.launchAgain}
             </button>
           </div>
+          {finish}
         </>
       );
     }
@@ -255,11 +333,19 @@ export function Lab({ visible = true }: { visible?: boolean }) {
     const total = pr ? pr.rounds : lab.score.tested;
     const short = plan.length < 300;
     const late = !short && !ts && (pr?.share ?? 0) < 0.05 && lab.spottedRounds < total * 0.5;
+    const change = lab.change;
+    const changeLine = change && (
+      <>
+        <p className="lab-line">{copy.lab.afterChange}</p>
+        <FromTo from={change.from} to={change.to} delay={lab.smokeFx && lab.smokeFx.to === change.to ? 1.4 : 0} key={`c${change.from}:${change.to}`} />
+      </>
+    );
     if (short || late) {
       return (
         <>
           <h1 className="lab-h wide">{short ? copy.lab.tooShort : copy.lab.tooLate}</h1>
           <p className="lab-line">{short ? copy.lab.tooShortLine : copy.lab.tooLateLine}</p>
+          {changeLine}
           <div className="lab-actions">
             <button className="btn primary" onClick={launch}>
               {copy.lab.launchAgain}
@@ -273,10 +359,13 @@ export function Lab({ visible = true }: { visible?: boolean }) {
       <>
         <h1 className="lab-h wide">{rare ? copy.lab.rarelySpots(name) : top ? copy.lab.usuallySpots(name, top.place) : copy.lab.allAlong(name)}</h1>
         {top && !rare && <p className="lab-line">{copy.lab.spotsThere(top.count, total)}</p>}
-        <p className="lab-line" title={info ? `${info.rounds} rounds on ${info.games} maps, ${fmtMonth(info.first)} to ${fmtMonth(info.last)}` : undefined}>
-          {copy.lab.howFar(share)}
-        </p>
+        {changeLine || (
+          <p className="lab-line" title={info ? `${info.rounds} rounds on ${info.games} maps, ${fmtMonth(info.first)} to ${fmtMonth(info.last)}` : undefined}>
+            {copy.lab.howFar(share)}
+          </p>
+        )}
         {pr && <p className="lab-line soft">{copy.lab.reached(pr.reached, pr.rounds)}</p>}
+        {lab.smokes.length > 0 && <p className="lab-line soft">{copy.lab.smokesModeled}</p>}
         <div className="lab-actions">
           <button className="btn primary" onClick={() => lab.improve()}>
             {copy.lab.improve}
@@ -285,6 +374,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
             {copy.lab.launchAgain}
           </button>
         </div>
+        {finish}
       </>
     );
   };
@@ -337,32 +427,10 @@ export function Lab({ visible = true }: { visible?: boolean }) {
       )}
       <div className="toolbar" role="toolbar" aria-label="Tools">
         <Tool icon="draw" label={copy.tools.draw} on={drawMode} onClick={() => setDraw(!drawMode)} />
-        <Tool
-          icon="smoke"
-          label={copy.tools.smoke}
-          onClick={() => {
-            const at = lab.usualSpot ?? lab.spots[0];
-            const p = plan.route.points[Math.floor(plan.route.points.length / 2)];
-            lab.addSmoke(at ? at.x : p.x, at ? at.y : p.y);
-          }}
-        />
+        <Tool icon="smoke" label={copy.tools.smoke} on={smokeMode} onClick={() => setSmoke(!smokeMode)} />
         <Tool icon="timing" label={copy.tools.timing} on={panel === "timing"} onClick={() => setPanel(panel === "timing" ? null : "timing")} />
         <Tool icon="team" label={copy.tools.team} on={panel === "team"} onClick={() => setPanel(panel === "team" ? null : "team")} />
         <Tool icon="filters" label={copy.tools.filters} on={panel === "filters"} onClick={() => setPanel(panel === "filters" ? null : "filters")} />
-        <Tool
-          icon="report"
-          label={copy.tools.report}
-          busy={reporting}
-          onClick={async () => {
-            setReporting(true);
-            try {
-              const { downloadReport } = await import("../report/report");
-              await downloadReport(lab);
-            } finally {
-              setReporting(false);
-            }
-          }}
-        />
       </div>
     </div>
   );
@@ -378,9 +446,9 @@ export function Lab({ visible = true }: { visible?: boolean }) {
         </section>
       )}
       {toolbar}
-      {drawMode && (
+      {(drawMode || smokeMode) && (
         <div className="draw-hint" style={{ left: L.map.x + L.map.w / 2, top: L.map.y + 8 }}>
-          {copy.tools.drawHint}
+          {drawMode ? copy.tools.drawHint : copy.tools.smokeHint}
         </div>
       )}
       {lab.loading && !map && <div className="loading">Loading</div>}
@@ -395,6 +463,40 @@ function Tool({ icon, label, on, busy, onClick }: { icon: IconName; label: strin
       <Icon name={icon} />
       <span>{label}</span>
     </button>
+  );
+}
+
+/** "A Long", or "Mid Courtyard to B" when the place doesn't name the site. */
+function wayLabel(g: { name: string; site: string }) {
+  return g.name.startsWith(`${g.site} `) ? g.name : `${g.name} to ${g.site}`;
+}
+
+/** "43% to 52% of the way", counting up so the change is felt. */
+function FromTo({ from, to, delay = 0 }: { from: number; to: number; delay?: number }) {
+  const a = Math.round(from * 100);
+  const b = Math.round(to * 100);
+  const [v, setV] = useState(a);
+  useEffect(() => {
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduced || a === b) {
+      setV(b);
+      return;
+    }
+    let raf = 0;
+    const t0 = performance.now() + delay * 1000;
+    const tick = (now: number) => {
+      const u = Math.max(0, Math.min(1, (now - t0) / 900));
+      setV(Math.round(a + (b - a) * (1 - Math.pow(1 - u, 3))));
+      if (u < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [a, b, delay]);
+  return (
+    <p className="from-to" aria-label={`${a}% ${copy.lab.fromTo} ${b}% ${copy.lab.ofTheWay}`}>
+      <span className="ft-from">{a}%</span> <span className="ft-to-word">{copy.lab.fromTo}</span> <b className={b >= a ? "ft-up" : "ft-down"}>{v}%</b>{" "}
+      <span className="ft-way">{copy.lab.ofTheWay}</span>
+    </p>
   );
 }
 

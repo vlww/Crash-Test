@@ -2086,3 +2086,276 @@ button.help[aria-pressed="true"] {
 .habit-label {
   text-wrap: balance;
 }
+
+/* ===== second overhaul: before and after, ways in, the report button ===== */
+.from-to {
+  margin: -4px 0 0;
+  color: var(--white);
+  font-size: clamp(18px, calc(1.35vw / var(--z)), 23px);
+  font-weight: 600;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 0.4em;
+}
+.from-to .ft-from {
+  font-size: 1.6em;
+  font-weight: 800;
+  color: var(--white-soft);
+  font-variant-numeric: tabular-nums;
+}
+.from-to b {
+  font-size: 2.3em;
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.from-to b.ft-up {
+  color: var(--white);
+}
+.from-to b.ft-down {
+  color: #ffd2bf;
+}
+.lab-finish {
+  margin-top: 10px;
+  padding-top: 18px;
+  border-top: 1.5px solid rgba(255, 255, 255, 0.28);
+}
+.btn.dark {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--ink);
+  color: var(--white);
+  box-shadow: 0 4px 0 rgba(4, 12, 36, 0.35);
+}
+.btn.dark:hover {
+  background: #14306e;
+}
+.btn.dark[aria-busy="true"] {
+  opacity: 0.7;
+  cursor: progress;
+}
+.ways {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.way {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  border: none;
+  border-radius: 12px;
+  padding: 10px 14px 10px 10px;
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--white);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.35);
+}
+.way:hover,
+.way:focus-visible {
+  background: var(--white);
+  color: var(--ink);
+}
+.way.top {
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 4px 0 rgba(11, 31, 75, 0.2);
+}
+.way.top .way-site {
+  background: var(--gold);
+  color: var(--ink);
+}
+.way-site {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: rgba(11, 31, 75, 0.55);
+  color: var(--white);
+  font-weight: 900;
+}
+.way:hover .way-site {
+  background: var(--ink);
+  color: var(--white);
+}
+.way-name b {
+  font-weight: 800;
+}
+/* Black Box: one ranked chart of places */
+.places {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.places figcaption {
+  color: var(--white);
+  font-weight: 700;
+  font-size: 16px;
+}
+.places ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.places button {
+  display: grid;
+  grid-template-columns: 8.5em minmax(0, 1fr) 3em;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--white);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: left;
+  padding: 6px 8px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.places button:hover,
+.places button:focus-visible {
+  background: rgba(255, 255, 255, 0.12);
+}
+.places button[aria-pressed="true"] {
+  background: var(--panel);
+  color: var(--ink);
+}
+.pl-bar {
+  height: 12px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+.pl-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  background: rgba(255, 106, 31, 0.75);
+}
+.places button[aria-pressed="true"] .pl-bar {
+  background: rgba(11, 31, 75, 0.1);
+}
+.places button[aria-pressed="true"] .pl-bar i {
+  background: var(--spot);
+}
+.pl-n {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.bb-try {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+/* Scout: the evidence in words instead of dots */
+.habit-n small {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  opacity: 0.78;
+  margin-top: 2px;
+}
+.split-map.with-filters {
+  display: flex;
+  flex-direction: column;
+}
+.split-map.with-filters .split-canvas {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+}
+.split-map.with-filters .map-filters {
+  position: static;
+  padding-top: 6px;
+}
+.habit-n {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0;
+}
+/* How It Works: the title screen, the scroll cue, text that never runs under the header */
+.how2-scroll {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, transparent 66px, #000 150px);
+  mask-image: linear-gradient(to bottom, transparent 0, transparent 66px, #000 150px);
+}
+.how2-step:first-child {
+  width: 100%;
+  max-width: none;
+  padding: 0;
+  align-items: center;
+  justify-content: center;
+  opacity: 1;
+}
+.how2-title {
+  margin: 0;
+  color: var(--white);
+  font-size: clamp(56px, calc(7vw / var(--z)), 120px);
+  line-height: 1;
+  text-align: center;
+  text-shadow: 0 4px 30px rgba(3, 8, 30, 0.25);
+}
+.how2-hint {
+  position: absolute;
+  bottom: 36px;
+  left: 50%;
+  width: 26px;
+  height: 42px;
+  margin: 0 0 0 -13px;
+  border: 2px solid rgba(255, 255, 255, 0.65);
+  border-radius: 14px;
+}
+.how2-hint i {
+  position: absolute;
+  left: 50%;
+  top: 8px;
+  width: 4px;
+  height: 8px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.85);
+  animation: how-cue 2.2s ease-in-out infinite;
+}
+@keyframes how-cue {
+  0%,
+  20% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  70% {
+    transform: translateY(14px);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .how2-hint i {
+    animation: none;
+  }
+}
+a.btn,
+a.btn:hover,
+a.btn:focus {
+  text-decoration: none;
+}

@@ -13,7 +13,7 @@ import { straighten } from "../lab/store";
 import { copy } from "../copy";
 import { Header } from "../ui/Header";
 
-const STEPS = 10;
+const STEPS = 11;
 const clamp = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 const ease = (u: number) => u * u * (3 - 2 * u);
 
@@ -34,7 +34,6 @@ export function How() {
   const scroller = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<Scene | null>(null);
   const [step, setStep] = useState(0);
-  const [credits, setCredits] = useState(false);
   const progress = useRef(0);
 
   // load everything the story needs: Haven, G2's rounds, the kill lines and the test results
@@ -132,8 +131,9 @@ export function How() {
       if (!w || !h) return;
       c.width = Math.round(w * dpr);
       c.height = Math.round(h * dpr);
+      sky.band = [0.1, 0.3];
       sky.resize(w, h);
-      sky.cloudClip = { x: 0, y: 0, w, h: h * 0.18 };
+      sky.cloudArea = { top: 0, right: w + 400, fade: 300, bottom: h * 0.42 };
       const rect = w > 1100 ? { x: w * 0.36, y: 70, w: w * 0.6, h: h - 110 } : { x: 10, y: 70, w: w - 20, h: h * 0.62 };
       view = new View(scene.map.transform, rect, mapBounds(scene.map), 0.02);
       island = drawIsland(scene.map, view, w, h, dpr);
@@ -151,11 +151,11 @@ export function How() {
       t += dt;
       // ease the drawn progress toward the scroll position for smooth motion both ways
       shown += (progress.current - shown) * (reduced ? 1 : Math.min(1, dt * 6));
-      // each step's picture is centred on its own scroll position
-      const p = shown + 0.5;
+      // each step's picture is centred on its own scroll position; the first screen is only the title
+      const p = shown + 0.5 - 1;
       const v = view!;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const night = clamp(1 - (p - 2.6) / 1.2);
+      const night = clamp((p + 0.5) / 1.0) * clamp(1 - (p - 2.6) / 1.2);
       sky.draw(ctx, 0.35 + night * 0.65, t, reduced);
       ctx.fillStyle = `rgba(3, 8, 30, ${night * 0.55})`;
       ctx.fillRect(0, 0, w, h);
@@ -164,20 +164,16 @@ export function How() {
       const n = p < 1 ? 0 : p < 2 ? 1 : Math.floor(Math.pow(clamp(p - 2), 1.8) * scene.lines.length) + 1;
       const glow = clamp(1 - (p - 3.2) / 0.8);
       if (n > 0 && glow > 0) {
+        // the fights glow brighter as they build up: a sharp layer plus a soft bloom, redrawn only
+        // when the number of lines changes
+        const L = glowLayer(scene.lines, Math.min(n, scene.lines.length), v, w, h, dpr);
         ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.globalCompositeOperation = "lighter";
-        const a = n <= 1 ? 0.9 : Math.max(0.05, 0.55 / Math.sqrt(n / 40));
-        ctx.strokeStyle = `rgba(150, 205, 255, ${a * glow})`;
-        ctx.lineWidth = n <= 1 ? 2.5 : 1;
-        ctx.beginPath();
-        for (let i = 0; i < Math.min(n, scene.lines.length); i++) {
-          const [ax, ay, bx, by] = scene.lines[i];
-          const [px, py] = v.toScreen(ax, ay);
-          const [qx, qy] = v.toScreen(bx, by);
-          ctx.moveTo(px, py);
-          ctx.lineTo(qx, qy);
-        }
-        ctx.stroke();
+        ctx.globalAlpha = glow;
+        ctx.drawImage(L.bloom, 0, 0);
+        ctx.drawImage(L.sharp, 0, 0);
+        if (n > 40) ctx.drawImage(L.sharp, 0, 0);
         ctx.restore();
         if (n === 1) {
           const [ax, ay, bx, by] = scene.lines[0];
@@ -341,13 +337,15 @@ export function How() {
       <div className="how2-scroll" ref={scroller}>
         {Array.from({ length: STEPS }, (_, i) => (
           <section key={i} className={`how2-step${i === step ? " on" : ""}`} aria-current={i === step ? "step" : undefined}>
-            {i < 8 && copy.how.steps[i] && <h2 className="how2-line wide">{copy.how.steps[i]}</h2>}
-            {i === 5 && <p className="how2-small">{copy.how.cantReact}</p>}
-            {i === 8 && proof && (
+            {i === 0 && <h1 className="how2-title wide">{copy.how.title}</h1>}
+            {i < 9 && copy.how.steps[i] && <h2 className="how2-line wide">{copy.how.steps[i]}</h2>}
+            {i === 1 && <p className="how2-small">{copy.how.intro}</p>}
+            {i === 6 && <p className="how2-small">{copy.how.cantReact}</p>}
+            {i === 9 && proof && (
               <div className="proof">
                 {[
-                  [copy.how.proofPros, proof.from, ""],
-                  [copy.how.proofBetter, proof.to, " best"],
+                  [copy.how.proofBefore, proof.from, ""],
+                  [copy.how.proofAfter, proof.to, " best"],
                 ].map(([label, v, cls]) => (
                   <div key={label as string} className={`proof-row${cls}`}>
                     <span className="proof-n wide">{Math.round((v as number) * 100)}%</span>
@@ -363,28 +361,66 @@ export function How() {
                 <p className="how2-small">{copy.how.proofSmall(proof.rounds.toLocaleString(), proof.teams)}</p>
               </div>
             )}
-            {i === 9 && (
+            {i === 10 && (
               <div className="how2-end">
                 <a className="btn primary big" href="#/lab">
                   {copy.how.try}
                 </a>
-                <button className="linkish" onClick={() => setCredits(!credits)}>
-                  {copy.how.credits}
-                </button>
-                {credits && (
-                  <div className="credits2">
-                    {copy.how.creditsText.map((c) => (
-                      <p key={c}>{c}</p>
-                    ))}
-                  </div>
-                )}
               </div>
             )}
-            {i === 0 && <p className="how2-small">{copy.how.intro}</p>}
-            {i === 0 && <span className="how2-hint">{copy.how.scroll}</span>}
+            {i === 0 && (
+              <span className="how2-hint" aria-hidden="true">
+                <i />
+              </span>
+            )}
           </section>
         ))}
       </div>
     </div>
   );
+}
+
+/** The kill lines drawn once into a sharp layer and a blurred bloom, reused while n stays the same. */
+let glowCache: { n: number; key: string; sharp: HTMLCanvasElement; bloom: HTMLCanvasElement } | null = null;
+function glowLayer(lines: number[][], n: number, v: View, w: number, h: number, dpr: number) {
+  const key = `${w}x${h}:${dpr}:${v.scale}:${lines.length}`;
+  // redraw in steps of about 2% so scrolling stays smooth
+  const q = n <= 1 ? n : Math.max(2, Math.round(n / Math.max(1, Math.round(lines.length / 60))) * Math.max(1, Math.round(lines.length / 60)));
+  if (glowCache && glowCache.key === key && glowCache.n === q) return glowCache;
+  const make = () => {
+    const c = document.createElement("canvas");
+    c.width = Math.round(w * dpr);
+    c.height = Math.round(h * dpr);
+    return c;
+  };
+  const sharp = glowCache?.key === key ? glowCache.sharp : make();
+  const bloom = glowCache?.key === key ? glowCache.bloom : make();
+  const g = sharp.getContext("2d")!;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, sharp.width, sharp.height);
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.globalCompositeOperation = "lighter";
+  const a = q <= 1 ? 1 : Math.min(0.9, Math.max(0.16, 1.4 / Math.sqrt(q / 30)));
+  g.strokeStyle = `rgba(170, 220, 255, ${a})`;
+  g.lineWidth = q <= 1 ? 2.8 : 1.4;
+  g.lineCap = "round";
+  g.beginPath();
+  for (let i = 0; i < Math.min(q, lines.length); i++) {
+    const [ax, ay, bx, by] = lines[i];
+    const [px, py] = v.toScreen(ax, ay);
+    const [qx, qy] = v.toScreen(bx, by);
+    g.moveTo(px, py);
+    g.lineTo(qx, qy);
+  }
+  g.stroke();
+  const b = bloom.getContext("2d")!;
+  b.setTransform(1, 0, 0, 1, 0, 0);
+  b.clearRect(0, 0, bloom.width, bloom.height);
+  b.filter = `blur(${Math.round(6 * dpr)}px)`;
+  b.globalCompositeOperation = "lighter";
+  b.drawImage(sharp, 0, 0);
+  b.drawImage(sharp, 0, 0);
+  b.filter = "none";
+  glowCache = { n: q, key, sharp, bloom };
+  return glowCache;
 }

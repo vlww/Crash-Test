@@ -1,5 +1,5 @@
 import { nearestCallout } from "./danger";
-import type { MapData, Route } from "../engine/types";
+import type { MapData, Route, Smoke } from "../engine/types";
 
 /** Callout names visited along a polyline, in order, without repeats. */
 export function regionsAlong(map: MapData, xy: Float64Array, every = 150): string[] {
@@ -43,8 +43,9 @@ function segDist(px: number, py: number, ax: number, ay: number, bx: number, by:
 }
 
 /** What changed between two plans, in plain words. */
-export function describeChange(map: MapData, a: Route, axy: Float64Array, b: Route, bxy: Float64Array): string[] {
+export function describeChange(map: MapData, a: Route, axy: Float64Array, b: Route, bxy: Float64Array, smokes: Smoke[] = []): string[] {
   const out: string[] = [];
+  const added = smokes.filter((q) => q.id.startsWith("auto")).map((q) => `Smoke ${nearestCallout(map, q.x, q.y).name} at ${clock(q.t0)}`);
   const dl = Math.round((b.leave - a.leave) * 2) / 2;
   if (Math.abs(dl) >= 2) out.push(dl > 0 ? `Leave ${fmt(dl)} later` : `Leave ${fmt(-dl)} sooner`);
   const ra = regionsAlong(map, axy);
@@ -73,8 +74,14 @@ export function describeChange(map: MapData, a: Route, axy: Float64Array, b: Rou
     const still = b.points.find((q) => Math.hypot(q.x - p.x, q.y - p.y) < 120 && q.hold >= 1);
     if (!still) out.push(`Don't stop at ${nearestCallout(map, p.x, p.y).name}`);
   });
-  if (!out.length) out.push("No change: your plan was already the best variation found");
-  return out.slice(0, 4);
+  if (!out.length && !added.length) out.push("No change: your plan was already the best variation found");
+  return [...out.slice(0, 4 - Math.min(2, added.length)), ...added.slice(0, 2)];
+}
+
+/** Seconds into the round as 0:12. */
+export function clock(t: number) {
+  const s = Math.max(0, Math.round(t));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
 function fmt(s: number) {

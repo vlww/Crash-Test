@@ -1,10 +1,11 @@
 import { attackerCells, simulate, type Score, type SimRoute } from "../engine/contact";
 import { loadMap, loadMapCached, loadTeam } from "../engine/load";
-import { buildPath, STEP, timeRoute, Walker, type BuiltPath, type Timed } from "../engine/route";
+import { buildPath, nearestFloor, STEP, timeRoute, Walker, type BuiltPath, type Timed } from "../engine/route";
 import type { MapData, Preset, Route, RoundResult, Smoke, TeamData, TeamPreset } from "../engine/types";
-import type { SearchResult } from "../engine/search";
+import { SMOKE_R, SMOKE_S, type SearchResult } from "../engine/search";
+import type { WaysResult } from "../engine/ways";
 import { distances, progressOf, type Progress } from "../engine/progress";
-import { nearestCallout } from "./danger";
+import { defenderPos, nearestCallout } from "./danger";
 
 export interface Filters {
   recentOnly: boolean;
@@ -70,8 +71,8 @@ export interface Playback {
   id: number;
 }
 
-export const SMOKE_RADIUS = 420; // cm; a typical controller smoke is about 8 m across
-export const SMOKE_DURATION = 15; // s
+export const SMOKE_RADIUS = SMOKE_R; // cm: about 4.1 m, like Omen's and Brimstone's smokes
+export const SMOKE_DURATION = SMOKE_S; // s
 
 export const RECENT_DAYS = 183;
 
@@ -84,6 +85,21 @@ export interface SearchState {
   /** real seconds into the search animation */
   t: number;
   error: string | null;
+}
+
+/** What a smoke did: the sightlines it blocks, drawn and then cut as it lands. */
+export interface SmokeFx {
+  id: number;
+  smokes: Smoke[];
+  lines: { ax: number; ay: number; dx: number; dy: number }[];
+  from: number;
+  to: number;
+}
+
+export interface WaysState {
+  phase: "running" | "done";
+  result: WaysResult | null;
+  hover: number;
 }
 
 type Listener = () => void;
@@ -133,6 +149,16 @@ export class LabStore {
   selectedRound = -1;
   beatIt = false;
   search: SearchState = { phase: "idle", result: null, original: null, originalXY: null, t: 0, error: null };
+  /** the result just before the last edit, and after it ("43% to 52%") */
+  change: { from: number; to: number } | null = null;
+  private editFrom: number | null = null;
+  /** the last smoke effect to show */
+  smokeFx: SmokeFx | null = null;
+  private fxId = 0;
+  /** "Find the best way in" */
+  ways: WaysState | null = null;
+  /** your smokes before Improve, for the Mine / Better switch */
+  originalSmokes: Smoke[] = [];
   /** "all" rounds, or only the newer rounds the search never saw */
   evalSet: "all" | "unseen" = "all";
   private worker: Worker | null = null;
@@ -286,6 +312,8 @@ export class LabStore {
 
   /** Where the current plan came from, in words. */
   originTitle = "";
+  /** the name of a way in picked from "Find the best way in" */
+  wayTitle = "";
 
   /** The route as the Lab's sentence names it ("A Long"). */
   get routeTitle(): string {
@@ -296,6 +324,7 @@ export class LabStore {
     }
     const t = this.map?.teamPresets?.find((x) => x.id === this.presetId);
     if (t) return `${t.site} with five players`;
+    if (this.wayTitle) return this.wayTitle;
     return this.search.phase === "done" && this.showing === "better" ? "The better route" : "Your route";
   }
 
@@ -310,6 +339,10 @@ export class LabStore {
   /** Back to the calm state: nothing has run, no results on screen. */
   resetRun() {
     this.playback = { mode: "idle", t: 0, real: 0, id: this.playback.id + 1 };
+    this.change = null;
+    this.editFrom = null;
+    this.smokeFx = null;
+    this.ways = null;
     this.search = { phase: "idle", result: null, original: null, originalXY: null, t: 0, error: null };
     this.showing = "mine";
     this.ceiling = null;
@@ -318,6 +351,7 @@ export class LabStore {
 
   loadPreset(p: Preset, emit = true) {
     this.resetRun();
+    this.wayTitle = "";
     this.presetId = p.id;
     this.originTitle = p.title;
     this.plans = [this.makePlan({ leave: p.leave, points: p.points.map((q) => ({ ...q })) })];
@@ -333,6 +367,7 @@ export class LabStore {
 
   loadTeamPreset(tp: TeamPreset) {
     this.resetRun();
+    this.wayTitle = "";
     this.presetId = tp.id;
     this.originTitle = tp.title;
     this.plans = tp.routes.map((r) => ({ ...this.makePlan({ leave: r.leave, points: r.points.map((q) => ({ ...q })) }), label: r.agent }));
@@ -374,6 +409,36 @@ export class LabStore {
     this.emit();
   }
 
+  /** The headline number right now: how far you get, or the team's average. */
+  get share(): number {
+    return this.teamStats ? this.teamStats.rate : (this.progress?.share ?? 0);
+  }
+
+  /** Before an edit: remember the result on screen, once per gesture. */
+  private beforeEdit() {
+    this.wayTitle = "";
+    if (this.playback.mode === "flying") this.playback = { ...this.playback, mode: "done" };
+    if (this.playback.mode !== "done" && this.search.phase !== "done") return;
+    if (this.editFrom === null) this.editFrom = this.share;
+    if (this.search.phase === "done") {
+      // the plan is yours again: its numbers are on all rounds, like any launch
+      this.search = { phase: "idle", result: null, original: null, originalXY: null, t: 0, error: null };
+      this.showing = "mine";
+      this.evalSet = "all";
+      this.playback = { ...this.playback, mode: "done" };
+    }
+  }
+
+  /** After an edit has been recomputed. */
+  private afterEdit() {
+    if (this.editFrom !== null) this.change = { from: this.editFrom, to: this.share };
+  }
+
+  /** A drag or a slider gesture has ended: the next edit compares against this result. */
+  commitEdit() {
+    this.editFrom = null;
+  }
+
   makePlan(route: Route): Plan {
     const w = this.walker!;
     const map = this.map!;
@@ -389,9 +454,13 @@ export class LabStore {
   }
 
   setRoute(route: Route, index = this.active) {
+    this.beforeEdit();
     this.plans[index] = this.makePlan(route);
     this.presetId = null;
+    this.retimeSmokes();
     this.recompute();
+    this.afterEdit();
+    this.commitEdit();
     this.emit();
   }
 
@@ -399,30 +468,36 @@ export class LabStore {
     const plan = this.plan;
     if (!plan || !this.walker) return;
     const [sx, sy] = this.walker.snap(x, y);
+    this.beforeEdit();
     const points = plan.route.points.map((p, k) => (k === i ? { ...p, x: sx, y: sy } : p));
     this.plans[this.active] = { ...this.makePlan({ ...plan.route, points }), label: plan.label };
     this.presetId = null;
     this.retimeSmokes();
     this.recompute();
+    this.afterEdit();
     this.emit();
   }
 
   setLeave(leave: number) {
     const plan = this.plan;
     if (!plan) return;
-    this.plans[this.active] = this.makePlan({ ...plan.route, leave: Math.max(0, Math.min(60, leave)) });
+    this.beforeEdit();
+    this.plans[this.active] = { ...this.makePlan({ ...plan.route, leave: Math.max(0, Math.min(60, leave)) }), label: plan.label };
     this.retimeSmokes();
     this.recompute();
+    this.afterEdit();
     this.emit();
   }
 
   setHold(i: number, hold: number) {
     const plan = this.plan;
     if (!plan) return;
+    this.beforeEdit();
     const points = plan.route.points.map((p, k) => (k === i ? { ...p, hold: Math.max(0, Math.min(30, hold)) } : p));
-    this.plans[this.active] = this.makePlan({ ...plan.route, points });
+    this.plans[this.active] = { ...this.makePlan({ ...plan.route, points }), label: plan.label };
     this.retimeSmokes();
     this.recompute();
+    this.afterEdit();
     this.emit();
   }
 
@@ -447,31 +522,66 @@ export class LabStore {
 
   private retimeSmokes() {
     this.smokes = this.smokes.map((s) => {
+      if (s.id.startsWith("auto")) return s; // the search timed these itself
       const [t0, t1] = this.smokeTiming(s.x, s.y);
       return { ...s, t0, t1 };
     });
   }
 
   addSmoke(x: number, y: number) {
-    const [t0, t1] = this.smokeTiming(x, y);
-    this.smokes = [...this.smokes, { id: `s${Date.now()}`, x, y, r: SMOKE_RADIUS, t0, t1 }];
+    if (!this.walker) return;
+    const [sx, sy] = this.walker.snap(x, y);
+    const [t0, t1] = this.smokeTiming(sx, sy);
+    this.beforeEdit();
+    const before = this.results.map((r) => ({ ...r }));
+    const from = this.share;
+    const sm = { id: `s${Date.now()}`, x: sx, y: sy, r: SMOKE_RADIUS, t0, t1 };
+    this.smokes = [...this.smokes, sm];
     this.selectedSmoke = this.smokes.length - 1;
     this.recompute();
+    this.afterEdit();
+    this.commitEdit();
+    if (this.playback.mode === "done") this.makeSmokeFx(before, [sm], from);
     this.emit();
   }
 
   moveSmoke(i: number, x: number, y: number) {
+    this.beforeEdit();
     const [t0, t1] = this.smokeTiming(x, y);
-    this.smokes = this.smokes.map((s, k) => (k === i ? { ...s, x, y, t0, t1 } : s));
+    this.smokes = this.smokes.map((s, k) => (k === i ? { ...s, x, y, t0, t1, id: s.id.startsWith("auto") ? `s${s.id}` : s.id } : s));
     this.recompute();
+    this.afterEdit();
     this.emit();
   }
 
   removeSmoke(i: number) {
+    this.beforeEdit();
     this.smokes = this.smokes.filter((_, k) => k !== i);
     this.selectedSmoke = -1;
     this.recompute();
+    this.afterEdit();
+    this.commitEdit();
     this.emit();
+  }
+
+  /** The sightlines a new smoke blocks: rounds that spotted you before it and don't, or later, with it. */
+  private makeSmokeFx(before: RoundResult[], smokes: Smoke[], from: number) {
+    const map = this.map;
+    const team = this.team;
+    if (!map || !team) return;
+    const lines: SmokeFx["lines"] = [];
+    before.forEach((b, r) => {
+      if (!this.incl[r] || b.outcome !== "crash" || lines.length >= 40) return;
+      const a = this.results[r];
+      if (a.outcome === "crash" && a.step <= b.step) return;
+      const p = this.plans[Math.max(0, b.route)];
+      if (!p) return;
+      const k = Math.min(p.timed.steps - 1, b.step);
+      const dp = defenderPos(map, team, r, b.defender, b.step * STEP);
+      if (!dp) return;
+      lines.push({ ax: p.timed.pos[2 * k], ay: p.timed.pos[2 * k + 1], dx: dp[0], dy: dp[1] });
+    });
+    this.smokeFx = { id: ++this.fxId, smokes, lines, from, to: this.share };
   }
 
   /** Rounds that count right now: the filters, and in "unseen" mode only the search's test rounds. */
@@ -514,7 +624,11 @@ export class LabStore {
       e.count++;
       by.set(name, e);
     });
-    this.spots = [...by.values()].sort((a, b) => b.count - a.count);
+    // a place's mark sits at the average of its sightings, which can fall inside a wall: move it onto the floor
+    this.spots = [...by.values()].sort((a, b) => b.count - a.count).map((sp) => {
+      const [x, y] = nearestFloor(this.map!, sp.x, sp.y);
+      return { ...sp, x, y };
+    });
     this.spottedRounds = this.spots.reduce((a, b) => a + b.count, 0);
     const [top, second] = this.spots;
     // "usually" only when one place is clearly the most common: well ahead of the next, and a real share
@@ -576,23 +690,71 @@ export class LabStore {
     };
   }
 
-  /** Run "Improve this attack" in a worker. */
-  improve() {
-    if (!this.map || !this.team || !this.plan) return;
+  private ensureWorker() {
     if (!this.worker) {
       this.worker = new Worker(new URL("../engine/search.worker.ts", import.meta.url), { type: "module" });
-      this.worker.onmessage = (e) => this.onSearch(e.data);
+      this.worker.onmessage = (e) => (e.data.ways ? this.onWays(e.data) : this.onSearch(e.data));
     }
     const key = `${this.mapName}:${this.teamId}`;
     const first = key !== this.workerKey;
     this.workerKey = key;
+    return { worker: this.worker, key, first };
+  }
+
+  /** "Find the best way in": every real pro route to every site, against this team's rounds. */
+  findWays() {
+    if (!this.map || !this.team) return;
+    this.resetRun();
+    const { worker, key, first } = this.ensureWorker();
+    const id = ++this.reqId;
+    this.presetId = "ways";
+    this.ways = { phase: "running", result: null, hover: -1 };
+    const routes = [...this.map.presets.map((p) => ({ leave: p.leave, points: p.points, site: p.site })), ...this.map.library.map((l) => ({ leave: l.leave, points: l.points, site: l.site }))];
+    worker.postMessage({ id, kind: "ways", key, map: first ? this.map : undefined, team: first ? this.team : undefined, route: this.plan?.route, others: [], include: this.include, smokes: [], library: [], routes, seed: 7 });
+    this.emit();
+  }
+
+  private onWays(msg: { id: number; ways: WaysResult }) {
+    if (msg.id !== this.reqId || !this.ways) return;
+    this.ways = { phase: "done", result: msg.ways, hover: -1 };
+    this.emit();
+  }
+
+  /** Load one of the ways in as your route. */
+  pickWay(group: number) {
+    const res = this.ways?.result;
+    const g = res?.groups[group];
+    if (!res || !g || !this.map) return;
+    const w = res.routes[g.best];
+    this.resetRun();
+    this.presetId = null;
+    this.originTitle = g.name;
+    this.wayTitle = g.name;
+    this.plans = [this.makePlan({ leave: w.route.leave, points: w.route.points.map((p) => ({ ...p })) })];
+    this.active = 0;
+    this.smokes = [];
+    this.selectedPoint = -1;
+    this.recompute();
+    this.emit();
+  }
+
+  /** Run "Improve this attack" in a worker. */
+  improve() {
+    if (!this.map || !this.team || !this.plan) return;
+    const { key, first } = this.ensureWorker();
     const id = ++this.reqId;
     this.search = { phase: "running", result: null, original: this.plan.route, originalXY: this.plan.path.xy, t: 0, error: null };
+    this.originalSmokes = this.smokes;
+    this.change = null;
+    this.editFrom = null;
+    this.smokeFx = null;
+    this.ways = null;
     this.evalSet = "all";
     this.ceiling = null;
     this.playback = { ...this.playback, mode: "idle" };
-    this.worker.postMessage({
+    this.worker!.postMessage({
       id,
+      kind: "improve",
       key,
       map: first ? this.map : undefined,
       team: first ? this.team : undefined,
@@ -632,11 +794,18 @@ export class LabStore {
       this.emit();
       return;
     }
+    // the better route first, without the search's smokes, so the smokes can be seen landing
+    const added = res.best.smokes.filter((q) => q.id.startsWith("auto"));
     this.plans[this.active] = this.makePlan(res.best.route);
+    this.smokes = res.best.smokes.filter((q) => !q.id.startsWith("auto"));
+    this.recompute();
+    const before = this.results.map((r) => ({ ...r }));
+    const from = this.share;
+    this.smokes = res.best.smokes;
     this.showing = "better";
     this.playback = { ...this.playback, mode: "done" };
-    this.retimeSmokes();
     this.recompute();
+    if (added.length) this.makeSmokeFx(before, added, from);
     this.ceiling = this.progress?.share ?? null;
     this.emit();
   }
@@ -645,7 +814,9 @@ export class LabStore {
     const o = this.search.original;
     if (!o) return;
     this.plans[this.active] = this.makePlan(o);
+    this.smokes = this.originalSmokes;
     this.showing = "mine";
+    this.smokeFx = null;
     this.playback = { ...this.playback, mode: "done" };
     this.recompute();
     this.emit();
@@ -655,6 +826,7 @@ export class LabStore {
     const res = this.search.result;
     if (!res) return;
     this.plans[this.active] = this.makePlan(res.best.route);
+    this.smokes = res.best.smokes;
     this.showing = "better";
     this.playback = { ...this.playback, mode: "done" };
     this.recompute();
@@ -674,6 +846,10 @@ export class LabStore {
 
   launch() {
     this.launched = true;
+    this.change = null;
+    this.editFrom = null;
+    this.smokeFx = null;
+    this.ways = null;
     this.playback = { mode: "flying", t: 0, real: 0, id: this.playback.id + 1 };
     this.emit();
   }

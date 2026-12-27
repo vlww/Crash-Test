@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { DATA_ROOT, loadMapCached } from "../engine/load";
-import { drawnFloor } from "../engine/route";
+import { onFloor as snapFloor, Walker } from "../engine/route";
+import { drawLabels, placeLabels, type LabelBox } from "../render/labels";
 import type { MapData } from "../engine/types";
 import { lab } from "../lab/store";
 import { DEF, SPOT } from "../lab/stage";
@@ -74,7 +75,9 @@ interface Habit {
   label: string;
   k: number;
   n: number;
-  held: boolean | null;
+  /** the same habit in the team's newest games: k of n, when there are enough */
+  newer: [number, number] | null;
+  ability?: string;
   small: boolean;
   match: (c: Cast) => boolean;
   keys: string[];
@@ -90,6 +93,7 @@ const CATS: { id: Cat; label: string; color: string }[] = [
   { id: "flash", label: "Flashes", color: "#0B1F4B" },
 ];
 const color = (c: string) => CATS.find((x) => x.id === c)?.color ?? SPOT;
+const INK_TEXT = "#0B1F4B";
 const ABILITY: Record<string, string> = {
   trapwire: "trapwire", alarmbot: "Alarmbot", turret: "Turret", nanoswarm: "Nanoswarm", shear: "Shear", razorvine: "Razorvine",
   trademark: "Trademark", "sonic-sensor": "Sonic Sensor", "recon-bolt": "Recon Bolt", "owl-drone": "Owl Drone", spycam: "Spycam",
@@ -155,7 +159,7 @@ export function Scout() {
   const [teamId, setTeamId] = useState("3429"); // Cloud9 GC
   const [map, setMap] = useState<MapData | null>(null);
   const [data, setData] = useState<ScoutData | null>(null);
-  const [cats, setCats] = useState<Set<Cat>>(new Set(CATS.map((c) => c.id)));
+  const [hover, setHover] = useState<string | null>(null);
   const [view, setView] = useState<"utility" | "op">("utility");
   const [opT, setOpT] = useState<"5" | "15" | "30" | "45">("15");
   const [sel, setSel] = useState<string | null>(null);
@@ -183,14 +187,23 @@ export function Scout() {
       .catch(() => setData(null));
   }, [mapName, teamId]);
 
-  const floor = useMemo(() => (map ? drawnFloor(map) : null), [map]);
-  const onFloor = (x: number, y: number) => {
-    if (!map || !floor) return true;
-    const i = Math.floor((x - map.grid.x0) / map.grid.fine);
-    const j = Math.floor((y - map.grid.y0) / map.grid.fine);
-    return i >= 0 && j >= 0 && i < map.grid.nx && j < map.grid.ny && floor[i * map.grid.ny + j] === 1;
-  };
-  const casts = useMemo(() => (data ? data.abilities.filter((c) => c.side === side && cats.has(c.cat) && onFloor(c.x, c.y)) : []), [data, side, cats, floor]);
+  // where the player stood: on the drawn floor, or moved onto it from within 2 m; farther is dropped
+  const placed = useMemo(() => {
+    if (!data || !map) return [];
+    const out: (Cast & { fx: number; fy: number })[] = [];
+    for (const c of data.abilities) {
+      const p = snapFloor(map, c.x, c.y);
+      if (p) out.push({ ...c, fx: p[0], fy: p[1] });
+    }
+    return out;
+  }, [data, map]);
+  // the team's newest defense rounds (the newest third, as the findings use)
+  const newest = useMemo(() => {
+    if (!data) return { set: new Set<string>(), n: 0 };
+    const n = data.findings.find((f) => f.newer?.[1])?.newer[1] ?? Math.round(data.defenseRounds / 3);
+    const rounds = [...new Map(data.abilities.filter((c) => c.side === "d").map((c) => [c.r, c.date])).entries()].sort((a, b) => (a[1] < b[1] ? 1 : a[1] > b[1] ? -1 : 0));
+    return { set: new Set(rounds.slice(0, n).map((r) => r[0])), n };
+  }, [data]);
 
   // the ranked habits
   const habits = useMemo<Habit[]>(() => {
@@ -210,7 +223,8 @@ export function Scout() {
         label: `${agentName(d.agent!)} ${abName(d.ability!)} at ${d.at}`,
         k: f.k,
         n: f.n,
-        held: f.held,
+        newer: f.newer && f.newer[1] >= 5 ? f.newer : null,
+        ability: `${d.agent}:${d.ability}`,
         small: f.n < 40,
         keys: f.keys,
         match: (c) => c.agent === d.agent && c.ab === d.ability && c.at === d.at,
@@ -239,7 +253,8 @@ export function Scout() {
           label: `${agentName(agent)} ${abName(ab)} at ${at}`,
           k: rs.size,
           n: rounds,
-          held: null,
+          newer: newest.n >= 5 ? [[...rs].filter((r) => newest.set.has(r)).length, newest.n] : null,
+          ability: `${agent}:${ab}`,
           small: rounds < 40,
           keys: [...rs],
           match: (c) => c.agent === agent && c.ab === ab && c.at === at,
@@ -253,15 +268,15 @@ export function Scout() {
         label: copy.scout.sites,
         k: 0,
         n: empties[0].n,
-        held: null,
+        newer: null,
         small: empties[0].n < 40,
         keys: [],
         match: () => false,
-        sites: empties.map((f) => ({ letter: f.text.match(/left (\w) site/)?.[1] ?? "?", rate: f.rate, league: f.league ?? 0 })),
+        sites: empties.map((f) => ({ letter: f.text.match(/left (\w) site/)?.[1] ?? "?", rate: f.rate, league: f.league ?? 0 })).sort((a, b) => a.letter.localeCompare(b.letter)),
       });
     }
     return out.sort((a, b) => (a.cat === "site" ? 1 : b.cat === "site" ? -1 : 0) || Number(b.cat === "trap") - Number(a.cat === "trap") || b.k / b.n - a.k / a.n).slice(0, 7);
-  }, [data]);
+  }, [data, newest]);
   // every team: the most common trap spots across the league
   const leagueHabits = useMemo(() => {
     const traps = league?.maps[mapName]?.traps ?? [];
@@ -277,9 +292,68 @@ export function Scout() {
     return out;
   }, [league, mapName]);
   const selected = habits.find((h) => h.id === sel) ?? null;
+  const lit = habits.find((h) => h.id === hover) ?? selected;
+  // one ability at a time: the one in focus, else the team's strongest habit
+  const strongest = habits.find((h) => h.ability);
+  const ability = (lit?.ability ?? (sel?.startsWith("ab:") ? sel.slice(3) : strongest?.ability)) || null;
+  const shown = useMemo(() => placed.filter((c) => c.side === side && `${c.agent}:${c.ab}` === ability), [placed, side, ability]);
+  // crisp 2 m squares, stronger where it happens more
+  const squares = useMemo(() => {
+    if (!map) return [];
+    const S = 200;
+    const by = new Map<string, { x: number; y: number; n: number; lit: number }>();
+    for (const c of shown) {
+      const gx = Math.floor((c.fx - map.grid.x0) / S);
+      const gy = Math.floor((c.fy - map.grid.y0) / S);
+      const k = `${gx},${gy}`;
+      const e = by.get(k) ?? { x: map.grid.x0 + gx * S, y: map.grid.y0 + gy * S, n: 0, lit: 0 };
+      e.n++;
+      if (lit?.match(c)) e.lit++;
+      by.set(k, e);
+    }
+    return [...by.values()];
+  }, [shown, map, lit]);
+  // the top places for that ability, marked with its icon and a count of rounds
+  const tops = useMemo(() => {
+    if (!map) return [];
+    const by = new Map<string, { rounds: Set<string>; x: number; y: number; n: number; cat: Cat }>();
+    for (const c of shown) {
+      const e = by.get(c.at) ?? { rounds: new Set<string>(), x: 0, y: 0, n: 0, cat: c.cat };
+      e.rounds.add(c.r);
+      e.x += c.fx;
+      e.y += c.fy;
+      e.n++;
+      by.set(c.at, e);
+    }
+    return [...by.entries()]
+      .map(([at, e]) => {
+        const p = snapFloor(map, e.x / e.n, e.y / e.n) ?? [e.x / e.n, e.y / e.n];
+        return { at, k: e.rounds.size, cat: e.cat, x: p[0], y: p[1] };
+      })
+      .sort((a, b) => b.k - a.k)
+      .slice(0, 3)
+      .filter((t) => t.k >= 2);
+  }, [shown, map]);
 
+  const walker = useMemo(() => (map ? new Walker(map) : null), [map]);
+  const labelsRef = useRef<{ key: string; boxes: LabelBox[] }>({ key: "", boxes: [] });
+  /** Place names on open floor, clear of the site letters and of `avoid`. */
+  const names = (ctx: CanvasRenderingContext2D, v: View, key: string, avoid: { x: number; y: number; w: number; h: number }[]) => {
+    if (!map || !walker) return;
+    const k = `${map.map}:${key}:${v.scale}:${v.ox}:${v.oy}`;
+    if (labelsRef.current.key !== k) {
+      const letters = map.sites.map((st) => {
+        const [x, y] = v.toScreen(st.center[0], st.center[1]);
+        const size = Math.max(16, v.scale * 900);
+        return { x, y, w: size * 1.1, h: size * 1.1 };
+      });
+      labelsRef.current = { key: k, boxes: placeLabels(ctx, map, v, walker, [...letters, ...avoid]) };
+    }
+    drawLabels(ctx, labelsRef.current.boxes);
+  };
   const draw = (ctx: CanvasRenderingContext2D, v: View) => {
     if (every && map) {
+      names(ctx, v, "every", []);
       const max = Math.max(...leagueHabits.map((h) => h.k / h.n), 0.01);
       const z = fz(1);
       leagueHabits.forEach((h) => {
@@ -308,6 +382,7 @@ export function Scout() {
     }
     if (!data || !map) return;
     if (view === "op") {
+      names(ctx, v, "op", []);
       const counts = new Map<string, number>();
       for (const o of data.operator) {
         const s = o[opT];
@@ -332,42 +407,92 @@ export function Scout() {
       }
       return;
     }
-    // density heatmap of the casts shown, colored by kind
-    ctx.save();
-    ctx.globalCompositeOperation = "multiply";
-    for (const c of casts) {
-      const [x, y] = v.toScreen(c.x, c.y);
-      const g = ctx.createRadialGradient(x, y, 0, x, y, 16);
-      g.addColorStop(0, `${color(c.cat)}38`);
-      g.addColorStop(1, `${color(c.cat)}00`);
-      ctx.fillStyle = g;
-      ctx.fillRect(x - 16, y - 16, 32, 32);
-    }
-    ctx.restore();
-    if (selected) {
-      for (const c of data.abilities) {
-        if (!selected.match(c) || !onFloor(c.x, c.y)) continue;
-        const [x, y] = v.toScreen(c.x, c.y);
-        glyph(ctx, c.cat, x, y, 4, color(c.cat));
+    const z0 = fz(1);
+    names(
+      ctx,
+      v,
+      `u:${ability}`,
+      tops.map((t) => {
+        const [x, y] = v.toScreen(t.x, t.y);
+        return { x: x + 28 * z0, y: y - 18 * z0, w: 50 * z0, h: 28 * z0 };
+      }),
+    );
+    // one ability: crisp squares on the floor, one color, stronger where it happens more
+    const max = Math.max(1, ...squares.map((q) => q.n));
+    const anyLit = !!lit && squares.some((q) => q.lit > 0);
+    for (const q of squares) {
+      const [x0, y0] = v.toScreen(q.x, q.y);
+      const [x1, y1] = v.toScreen(q.x + 200, q.y + 200);
+      const x = Math.min(x0, x1);
+      const y = Math.min(y0, y1);
+      const w = Math.abs(x1 - x0) - 1;
+      const h = Math.abs(y1 - y0) - 1;
+      const a = 0.22 + 0.7 * Math.sqrt(q.n / max);
+      ctx.fillStyle = `rgba(255, 106, 31, ${anyLit && !q.lit ? a * 0.35 : a})`;
+      ctx.fillRect(x, y, w, h);
+      if (anyLit && q.lit) {
+        ctx.strokeStyle = "rgba(11, 31, 75, 0.9)";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(x + 0.75, y + 0.75, w - 1.5, h - 1.5);
       }
+    }
+    const z = fz(1);
+    for (const t of tops) {
+      const [x, y] = v.toScreen(t.x, t.y);
+      const label = String(t.k);
+      ctx.font = `800 ${fz(12)}px "Archivo Variable", sans-serif`;
+      const tw = ctx.measureText(label).width;
+      const w = 30 * z + tw;
+      const h = 24 * z;
+      const bx = x + 10 * z;
+      const by = y - h - 6 * z;
+      ctx.fillStyle = "#FFFFFF";
+      ctx.beginPath();
+      ctx.roundRect(bx, by, w, h, h / 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(11,31,75,0.25)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(bx + 8 * z, by + h);
+      ctx.strokeStyle = "rgba(11,31,75,0.55)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      glyph(ctx, t.cat, bx + 12 * z, by + h / 2, 4.5 * z, color(t.cat));
+      ctx.fillStyle = INK_TEXT;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(label, bx + 22 * z, by + h / 2 + 0.5);
     }
   };
 
   const info = map?.teams.find((t) => t.id === teamId);
-  const toggle = (c: Cat) => {
-    const n = new Set(cats);
-    if (n.has(c)) n.delete(c);
-    else n.add(c);
-    setCats(n);
+  // the abilities this team uses most on defense, for the picker under the map
+  const abilities = useMemo(() => {
+    const by = new Map<string, { id: string; cat: Cat; label: string; rounds: Set<string> }>();
+    for (const c of placed) {
+      if (c.side !== side) continue;
+      const id = `${c.agent}:${c.ab}`;
+      const e = by.get(id) ?? { id, cat: c.cat, label: `${agentName(c.agent)} ${abName(c.ab)}`, rounds: new Set<string>() };
+      e.rounds.add(c.r);
+      by.set(id, e);
+    }
+    return [...by.values()].sort((a, b) => b.rounds.size - a.rounds.size).slice(0, 5);
+  }, [placed, side]);
+  const pickAbility = (id: string) => {
+    const h = habits.find((x) => x.ability === id);
+    setSel(h ? h.id : `ab:${id}`);
   };
+  const abilityShown = ability ?? abilities[0]?.id ?? null;
 
   return (
     <div className="page fixed">
       <SkyBackdrop altitude={0.3} cloudsLeftOf={0.6} />
       <Header page="scout" />
       <main className="split">
-        <section className="split-map">
-          {map && <IslandCanvas map={map} draw={draw} className="split-canvas" ariaLabel="Where this team uses utility" />}
+        <section className={`split-map${every ? "" : " with-filters"}`}>
+          {map && <IslandCanvas map={map} draw={draw} labels="sites" className="split-canvas" ariaLabel="Where this team uses utility" />}
           {!every && <div className="map-filters">
             <div className="seg2" role="group" aria-label="View">
               <button aria-pressed={view === "utility"} onClick={() => setView("utility")}>
@@ -378,10 +503,10 @@ export function Scout() {
               </button>
             </div>
             {view === "utility" ? (
-              <div className="chips" role="group" aria-label="Kinds of utility">
-                {CATS.map((c) => (
-                  <button key={c.id} className="chip2" aria-pressed={cats.has(c.id)} onClick={() => toggle(c.id)}>
-                    <GlyphIcon cat={c.id} />
+              <div className="chips" role="group" aria-label="Ability shown">
+                {abilities.map((c) => (
+                  <button key={c.id} className="chip2" aria-pressed={abilityShown === c.id} onClick={() => pickAbility(c.id)}>
+                    <GlyphIcon cat={c.cat} />
                     {c.label}
                   </button>
                 ))}
@@ -493,7 +618,7 @@ export function Scout() {
               <ol className="habits">
                 {habits.map((h) => (
                   <li key={h.id}>
-                    <button className="habit" aria-pressed={sel === h.id} onClick={() => setSel(sel === h.id ? null : h.id)} onMouseEnter={() => h.cat !== "site" && setSel(h.id)}>
+                    <button className="habit" aria-pressed={sel === h.id} onClick={() => setSel(sel === h.id ? null : h.id)} onMouseEnter={() => h.cat !== "site" && setHover(h.id)} onMouseLeave={() => setHover(null)} onFocus={() => h.cat !== "site" && setHover(h.id)} onBlur={() => setHover(null)}>
                       <GlyphIcon cat={h.cat} />
                       <span className="habit-label">{h.label}</span>
                       {h.sites ? (
@@ -515,8 +640,8 @@ export function Scout() {
                             <i style={{ width: `${(h.k / Math.max(1, h.n)) * 100}%`, background: h.cat === "trap" ? color("trap") : undefined }} />
                           </span>
                           <span className="habit-n">
-                            <span className={`held ${h.held === true ? "on" : h.held === false ? "off" : "na"}`} aria-hidden="true" />
                             {copy.scout.rounds(h.k, h.n)}
+                            {h.newer && <small>{copy.scout.newest(h.newer[0], h.newer[1])}</small>}
                           </span>
                         </>
                       )}
@@ -530,10 +655,11 @@ export function Scout() {
                   </li>
                 ))}
               </ol>
-              <p className="legend-line">
-                <span className="held on" /> {copy.scout.heldLegend}
-                {data.defenseRounds < 40 && <b className="small-tag">{copy.scout.smallTeam(data.defenseRounds)}</b>}
-              </p>
+              {data.defenseRounds < 40 && (
+                <p className="legend-line">
+                  <b className="small-tag">{copy.scout.smallTeam(data.defenseRounds)}</b>
+                </p>
+              )}
             </>
           )}
           {data && !every && view === "op" && (

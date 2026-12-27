@@ -5,11 +5,13 @@ import boldUrl from "../assets/pdf-fonts/Archivo-Bold.ttf?url";
 import regUrl from "../assets/pdf-fonts/Archivo-Regular.ttf?url";
 import xboldUrl from "../assets/pdf-fonts/Archivo-ExpandedBold.ttf?url";
 import { STEP } from "../engine/route";
-import type { MapData } from "../engine/types";
+import { simulate } from "../engine/contact";
+import type { MapData, RoundResult, Smoke } from "../engine/types";
 import { classifyRings } from "../render/island";
 import { spotsByPlace, defenderPos, nearestCallout } from "../lab/danger";
-import { describeChange } from "../lab/describe";
-import type { LabStore } from "../lab/store";
+import { clock, describeChange } from "../lab/describe";
+import type { LabStore, Plan } from "../lab/store";
+import { wayName } from "../engine/ways";
 
 const INK = rgb(11 / 255, 31 / 255, 77 / 255);
 const INK_SOFT = rgb(0.34, 0.4, 0.53);
@@ -17,6 +19,8 @@ const PAPER = rgb(251 / 255, 248 / 255, 241 / 255);
 const SKY = rgb(46 / 255, 155 / 255, 1);
 const CRASH = rgb(1, 75 / 255, 43 / 255);
 const ORANGE = rgb(1, 106 / 255, 31 / 255);
+const GOLD = rgb(0.85, 0.55, 0.02);
+const SMOKE = rgb(0.5, 0.54, 0.65);
 
 /** The Crash Test mark, dark version (src/assets/brand/crash-test-mark-dark.svg), centered at (cx, top+size/2). */
 function drawMark(page: PDFPage, cx: number, cyTop: number, size: number) {
@@ -37,12 +41,12 @@ function drawMark(page: PDFPage, cx: number, cyTop: number, size: number) {
   }
 }
 const BLOCK = rgb(0.79, 0.85, 0.93);
-const W = 595.28;
-const H = 841.89;
-const M = 36;
+/** US Letter. Margins of 40 pt keep everything inside A4's printable area when scaled to fit (97%). */
+const W = 612;
+const H = 792;
+const M = 40;
+const CW = W - 2 * M;
 
-const pct = (x: number) => `${Math.round(x * 100)}%`;
-const fmtT = (t: number) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, "0")}`;
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
 interface Fonts {
@@ -52,8 +56,58 @@ interface Fonts {
   reg: PDFFont;
 }
 
-function text(page: PDFPage, s: string, x: number, yTop: number, size: number, font: PDFFont, color = INK) {
-  page.drawText(s, { x, y: H - yTop - size * 0.78, size, font, color });
+/** A piece of text on the page, top-left based, for the overlap check. */
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  s: string;
+}
+
+class Sheet {
+  boxes: Box[] = [];
+  constructor(
+    public page: PDFPage,
+    public f: Fonts,
+  ) {}
+
+  /** Draw one line of text with its top at yTop, and remember the box it covers. */
+  text(s: string, x: number, yTop: number, size: number, font: PDFFont, color = INK, opts: { opacity?: number } = {}) {
+    this.page.drawText(s, { x, y: H - yTop - size * 0.78, size, font, color, opacity: opts.opacity });
+    this.boxes.push({ x, y: yTop, w: font.widthOfTextAtSize(s, size), h: size * 0.96, s });
+  }
+
+  /** A box that text must not cover (markers, the stamp). */
+  reserve(x: number, y: number, w: number, h: number, s: string) {
+    this.boxes.push({ x, y, w, h, s });
+  }
+
+  free(x: number, y: number, w: number, h: number, pad = 1.5) {
+    return !this.boxes.some((b) => x < b.x + b.w + pad && x + w + pad > b.x && y < b.y + b.h + pad && y + h + pad > b.y);
+  }
+
+  para(s: string, x: number, yTop: number, size: number, font: PDFFont, width: number, color = INK, lead = 1.32): number {
+    const lines = wrap(s, font, size, width);
+    lines.forEach((l, i) => this.text(l, x, yTop + i * size * lead, size, font, color));
+    return yTop + lines.length * size * lead;
+  }
+}
+
+/** Every pair of text boxes that overlap, and every box outside the margins. */
+export function overlaps(boxes: Box[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < boxes.length; i++) {
+    const a = boxes[i];
+    if (a.x < M - 0.5 || a.x + a.w > W - M + 0.5 || a.y < 8 || a.y + a.h > H - 8) out.push(`"${a.s}" outside the margins`);
+    for (let j = i + 1; j < boxes.length; j++) {
+      const b = boxes[j];
+      const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+      const oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+      if (ox > 0.4 && oy > 0.4) out.push(`"${a.s}" overlaps "${b.s}"`);
+    }
+  }
+  return out;
 }
 
 /** Wrap text to a width; returns the lines. */
@@ -69,16 +123,20 @@ function wrap(s: string, font: PDFFont, size: number, width: number): string[] {
     } else cur = t;
   }
   if (cur) lines.push(cur);
+  // nothing stranded on the last line: pull words down until it is at least a third of the width
+  while (lines.length > 1 && font.widthOfTextAtSize(lines[lines.length - 1], size) < width / 3) {
+    const prev = lines[lines.length - 2].split(" ");
+    if (prev.length < 3) break;
+    const moved = `${prev[prev.length - 1]} ${lines[lines.length - 1]}`;
+    if (font.widthOfTextAtSize(moved, size) > width) break;
+    prev.pop();
+    lines[lines.length - 2] = prev.join(" ");
+    lines[lines.length - 1] = moved;
+  }
   return lines;
 }
 
-function para(page: PDFPage, s: string, x: number, yTop: number, size: number, font: PDFFont, width: number, color = INK, lead = 1.35): number {
-  const lines = wrap(s, font, size, width);
-  lines.forEach((l, i) => text(page, l, x, yTop + i * size * lead, size, font, color));
-  return yTop + lines.length * size * lead;
-}
-
-/** Maps world cm into a rectangle on the page (top-left based, y down). */
+/** Maps world cm into a rectangle on the page (top-left based, y down), and back. */
 function projector(map: MapData, box: { x: number; y: number; w: number; h: number }) {
   const t = map.transform;
   let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
@@ -91,14 +149,41 @@ function projector(map: MapData, box: { x: number; y: number; w: number; h: numb
   const s = Math.min(box.w / (u1 - u0), box.h / (v1 - v0));
   const ox = box.x + (box.w - (u1 - u0) * s) / 2 - u0 * s;
   const oy = box.y + (box.h - (v1 - v0) * s) / 2 - v0 * s;
-  return (x: number, y: number): [number, number] => [ox + (y * t.xMultiplier + t.xScalarToAdd) * s, oy + (x * t.yMultiplier + t.yScalarToAdd) * s];
+  const P = (x: number, y: number): [number, number] => [ox + (y * t.xMultiplier + t.xScalarToAdd) * s, oy + (x * t.yMultiplier + t.yScalarToAdd) * s];
+  const back = (px: number, py: number): [number, number] => [((py - oy) / s - t.yScalarToAdd) / t.yMultiplier, ((px - ox) / s - t.xScalarToAdd) / t.xMultiplier];
+  // page points per cm
+  const k = Math.abs(s * t.xMultiplier);
+  return { P, back, k };
 }
 
 function ringPath(pts: [number, number][]): string {
   return pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(2)} ${y.toFixed(2)}`).join(" ") + " Z";
 }
 
-export async function crashReport(lab: LabStore): Promise<Blob> {
+function linePath(pts: [number, number][]): string {
+  return pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(2)} ${y.toFixed(2)}`).join(" ");
+}
+
+/** The other plan after Improve (the one not on screen), scored on the same rounds. */
+function otherPlan(lab: LabStore): { label: "Original" | "Improved"; plan: Plan; smokes: Smoke[]; results: RoundResult[] } | null {
+  const sr = lab.search.result;
+  if (lab.search.phase !== "done" || !sr || !lab.search.original || !lab.search.originalXY) return null;
+  if (!((sr.best.test ?? 0) > (sr.original.test ?? 0) + 0.02)) return null;
+  const showingBetter = lab.showing === "better";
+  const route = showingBetter ? lab.search.original : sr.best.route;
+  const smokes = showingBetter ? lab.originalSmokes : sr.best.smokes;
+  const plan = lab.makePlan(route);
+  const { results } = simulate(lab.map!, lab.team!, lab.incl, [plan.sim], smokes);
+  return { label: showingBetter ? "Original" : "Improved", plan, smokes, results: results.map((r) => ({ ...r })) };
+}
+
+export interface BuiltReport {
+  bytes: Uint8Array;
+  boxes: Box[];
+  problems: string[];
+}
+
+export async function buildReport(lab: LabStore): Promise<BuiltReport> {
   const map = lab.map!;
   const team = lab.team!;
   const teamInfo = map.teams.find((t) => t.id === lab.teamId)!;
@@ -116,57 +201,119 @@ export async function crashReport(lab: LabStore): Promise<Blob> {
   doc.setProducer("Crash Test");
   doc.setCreator("Crash Test");
   const page = doc.addPage([W, H]);
+  const sh = new Sheet(page, f);
   page.drawRectangle({ x: 0, y: 0, width: W, height: H, color: PAPER });
 
   const team5 = lab.plans.length > 1 && lab.teamStats;
   const rate = team5 ? lab.teamStats!.rate : (lab.progress?.share ?? 0);
-  const good = rate >= 0.5;
-  const preset = lab.routeTitle;
+  const pctNum = Math.round(rate * 100);
+  // the stamp follows the number as printed, so "50%" is never "before halfway"
+  const good = pctNum >= 50;
+  const other = otherPlan(lab);
+  const improved = other ? other.label === "Original" : false;
   const today = new Date();
   const ymd = `${String(today.getFullYear()).slice(2)}${String(today.getMonth() + 1).padStart(2, "0")}${String(today.getDate()).padStart(2, "0")}`;
   const fileNo = `CT-${map.map.slice(0, 3).toUpperCase()}-${lab.teamId.padStart(5, "0")}-${ymd}`;
+  const N = lab.progress?.rounds ?? lab.score.tested;
+  const games = new Set(team.rounds.filter((_, r) => lab.incl[r]).map((m) => m.game)).size;
 
-  // header band
-  page.drawRectangle({ x: 0, y: H - 66, width: W, height: 2, color: SKY });
-  drawMark(page, M + 13, 32, 30);
-  text(page, "CRASH TEST", M + 34, 24, 17, f.black, INK);
-  text(page, "Crash report", W - M - f.bold.widthOfTextAtSize("Crash report", 9), 21, 9, f.bold, INK_SOFT);
-  text(page, `File ${fileNo}`, W - M - f.reg.widthOfTextAtSize(`File ${fileNo}`, 9), 34, 9, f.reg, INK_SOFT);
+  // ---- header
+  drawMark(page, M + 13, 30, 30);
+  sh.text("CRASH TEST", M + 34, 22, 17, f.black, INK);
+  const fileLine = `File ${fileNo}`;
+  sh.text("Crash report", W - M - f.bold.widthOfTextAtSize("Crash report", 9), 19, 9, f.bold, INK_SOFT);
+  sh.text(fileLine, W - M - f.reg.widthOfTextAtSize(fileLine, 9), 32, 9, f.reg, INK_SOFT);
+  page.drawRectangle({ x: M, y: H - 58, width: CW, height: 1.6, color: SKY });
 
-  // title
-  let y = 84;
-  text(page, `${preset}`, M, y, 20, f.xbold);
-  y += 26;
-  text(page, `Attacking ${teamInfo.name} on ${cap(map.map)}, ${today.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`, M, y, 10.5, f.reg, INK_SOFT);
-  y += 26;
-
-  // big altitude
-  const big = String(Math.round(rate * 100));
-  text(page, big, M - 4, y, 112, f.black);
-  const bw = f.black.widthOfTextAtSize(big, 112);
-  text(page, "%", M + bw, y + 8, 40, f.black);
-  const sline = team5
-    ? `On average each player gets ${Math.round(rate * 100)}% of the way unseen`
-    : `of the way, on average, before they spot you`;
-  text(page, sline, M + bw + 46, y + 44, 13, f.bold);
-  para(page, `Each round is one ${teamInfo.name} really defended on ${cap(map.map)} (${fmtDate(teamInfo.first)} to ${fmtDate(teamInfo.last)}). It stops the moment one of their players could have seen you.`, M + bw + 46, y + 62, 9, f.reg, 250, INK_SOFT);
-
-  // stamp
+  // ---- the stamp, top right, beside the title
   const stamp = good ? "CLEARED FOR TAKEOFF" : "GROUNDED";
   const sc = good ? SKY : CRASH;
-  const sw = f.black.widthOfTextAtSize(stamp, good ? 14 : 20) + 24;
-  const sx = W - M - sw - 14;
-  const sy = H - 132;
-  page.drawRectangle({ x: sx, y: sy, width: sw, height: 40, borderColor: sc, borderWidth: 2.5, rotate: degrees(-7) });
-  page.drawRectangle({ x: sx + 4, y: sy + 4, width: sw - 8, height: 32, borderColor: sc, borderWidth: 1, rotate: degrees(-7) });
-  page.drawText(stamp, { x: sx + 12 + (good ? 0 : 2), y: sy + 13, size: good ? 14 : 20, font: f.black, color: sc, rotate: degrees(-7) });
-  const cap2 = good ? "Gets past halfway, on average" : "Spotted before halfway, on average";
-  text(page, cap2, sx + sw / 2 - f.reg.widthOfTextAtSize(cap2, 7.5) / 2, H - sy + 30, 7.5, f.reg, INK_SOFT);
-  y += 124;
+  const ss = good ? 11 : 16;
+  const sw = f.black.widthOfTextAtSize(stamp, ss) + 22;
+  const shh = 32;
+  const c7 = Math.cos((7 * Math.PI) / 180);
+  const s7 = Math.sin((7 * Math.PI) / 180);
+  const bbW = sw * c7 + shh * s7;
+  const bbH = sw * s7 + shh * c7;
+  const sx = W - M - bbW;
+  const stampTop = 74;
+  // pdf-lib rotates around the bottom-left corner; local (a, b) lands at corner + (a cos + b sin, b cos - a sin)
+  const corner = { x: sx, y: H - stampTop - shh * c7 };
+  const at = (a2: number, b2: number) => ({ x: corner.x + a2 * c7 + b2 * s7, y: corner.y + b2 * c7 - a2 * s7 });
+  page.drawRectangle({ ...corner, width: sw, height: shh, borderColor: sc, borderWidth: 2.2, rotate: degrees(-7) });
+  page.drawRectangle({ ...at(3.5, 3.5), width: sw - 7, height: shh - 7, borderColor: sc, borderWidth: 0.9, rotate: degrees(-7) });
+  page.drawText(stamp, { ...at(11, (shh - ss * 0.72) / 2), size: ss, font: f.black, color: sc, rotate: degrees(-7) });
+  sh.reserve(sx, stampTop, bbW, bbH, stamp);
+  const cap2 = good ? "Gets halfway or further, on average" : "Spotted before halfway, on average";
+  const c2w = f.reg.widthOfTextAtSize(cap2, 7.5);
+  sh.text(cap2, W - M - c2w, stampTop + bbH + 5, 7.5, f.reg, INK_SOFT);
+  const stampBottom = stampTop + bbH + 14;
 
-  // map
-  const mapBox = { x: M, y, w: 300, h: 330 };
-  const P = projector(map, { x: mapBox.x + 6, y: mapBox.y + 6, w: mapBox.w - 12, h: mapBox.h - 12 });
+  // ---- title
+  let y = 72;
+  const titleW = sx - 20 - M;
+  const title = improved ? `${lab.routeTitle}, improved` : lab.routeTitle;
+  for (const l of wrap(title, f.xbold, 20, titleW)) {
+    sh.text(l, M, y, 20, f.xbold);
+    y += 24;
+  }
+  y = sh.para(`Attacking ${teamInfo.name} on ${cap(map.map)}, ${fmtDate(today.toISOString())}`, M, y + 2, 10.5, f.reg, titleW, INK_SOFT);
+  y = Math.max(y + 10, stampBottom);
+
+  // ---- the number and the line beside it
+  const big = String(pctNum);
+  sh.text(big, M, y, 92, f.black);
+  const bw = f.black.widthOfTextAtSize(big, 92);
+  sh.text("%", M + bw + 2, y + 8, 34, f.black);
+  const pw = f.black.widthOfTextAtSize("%", 34);
+  const lineX = M + bw + 2 + pw + 18;
+  const sline = team5 ? "of the way, on average, before they spot each player" : "of the way to the site, on average, before they spot you";
+  sh.para(sline, lineX, y + 26, 14, f.bold, Math.min(300, W - M - lineX), INK, 1.25);
+  y += 92;
+
+  // ---- the plan: everything that went into this result
+  const chips: string[] = [];
+  if (lab.plans.length > 1) {
+    lab.plans.forEach((p, i) => chips.push(`${p.label ? cap(p.label) : `Player ${i + 1}`}: ${wayName(map, p.path.xy, siteOf(map, p))}, leave ${clock(p.route.leave)}`));
+  } else {
+    const p = lab.plan!;
+    chips.push(`Leave ${clock(p.route.leave)}`);
+    const waits = new Map<string, number>();
+    p.route.points.forEach((q) => {
+      if (q.hold >= 0.5) waits.set(nearestCallout(map, q.x, q.y).name, (waits.get(nearestCallout(map, q.x, q.y).name) ?? 0) + q.hold);
+    });
+    for (const [at, s] of waits) chips.push(`Wait ${Math.round(s)} s at ${at}`);
+  }
+  for (const s of lab.smokes) chips.push(`Smoke ${nearestCallout(map, s.x, s.y).name}, ${clock(s.t0)} to ${clock(s.t1)}`);
+  const fl = lab.filters;
+  if (fl.recentOnly) chips.push("Last 6 months only");
+  if (fl.operatorOnly) chips.push("Operator rounds only");
+  if (fl.subset) chips.push(fl.subset.label);
+  if (fl.before) chips.push(fl.before.label);
+  sh.text("The plan", M, y, 9, f.bold, INK_SOFT);
+  let cx = M + f.bold.widthOfTextAtSize("The plan", 9) + 10;
+  let cy = y - 3;
+  for (const c of chips) {
+    const size = 8.5;
+    const tw = Math.min(CW - 16, f.bold.widthOfTextAtSize(c, size));
+    const label = tw < f.bold.widthOfTextAtSize(c, size) ? wrap(c, f.bold, size, CW - 16)[0] : c;
+    const w = f.bold.widthOfTextAtSize(label, size) + 14;
+    if (cx + w > W - M) {
+      cx = M;
+      cy += 20;
+    }
+    page.drawRectangle({ x: cx, y: H - cy - 16, width: w, height: 16, color: rgb(1, 1, 1), borderColor: rgb(0.82, 0.85, 0.9), borderWidth: 0.6 });
+    sh.text(label, cx + 7, cy + 4.2, size, f.bold);
+    cx += w + 6;
+  }
+  y = cy + 30;
+
+  // ---- the map
+  const chartH = 112;
+  const footTop = H - 70;
+  const chartTop = footTop - 16 - chartH;
+  const mapBox = { x: M, y, w: 300, h: Math.max(220, chartTop - 22 - y) };
+  const { P, back, k: ppc } = projector(map, { x: mapBox.x + 6, y: mapBox.y + 6, w: mapBox.w - 12, h: mapBox.h - 12 });
   page.drawRectangle({ x: mapBox.x, y: H - mapBox.y - mapBox.h, width: mapBox.w, height: mapBox.h, color: rgb(0.86, 0.93, 1) });
   const { outer, holes } = classifyRings(map);
   for (const i of outer) {
@@ -177,166 +324,280 @@ export async function crashReport(lab: LabStore): Promise<Blob> {
   for (const i of holes) page.drawSvgPath(ringPath(map.outline[i].map(([a, c]) => P(a, c))), { x: 0, y: H, color: BLOCK });
   for (const s of map.sites) {
     page.drawSvgPath(ringPath(s.hull.map(([a, c]) => P(a, c))), { x: 0, y: H, color: CRASH, opacity: 0.12, borderColor: CRASH, borderOpacity: 0.6, borderWidth: 0.6, borderDashArray: [2, 2] });
-    const [cx, cy] = P(s.center[0], s.center[1]);
-    page.drawText(s.letter, { x: cx - 6, y: H - cy - 7, size: 18, font: f.black, color: CRASH, opacity: 0.85 });
+    const [cx0, cy0] = P(s.center[0], s.center[1]);
+    const lw = f.black.widthOfTextAtSize(s.letter, 18);
+    page.drawText(s.letter, { x: cx0 - lw / 2, y: H - cy0 - 7, size: 18, font: f.black, color: CRASH, opacity: 0.85 });
+    sh.reserve(cx0 - lw / 2, cy0 - 7, lw, 16, `site ${s.letter}`);
   }
-  const spots = spotsByPlace(map, team, lab.plans, lab.results, lab.incl);
-  const markers = spots.map((sp) => P(sp.x, sp.y));
-  for (const c of map.callouts) {
-    if (c.region === "Site") continue;
-    const [cx, cy] = P(c.x, c.y);
-    // leave room for the numbered spot markers
-    if (markers.some(([mx, my]) => Math.abs(mx + 10 - cx) < 22 && Math.abs(my - 8 - cy) < 12)) continue;
-    const label = c.super === "Attacker Side" ? "Attacker spawn" : c.super === "Defender Side" ? "Defender spawn" : c.region;
-    const w = f.reg.widthOfTextAtSize(label, 5.5);
-    const lx = Math.max(mapBox.x + 3, Math.min(mapBox.x + mapBox.w - 3 - w, cx - w / 2));
-    page.drawText(label, { x: lx, y: H - cy - 2, size: 5.5, font: f.reg, color: INK_SOFT });
+  // smokes
+  for (const s of lab.smokes) {
+    const [sx1, sy1] = P(s.x, s.y);
+    page.drawCircle({ x: sx1, y: H - sy1, size: s.r * ppc, color: SMOKE, opacity: 0.5, borderColor: rgb(1, 1, 1), borderWidth: 0.8 });
   }
-  // crash marks
+  // where each round spotted you
   lab.results.forEach((res, r) => {
     if (!lab.incl[r] || res.outcome !== "crash") return;
     const plan = lab.plans[Math.max(0, res.route)];
     const k = Math.min(plan.timed.steps - 1, res.step);
-    const [cx, cy] = P(plan.timed.pos[2 * k], plan.timed.pos[2 * k + 1]);
+    const [px, py] = P(plan.timed.pos[2 * k], plan.timed.pos[2 * k + 1]);
     const j = ((r * 7919) % 7) - 3;
     const i2 = ((r * 104729) % 7) - 3;
-    page.drawCircle({ x: cx + j * 0.6, y: H - cy + i2 * 0.6, size: 1.7, color: ORANGE, opacity: 0.8 });
+    page.drawCircle({ x: px + j * 0.6, y: H - py + i2 * 0.6, size: 1.7, color: ORANGE, opacity: 0.8 });
   });
-  // routes
-  lab.plans.forEach((plan) => {
-    const xy = plan.path.xy;
+  // routes: the other plan dashed, then this one
+  const routePts: [number, number][] = [];
+  const drawRoute = (xy: Float64Array, color: typeof INK, dashed: boolean) => {
     const pts: [number, number][] = [];
     for (let k = 0; k < xy.length; k += 2) pts.push(P(xy[k], xy[k + 1]));
-    const d = pts.map(([u, v], i) => `${i ? "L" : "M"}${u.toFixed(2)} ${v.toFixed(2)}`).join(" ");
+    for (let k = 1; k < pts.length; k++) {
+      const n = Math.max(1, Math.ceil(Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]) / 2.5));
+      for (let i = 0; i <= n; i++) routePts.push([pts[k - 1][0] + ((pts[k][0] - pts[k - 1][0]) * i) / n, pts[k - 1][1] + ((pts[k][1] - pts[k - 1][1]) * i) / n]);
+    }
+    const d = linePath(pts);
+    if (dashed) {
+      page.drawSvgPath(d, { x: 0, y: H, borderColor: color, borderWidth: 1.6, borderDashArray: [3, 3], borderLineCap: 1 });
+      return pts;
+    }
     page.drawSvgPath(d, { x: 0, y: H, borderColor: rgb(1, 1, 1), borderWidth: 4.2, borderLineCap: 1 });
-    page.drawSvgPath(d, { x: 0, y: H, borderColor: INK, borderWidth: 2, borderLineCap: 1 });
+    page.drawSvgPath(d, { x: 0, y: H, borderColor: color, borderWidth: 2, borderLineCap: 1 });
+    return pts;
+  };
+  if (other) drawRoute(other.plan.path.xy, other.label === "Improved" ? GOLD : INK, true);
+  lab.plans.forEach((plan) => {
+    const pts = drawRoute(plan.path.xy, improved ? GOLD : INK, false);
     const [sx0, sy0] = pts[0];
     page.drawCircle({ x: sx0, y: H - sy0, size: 3.2, color: INK });
     const [ex, ey] = pts[pts.length - 1];
     page.drawRectangle({ x: ex - 3, y: H - ey - 3, width: 6, height: 6, color: rgb(1, 1, 1), borderColor: INK, borderWidth: 1.2 });
   });
-  if (lab.search.phase === "done" && lab.search.originalXY) {
-    const xy = lab.search.originalXY;
-    const d: string[] = [];
-    for (let k = 0; k < xy.length; k += 2) {
-      const [u, v] = P(xy[k], xy[k + 1]);
-      d.push(`${k ? "L" : "M"}${u.toFixed(2)} ${v.toFixed(2)}`);
+  // numbered markers where they spot you most
+  const spots = spotsByPlace(map, team, lab.plans, lab.results, lab.incl);
+  for (const s of spots) {
+    const [mx, my] = P(s.x, s.y);
+    const bx = Math.min(mapBox.x + mapBox.w - 14, mx + 5);
+    page.drawRectangle({ x: bx, y: H - my + 3, width: 11, height: 11, color: CRASH });
+    page.drawText(String(s.rank), { x: bx + 3, y: H - my + 5.5, size: 8, font: f.black, color: rgb(1, 1, 1) });
+    sh.reserve(bx, my - 14, 11, 11, `marker ${s.rank}`);
+  }
+  // place names: only where they sit on open ground, clear of the route, markers and each other
+  const walker = lab.walker!;
+  const onGround = (x0: number, y0: number, w: number, h: number) => {
+    for (const [px, py] of [[x0, y0], [x0 + w, y0], [x0, y0 + h], [x0 + w, y0 + h], [x0 + w / 2, y0 + h / 2], [x0 + w / 2, y0], [x0 + w / 2, y0 + h]]) {
+      const [wx, wy] = back(px, py);
+      if (!walker.walkable(wx, wy)) return false;
     }
-    page.drawSvgPath(d.join(" "), { x: 0, y: H, borderColor: INK, borderWidth: 1.2, borderDashArray: [2, 3], borderOpacity: 0.6 });
+    return true;
+  };
+  for (const c of map.callouts) {
+    if (c.region === "Site") continue;
+    const label = c.super === "Attacker Side" ? "Attacker spawn" : c.super === "Defender Side" ? "Defender spawn" : c.region;
+    const size = 5.8;
+    const w = f.reg.widthOfTextAtSize(label, size);
+    const h = size * 0.96;
+    const [px, py] = P(c.x, c.y);
+    for (const [ox, oy] of [[0, 0], [0, -7], [0, 7], [-10, 0], [10, 0], [0, -13], [0, 13]]) {
+      const x0 = px - w / 2 + ox;
+      const y0 = py - h / 2 + oy;
+      if (x0 < mapBox.x + 3 || x0 + w > mapBox.x + mapBox.w - 3 || y0 < mapBox.y + 3 || y0 + h > mapBox.y + mapBox.h - 3) continue;
+      if (!onGround(x0 - 1, y0 - 1, w + 2, h + 2)) continue;
+      if (routePts.some(([rx, ry]) => rx > x0 - 3 && rx < x0 + w + 3 && ry > y0 - 3 && ry < y0 + h + 3)) continue;
+      if (!sh.free(x0, y0, w, h, 2)) continue;
+      sh.text(label, x0, y0, size, f.reg, INK_SOFT);
+      break;
+    }
   }
-  for (const s of spots) {
-    const [cx, cy] = P(s.x, s.y);
-    page.drawRectangle({ x: cx + 5, y: H - cy + 3, width: 11, height: 11, color: CRASH });
-    page.drawText(String(s.rank), { x: cx + 8, y: H - cy + 5.5, size: 8, font: f.black, color: rgb(1, 1, 1) });
-  }
-  text(page, "Orange dots: where a recorded round spotted you.", mapBox.x, mapBox.y + mapBox.h + 6, 7.5, f.reg, INK_SOFT);
 
-  // three most dangerous moments
-  const cx0 = M + 320;
-  const cw = W - M - cx0;
-  let ry = y;
-  text(page, "Where they spot you most", cx0, ry, 10, f.bold, INK_SOFT);
-  ry += 16;
-  if (!spots.length) ry = para(page, "No place spotted you more than once.", cx0, ry, 10, f.reg, cw);
-  for (const s of spots) {
-    page.drawRectangle({ x: cx0, y: H - ry - 14, width: 14, height: 14, color: CRASH });
-    text(page, String(s.rank), cx0 + 4, ry + 2.5, 10, f.black, rgb(1, 1, 1));
-    text(page, `${s.at} at ${fmtT(s.t)}`, cx0 + 22, ry, 12, f.bold);
+  // ---- right column: where they spot you most, then the improved plan
+  const rx = M + mapBox.w + 22;
+  const rw = W - M - rx;
+  const usedSeries = new Set<string>();
+  const right = (examples: number, dry: boolean): number => {
+    const T = dry ? new Sheet(page, f) : sh;
+    const put = dry ? () => {} : (fn: () => void) => fn();
+    let ry = y;
+    if (!dry) T.text("Where they spot you most", rx, ry, 10, f.bold, INK_SOFT);
     ry += 17;
-    ry = para(page, `Spotted there in ${s.rounds.length} of ${lab.progress?.rounds ?? lab.score.tested} rounds, mostly by a player at ${s.from}.`, cx0 + 22, ry, 9.5, f.reg, cw - 22);
-    // evidence: two real rounds
-    const at = (r: number) => {
-      const res = lab.results[r];
-      const p = defenderPos(map, team, r, res.defender, res.step * STEP);
-      return p ? nearestCallout(map, p[0], p[1]).name : "";
-    };
-    const picks = [...s.rounds.filter((r) => at(r) === s.from), ...s.rounds.filter((r) => at(r) !== s.from)].slice(0, 2);
-    const ex = picks.map((r) => {
-      const m = team.rounds[r];
-      const res = lab.results[r];
-      const d = m.players[res.defender];
-      const p = defenderPos(map, team, r, res.defender, res.step * STEP);
-      const where = p ? nearestCallout(map, p[0], p[1]).name : "";
-      return `${eventName(m.event)}, ${fmtDate(m.date)}, round ${m.n}: ${d?.name ?? "a defender"} (${cap(d?.agent ?? "")}) at ${where}`;
+    if (!spots.length) {
+      ry = dry ? ry + 14 : T.para("No place spotted you more than once.", rx, ry, 9.5, f.reg, rw);
+    }
+    for (const s of spots) {
+      put(() => {
+        page.drawRectangle({ x: rx, y: H - ry - 13, width: 13, height: 13, color: CRASH });
+        page.drawText(String(s.rank), { x: rx + 3.6, y: H - ry - 10, size: 9, font: f.black, color: rgb(1, 1, 1) });
+        sh.reserve(rx, ry, 13, 13, `rank ${s.rank}`);
+      });
+      const head = `${s.at} at ${clock(s.t)}`;
+      ry = dry ? ry + wrap(head, f.bold, 11.5, rw - 20).length * 14 : T.para(head, rx + 20, ry, 11.5, f.bold, rw - 20, INK, 1.2);
+      const line = `${s.rounds.length} of ${N} rounds${s.from ? `, mostly from ${s.from}` : ""}`;
+      ry = dry ? ry + 2 + wrap(line, f.reg, 9, rw - 20).length * 9 * 1.32 : T.para(line, rx + 20, ry + 2, 9, f.reg, rw - 20);
+      // real rounds behind it: one or two, from different matches, newest first
+      // newest first, a different match for each example, and other matches than earlier spots when possible
+      const newest = [...s.rounds].sort((a, b) => (team.rounds[b].date > team.rounds[a].date ? 1 : -1));
+      const picked: number[] = [];
+      for (const pass of [0, 1]) {
+        for (const r of newest) {
+          if (picked.length >= examples) break;
+          const ser = team.rounds[r].series;
+          if (picked.includes(r) || picked.some((q) => team.rounds[q].series === ser)) continue;
+          if (pass === 0 && usedSeries.has(ser)) continue;
+          picked.push(r);
+        }
+      }
+      if (!dry) for (const r of picked) usedSeries.add(team.rounds[r].series);
+      for (const r of picked) {
+        const m = team.rounds[r];
+        const res = lab.results[r];
+        const d = m.players[res.defender];
+        const pos = defenderPos(map, team, r, res.defender, res.step * STEP);
+        const where = pos ? nearestCallout(map, pos[0], pos[1]).name : "";
+        const ex = `${fmtDate(m.date)} vs ${m.attackName.replace(/\s*\(\d+\)$/, "")}, round ${m.n}: ${d?.name ?? "a defender"} (${cap(d?.agent ?? "")})${where ? ` at ${where}` : ""}`;
+        ry = dry ? ry + 1.5 + wrap(ex, f.reg, 7.5, rw - 20).length * 7.5 * 1.3 : T.para(ex, rx + 20, ry + 1.5, 7.5, f.reg, rw - 20, INK_SOFT, 1.3);
+      }
+      ry += 9;
+    }
+    if (other) {
+      const sr = lab.search.result!;
+      ry += 2;
+      if (!dry) T.text("Original and improved", rx, ry, 10, f.bold, INK_SOFT);
+      ry += 16;
+      const rows: [string, number, typeof INK][] = [
+        ["Original", sr.original.test ?? 0, INK],
+        ["Improved", sr.best.test ?? 0, GOLD],
+      ];
+      for (const [label, v, color] of rows) {
+        if (!dry) {
+          T.text(label, rx, ry + 4, 10, f.bold, color);
+          const sv = `${Math.round(v * 100)}%`;
+          T.text(sv, rx + 108 - f.black.widthOfTextAtSize(sv, 17), ry, 17, f.black, color);
+        }
+        ry += 21;
+      }
+      const note = `On their latest ${sr.split.testCount} rounds, which the search didn't use`;
+      ry = dry ? ry + wrap(note, f.reg, 7.5, rw).length * 7.5 * 1.3 : T.para(note, rx, ry, 7.5, f.reg, rw, INK_SOFT, 1.3);
+      ry += 5;
+      const orig = lab.search.original!;
+      const changes = describeChange(map, orig, lab.search.originalXY!, sr.best.route, sr.best.xy!, sr.best.smokes).slice(0, 4);
+      for (const c of changes) {
+        put(() => page.drawRectangle({ x: rx, y: H - ry - 7.5, width: 4, height: 4, color: GOLD }));
+        ry = dry ? ry + wrap(c, f.bold, 9, rw - 10).length * 9 * 1.32 : T.para(c, rx + 10, ry, 9, f.bold, rw - 10);
+      }
+    }
+    return ry;
+  };
+  let examples = 2;
+  while (examples > 0 && right(examples, true) > chartTop - 10) examples--;
+  right(examples, false);
+
+  // ---- rounds where you're still unseen, along the route (one line per plan)
+  const ct = chartTop;
+  sh.text(team5 ? "Rounds where nobody has been spotted yet" : "Rounds where you're still unseen", M, ct, 10, f.bold, INK_SOFT);
+  const gx = M + 26;
+  const gw = W - M - gx - 62;
+  const gTop = ct + 22;
+  const gH = chartH - 44;
+  const gBase = gTop + gH;
+  page.drawLine({ start: { x: gx, y: H - gBase }, end: { x: gx + gw, y: H - gBase }, thickness: 0.7, color: INK });
+  page.drawLine({ start: { x: gx, y: H - gTop }, end: { x: gx + gw, y: H - gTop }, thickness: 0.4, color: INK_SOFT, opacity: 0.35, dashArray: [2, 2] });
+  const nStr = String(N);
+  sh.text(nStr, gx - 6 - f.reg.widthOfTextAtSize(nStr, 7.5), gTop - 3.5, 7.5, f.reg, INK_SOFT);
+  sh.text("0", gx - 6 - f.reg.widthOfTextAtSize("0", 7.5), gBase - 3.5, 7.5, f.reg, INK_SOFT);
+  sh.text("Start", gx, gBase + 5, 7.5, f.reg, INK_SOFT);
+  sh.text("Site", gx + gw - f.reg.widthOfTextAtSize("Site", 7.5), gBase + 5, 7.5, f.reg, INK_SOFT);
+  const curve = (results: RoundResult[], plans: Plan[]) => {
+    const ds: number[] = [];
+    results.forEach((res, r) => {
+      if (!lab.incl[r] || res.outcome !== "crash") return;
+      const pl = plans[Math.max(0, res.route)];
+      ds.push(pl.dist[Math.min(pl.dist.length - 1, res.step)] / Math.max(1, pl.length));
     });
-    for (const e of ex) ry = para(page, e, cx0 + 22, ry + 1, 7.5, f.reg, cw - 22, INK_SOFT, 1.3);
-    ry += 10;
-  }
-
-  // original vs improved
-  ry += 4;
-  text(page, "Your route and the better one", cx0, ry, 10, f.bold, INK_SOFT);
-  ry += 16;
-  const sr = lab.search.result;
-  if (lab.search.phase === "done" && sr && lab.search.original && lab.search.originalXY && (sr.best.test ?? 0) > (sr.original.test ?? 0) + 0.02) {
-    const rows: [string, number | undefined, number | undefined][] = [
-      ["Your route", sr.original.test, sr.original.testTested],
-      ["Better route", sr.best.test, sr.best.testTested],
-    ];
-    for (const [label, v, n] of rows) {
-      text(page, label, cx0, ry + 4, 10, f.bold, label === "Better route" ? rgb(0.72, 0.43, 0) : INK);
-      const s = v === undefined ? "–" : pct(v);
-      text(page, s, cx0 + 120 - f.black.widthOfTextAtSize(s, 18), ry, 18, f.black, label === "Better route" ? rgb(0.85, 0.51, 0) : INK);
-      text(page, "of the way", cx0 + 128, ry + 5, 8, f.reg, INK_SOFT);
-      void n;
-      ry += 24;
+    ds.sort((a, b) => a - b);
+    const pts: [number, number][] = [[gx, gTop]];
+    let left = N;
+    for (const d of ds) {
+      const x = gx + Math.min(1, d) * gw;
+      pts.push([x, gBase - (left / Math.max(1, N)) * gH]);
+      left--;
+      pts.push([x, gBase - (left / Math.max(1, N)) * gH]);
     }
-    const changes = describeChange(map, lab.search.original, lab.search.originalXY!, sr.best.route, sr.best.xy!);
-    for (const c of changes) {
-      page.drawRectangle({ x: cx0, y: H - ry - 8, width: 4, height: 4, color: ORANGE });
-      ry = para(page, c, cx0 + 10, ry, 9.5, f.bold, cw - 10);
-    }
-    ry = para(page, `Against ${teamInfo.name}'s latest ${sr.split.testCount} rounds, which the search didn't use. It tried ${sr.evaluated} routes on their ${sr.split.trainCount} older rounds.`, cx0, ry + 4, 7.5, f.reg, cw, INK_SOFT);
-  } else {
-    ry = para(page, lab.search.phase === "done" ? "Improve this attack found no better route on their latest rounds." : "Run Improve this attack in the Lab to add a better route.", cx0, ry, 9, f.reg, cw, INK_SOFT);
+    pts.push([gx + gw, gBase - (left / Math.max(1, N)) * gH]);
+    return { pts, left };
+  };
+  const mine = curve(lab.results, lab.plans);
+  let legendX = W - M;
+  const legend = (label: string, color: typeof INK, dashed: boolean) => {
+    const lw = f.bold.widthOfTextAtSize(label, 8);
+    legendX -= lw;
+    sh.text(label, legendX, ct + 1, 8, f.bold, color);
+    page.drawLine({ start: { x: legendX - 22, y: H - ct - 5 }, end: { x: legendX - 6, y: H - ct - 5 }, thickness: 2, color, dashArray: dashed ? [3, 2] : undefined });
+    legendX -= 36;
+  };
+  if (other) {
+    const o = curve(other.results, [other.plan]);
+    page.drawSvgPath(linePath(o.pts), { x: 0, y: H, borderColor: other.label === "Improved" ? GOLD : INK, borderWidth: 1.6, borderDashArray: [3, 2] });
+    legend(other.label, other.label === "Improved" ? GOLD : INK, true);
+    legend(improved ? "Improved" : "Original", improved ? GOLD : INK, false);
+  }
+  page.drawSvgPath(linePath(mine.pts), { x: 0, y: H, borderColor: improved ? GOLD : INK, borderWidth: 2 });
+  // how many reach the site unseen, at the end of each line
+  const ends: [number, number, typeof INK][] = [[mine.left, mine.pts[mine.pts.length - 1][1], improved ? GOLD : INK]];
+  if (other) {
+    const o = curve(other.results, [other.plan]);
+    ends.push([o.left, o.pts[o.pts.length - 1][1], other.label === "Improved" ? GOLD : INK]);
+  }
+  ends.sort((a2, b2) => a2[1] - b2[1]);
+  let lastEnd = -Infinity;
+  for (const [n, yy, color] of ends) {
+    const t2 = `${n} unseen`;
+    const top = Math.max(yy - 4, lastEnd + 10);
+    sh.text(t2, gx + gw + 6, top, 7.5, f.bold, color);
+    lastEnd = top;
+  }
+  for (const s of spots) {
+    const pl = lab.plans[0];
+    const kk = Math.min(pl.timed.steps - 1, Math.round(s.t / STEP));
+    const d = lab.plans.length > 1 ? 0 : pl.dist[kk] / Math.max(1, pl.length);
+    if (lab.plans.length > 1) continue;
+    const x = gx + d * gw;
+    const yy = gBase - 13;
+    if (!sh.free(x - 5.5, yy, 11, 11, 0.5)) continue;
+    page.drawRectangle({ x: x - 5.5, y: H - yy - 11, width: 11, height: 11, color: CRASH });
+    page.drawText(String(s.rank), { x: x - 2.4, y: H - yy - 8.5, size: 8, font: f.black, color: rgb(1, 1, 1) });
+    sh.reserve(x - 5.5, yy, 11, 11, `chart ${s.rank}`);
   }
 
-  // sample and limits
-  let ly = Math.max(ry + 18, mapBox.y + mapBox.h + 150);
-  page.drawLine({ start: { x: M, y: H - ly + 8 }, end: { x: W - M - 20, y: H - ly + 8 }, thickness: 0.6, color: INK_SOFT, opacity: 0.4 });
-  text(page, "Sample and limits", M, ly + 4, 10, f.bold, INK_SOFT);
-  ly += 20;
-  const filters = [lab.filters.recentOnly && "last 6 months only", lab.filters.operatorOnly && "only rounds with an Operator", lab.filters.subset && lab.filters.subset.label, lab.filters.before && lab.filters.before.label].filter(Boolean).join(", ");
-  const limits = [
-    `${lab.progress?.rounds ?? lab.score.tested} rounds${filters ? ` (${filters})` : ""} from ${teamInfo.games} games. Rounds that ended early count up to where they ended.${lab.score.tested < 30 ? " Small sample: treat this as a hint." : ""}`,
-    "Recorded defenders can't react to you, so each round stops at the first sighting. It measures how far you get before they spot you, not whether you win.",
-    `Sightlines were learned from ${map.sight.shots.toLocaleString()} real shots and kills on ${cap(map.map)}, no map file was used. A defender counts as known only within 4 s of a recorded position.${lab.smokes.length ? " Smokes are modeled: the recorded defenders never saw them." : ""}`,
-  ];
-  const colW = (W - 2 * M - 40) / 3;
-  limits.forEach((l, i) => para(page, l, M + i * (colW + 20), ly, 8, f.reg, colW, INK));
-  // when rounds crash: one bar per second
-  const ty = mapBox.y + mapBox.h + 26;
-  text(page, "Where along the route", M, ty, 10, f.bold, INK_SOFT);
-  const tw = mapBox.w;
-  const base = ty + 62;
-  const plan0 = lab.plan!;
-  const nb = 40;
-  const bins = new Array(nb).fill(0);
-  lab.results.forEach((res, r) => {
-    if (!lab.incl[r] || res.outcome !== "crash") return;
-    const pl = lab.plans[Math.max(0, res.route)];
-    const d = pl.dist[Math.min(pl.dist.length - 1, res.step)] / Math.max(1, pl.length);
-    bins[Math.min(nb - 1, Math.floor(d * nb))]++;
-  });
-  const bmax = Math.max(1, ...bins);
-  bins.forEach((n, i) => {
-    if (!n) return;
-    page.drawRectangle({ x: M + (i / nb) * tw, y: H - base, width: Math.max(1, tw / nb - 1.2), height: (n / bmax) * 46, color: ORANGE });
-  });
-  page.drawLine({ start: { x: M, y: H - base }, end: { x: M + tw, y: H - base }, thickness: 0.7, color: INK });
-  text(page, "Start", M, base + 5, 7, f.reg, INK_SOFT);
-  text(page, "Site", M + tw - f.reg.widthOfTextAtSize("Site", 7), base + 5, 7, f.reg, INK_SOFT);
-  if (lab.progress) {
-    const x = M + lab.progress.share * tw;
-    page.drawLine({ start: { x, y: H - base + 52 }, end: { x, y: H - base - 4 }, thickness: 1.2, color: INK });
-  }
-  para(page, `Each bar counts the rounds that spotted you at that point. The line marks how far you get on average.`, M, base + 18, 7, f.reg, tw, INK_SOFT);
-  void plan0;
-
-  text(page, "Match data provided by GRID. Not endorsed by Riot Games, Cloud9 or JetBrains.", M, H - 34, 7, f.reg, INK_SOFT);
-  text(page, fileNo, W - M - 20 - f.reg.widthOfTextAtSize(fileNo, 7), H - 34, 7, f.reg, INK_SOFT);
+  // ---- footer: one line on the sample, then the credits
+  page.drawRectangle({ x: M, y: H - footTop, width: CW, height: 0.6, color: INK_SOFT, opacity: 0.45 });
+  const sample = `Based on ${N} real rounds from ${games} game${games === 1 ? "" : "s"}. Defenders can't react to you, so each round stops when they first see you.${lab.smokes.length || other?.smokes.length ? " Smokes are modeled." : ""}`;
+  const fy = sh.para(sample, M, footTop + 9, 8.5, f.reg, CW, INK);
+  const credit = "Match data provided by GRID. Not endorsed by Riot Games, Cloud9 or JetBrains.";
+  const lastLine = Math.max(fy + 6, H - 30);
+  sh.text(credit, M, lastLine, 7, f.reg, INK_SOFT);
+  const fw = f.reg.widthOfTextAtSize(fileNo, 7);
+  const cwid = f.reg.widthOfTextAtSize(credit, 7);
+  sh.text(fileNo, W - M - fw, M + cwid + 12 > W - M - fw ? lastLine + 10 : lastLine, 7, f.reg, INK_SOFT);
 
   const bytes = await doc.save();
+  return { bytes, boxes: sh.boxes, problems: overlaps(sh.boxes.filter((b2) => !b2.s.startsWith("site "))) };
+}
+
+function siteOf(map: MapData, p: Plan): string {
+  const xy = p.path.xy;
+  const x = xy[xy.length - 2];
+  const yv = xy[xy.length - 1];
+  let best = map.sites[0];
+  let bd = Infinity;
+  for (const s of map.sites) {
+    const d = (s.center[0] - x) ** 2 + (s.center[1] - yv) ** 2;
+    if (d < bd) {
+      bd = d;
+      best = s;
+    }
+  }
+  return best.letter;
+}
+
+export async function crashReport(lab: LabStore): Promise<Blob> {
+  const { bytes } = await buildReport(lab);
   return new Blob([bytes as BlobPart], { type: "application/pdf" });
 }
 
