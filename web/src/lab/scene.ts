@@ -7,6 +7,8 @@ import { labLayout, type LabLayout } from "./layout";
 import type { LabStore } from "./store";
 
 const INK = "#0B1F4D";
+const GEN_DUR = 1.15;
+const SEARCH_TOTAL = GEN_DUR * 4 + 1.4;
 const CRASH = "#FF4B2B";
 const GHOST = "rgba(214, 52, 38, 0.42)";
 
@@ -73,6 +75,8 @@ export class LabScene {
   private hover = -1;
   private drag: { kind: "point" | "smoke" | "leave"; i: number } | null = null;
   private danger: DangerSpot[] = [];
+  private trailCache = new Map<number, Path2D>();
+  private trailFor = "";
   private dangerVersion = -1;
   reduced = false;
   onFrame: ((f: FrameInfo) => void) | null = null;
@@ -161,20 +165,22 @@ export class LabScene {
       // crash density just ahead sets the pace: quiet stretches fly by, big hits slow down
       let ahead = 0;
       for (let r = 0; r < R; r++) {
-        if (!s.include[r] || this.fired[r]) continue;
+        if (!s.incl[r] || this.fired[r]) continue;
         const res = s.results[r];
         if (res.outcome === "crash") {
           const tc = res.step * STEP;
           if (tc >= pb.t && tc < pb.t + 1.2) ahead++;
         }
       }
-      const target = this.reduced ? 6 : ahead >= 6 ? 0.9 : ahead >= 3 ? 1.6 : ahead >= 1 ? 3 : 7;
+      // fixed real-time budget (about 7 s), slowed on the big hits
+      const base = Math.max(3, Math.min(12, dur / 6.2));
+      const target = this.reduced ? base * 1.4 : base * (ahead >= 8 ? 0.3 : ahead >= 4 ? 0.45 : ahead >= 1 ? 0.75 : 1.5);
       this.speed += (target - this.speed) * Math.min(1, dt * 6);
       pb.real += dt;
       pb.t = Math.min(dur, pb.t + dt * this.speed);
       let burst = 0;
       for (let r = 0; r < R; r++) {
-        if (!s.include[r]) continue;
+        if (!s.incl[r]) continue;
         const res = s.results[r];
         if (res.outcome === "crash" && !this.fired[r] && res.step * STEP <= pb.t) {
           this.fired[r] = 1;
@@ -190,14 +196,19 @@ export class LabScene {
       }
     }
     for (let r = 0; r < R; r++) {
-      if (!s.include[r]) continue;
+      if (!s.incl[r]) continue;
       const res = s.results[r];
       if (res.outcome === "short") continue;
       if (pb.mode === "flying" && !this.fired[r]) flying++;
     }
+    if (s.search.phase === "animating") {
+      s.search.t += dt * (this.reduced ? 6 : 1);
+      if (s.search.t >= SEARCH_TOTAL) s.finishSearch();
+    }
     const score = s.score;
     let target = score.rate;
     if (pb.mode === "flying") target = score.tested ? Math.min(1, flying / score.tested) : 0;
+    if (s.search.phase === "animating" && s.search.result) target = this.searchAltitude(s.search.t);
     this.alt += (target - this.alt) * Math.min(1, dt * (pb.mode === "flying" ? 10 : 4));
     this.shake *= Math.pow(0.02, dt);
 
@@ -278,17 +289,16 @@ export class LabScene {
     const team = s.team;
     if (!team) return null;
     const idx: number[] = [];
-    for (let r = 0; r < team.rounds.length; r++) if (s.include[r]) idx.push(r);
+    for (let r = 0; r < team.rounds.length; r++) if (s.incl[r]) idx.push(r);
     const F = this.layout.formation;
     const n = Math.max(1, idx.length);
-    let cols = Math.ceil(Math.sqrt((n * F.w) / F.h));
-    let size = Math.floor(Math.min(F.w / cols, F.h / Math.ceil(n / cols)));
-    while (size > 22) {
-      cols--;
-      size = Math.floor(Math.min(F.w / cols, F.h / Math.ceil(n / cols)));
-      if (cols < 6) break;
+    // largest square (up to 22 px) that fits n squares in the box
+    let size = 22;
+    let cols = Math.max(1, Math.floor(F.w / size));
+    while (size > 6 && Math.ceil(n / cols) * size > F.h) {
+      size--;
+      cols = Math.max(1, Math.floor(F.w / size));
     }
-    size = Math.max(6, Math.min(22, size));
     const gap = Math.max(2, Math.round(size * 0.22));
     const pos = new Map<number, number>();
     idx.forEach((r, i) => pos.set(r, i));
@@ -333,11 +343,15 @@ export class LabScene {
     const pb = s.playback;
     if (pb.mode !== "flying") this.drawCrashMarks(ctx);
     this.drawSmokes(ctx);
+    if (s.search.phase === "animating") this.drawSearch(ctx);
+    if (s.search.phase === "done" && s.search.originalXY) this.drawGhostPath(ctx, s.search.originalXY);
     s.plans.forEach((_p, i) => this.drawRoute(ctx, i, i === s.active));
     if (pb.mode === "flying") {
       this.drawGhosts(ctx, pb.t);
       this.drawFx(ctx);
       s.plans.forEach((p) => this.drawAttacker(ctx, p.timed.pos, p.timed.steps, pb.t));
+    } else if (s.selectedRound >= 0 && s.team && s.selectedRound < s.team.rounds.length) {
+      this.drawReplay(ctx, s.selectedRound);
     } else {
       this.drawDanger(ctx);
     }
@@ -369,12 +383,16 @@ export class LabScene {
       ctx.fillStyle = "rgba(226, 85, 43, 0.85)";
       ctx.fillText(site.letter, x, y);
     }
-    ctx.font = `500 11px "Archivo Variable", sans-serif`;
-    ctx.fillStyle = "rgba(22, 40, 84, 0.62)";
+    ctx.font = `600 11px "Archivo Variable", sans-serif`;
+    ctx.lineJoin = "round";
     for (const c of s.map!.callouts) {
       if (c.region === "Site") continue;
       const [x, y] = view.toScreen(c.x, c.y);
       const label = c.super === "Attacker Side" ? "Attacker spawn" : c.super === "Defender Side" ? "Defender spawn" : c.region;
+      ctx.strokeStyle = "rgba(251, 248, 241, 0.9)";
+      ctx.lineWidth = 3;
+      ctx.strokeText(label, x, y);
+      ctx.fillStyle = "rgba(22, 40, 84, 0.72)";
       ctx.fillText(label, x, y);
     }
   }
@@ -500,7 +518,7 @@ export class LabScene {
     const dead = map.track.dead;
     ctx.fillStyle = GHOST;
     for (let r = 0; r < team.rounds.length; r++) {
-      if (!s.include[r] || this.fired[r]) continue;
+      if (!s.incl[r] || this.fired[r]) continue;
       if (t > team.rounds[r].end) continue;
       for (let d = 0; d < 5; d++) {
         const base = (r * 10 + d) * n * 2;
@@ -560,7 +578,7 @@ export class LabScene {
     const view = this.view!;
     ctx.fillStyle = "rgba(255, 75, 43, 0.55)";
     s.results.forEach((res, r) => {
-      if (!s.include[r] || res.outcome !== "crash") return;
+      if (!s.incl[r] || res.outcome !== "crash") return;
       const plan = s.plans[Math.max(0, res.route)];
       const k = Math.min(plan.timed.steps - 1, res.step);
       const [x, y] = view.toScreen(plan.timed.pos[2 * k], plan.timed.pos[2 * k + 1]);
@@ -572,7 +590,7 @@ export class LabScene {
   private drawDanger(ctx: CanvasRenderingContext2D) {
     const s = this.store;
     if (this.dangerVersion !== s.version) {
-      this.danger = s.map && s.team ? dangerSpots(s.map, s.team, s.plans, s.results, s.include) : [];
+      this.danger = s.map && s.team ? dangerSpots(s.map, s.team, s.plans, s.results, s.incl) : [];
       this.dangerVersion = s.version;
     }
     const view = this.view!;
@@ -599,7 +617,7 @@ export class LabScene {
   get dangerList(): DangerSpot[] {
     const s = this.store;
     if (this.dangerVersion !== s.version) {
-      this.danger = s.map && s.team ? dangerSpots(s.map, s.team, s.plans, s.results, s.include) : [];
+      this.danger = s.map && s.team ? dangerSpots(s.map, s.team, s.plans, s.results, s.incl) : [];
       this.dangerVersion = s.version;
     }
     return this.danger;
@@ -693,6 +711,180 @@ export class LabScene {
 
   hoverSlot = -1;
 
+  // ---------- replay of one real round around the moment it crashed ----------
+
+  replayT = 0;
+
+  private drawReplay(ctx: CanvasRenderingContext2D, r: number) {
+    const s = this.store;
+    const team = s.team!;
+    const map = s.map!;
+    const view = this.view!;
+    const res = s.results[r];
+    if (res.outcome !== "crash") return;
+    const tc = res.step * STEP;
+    const span = 7;
+    const t = Math.max(0, tc - 5) + ((this.time * (this.reduced ? 0 : 0.9)) % span);
+    this.replayT = t;
+    const plan = s.plans[Math.max(0, res.route)];
+    const meta = team.rounds[r];
+    ctx.save();
+    ctx.fillStyle = "rgba(251, 248, 241, 0.55)";
+    if (this.island) ctx.fill(this.island.floorPath, "evenodd");
+    ctx.restore();
+    const n = team.n;
+    const f = t / team.step;
+    const k = Math.min(n - 1, Math.floor(f));
+    const k2 = Math.min(n - 1, k + 1);
+    const u = f - k;
+    ctx.font = `600 10.5px "Archivo Variable", sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    for (let pl = 0; pl < 10; pl++) {
+      const base = (r * 10 + pl) * n * 2;
+      const x1 = team.tracks[base + k * 2];
+      if (x1 === map.track.unknown || x1 === map.track.dead) continue;
+      let xv = x1;
+      let yv = team.tracks[base + k * 2 + 1];
+      const x2 = team.tracks[base + k2 * 2];
+      if (x2 !== map.track.unknown && x2 !== map.track.dead) {
+        xv += (x2 - x1) * u;
+        yv += (team.tracks[base + k2 * 2 + 1] - yv) * u;
+      }
+      const [px, py] = view.toScreen(map.grid.x0 + xv * 10, map.grid.y0 + yv * 10);
+      const isDef = pl < 5;
+      const spotter = isDef && pl === res.defender;
+      ctx.fillStyle = isDef ? (spotter ? CRASH : "rgba(214,52,38,0.85)") : "#2E6BE6";
+      const sz = spotter ? 9 : 7;
+      ctx.fillRect(px - sz / 2, py - sz / 2, sz, sz);
+      ctx.strokeStyle = "#FFFFFF";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(px - sz / 2, py - sz / 2, sz, sz);
+      ctx.fillStyle = isDef ? "rgba(150,30,20,0.95)" : "rgba(20,50,130,0.95)";
+      ctx.fillText(meta.players[pl].name, px, py - 7);
+    }
+    // your attacker at the same moment, and the sightline at the crash
+    const kk = Math.min(plan.timed.steps - 1, Math.round(t / STEP));
+    const [ax, ay] = view.toScreen(plan.timed.pos[2 * kk], plan.timed.pos[2 * kk + 1]);
+    if (t >= tc) {
+      const dp = defenderPos(map, team, r, res.defender, tc);
+      const kc = Math.min(plan.timed.steps - 1, res.step);
+      const [cx, cy] = view.toScreen(plan.timed.pos[2 * kc], plan.timed.pos[2 * kc + 1]);
+      if (dp) {
+        const [dx, dy] = view.toScreen(dp[0], dp[1]);
+        ctx.strokeStyle = CRASH;
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.moveTo(dx, dy);
+        ctx.lineTo(cx, cy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.fillStyle = CRASH;
+      drawX(ctx, cx, cy, 7);
+    } else {
+      this.drawAttacker(ctx, plan.timed.pos, plan.timed.steps, t);
+    }
+    void ax;
+    void ay;
+  }
+
+  // ---------- Improve this attack ----------
+
+  private trail(id: number, xy: Float64Array): Path2D {
+    const key = `${this.islandKey}`;
+    if (key !== this.trailFor) {
+      this.trailCache.clear();
+      this.trailFor = key;
+    }
+    let p = this.trailCache.get(id);
+    if (!p) {
+      p = new Path2D();
+      const view = this.view!;
+      for (let k = 0; k < xy.length; k += 2) {
+        const [x, y] = view.toScreen(xy[k], xy[k + 1]);
+        if (k === 0) p.moveTo(x, y);
+        else p.lineTo(x, y);
+      }
+      this.trailCache.set(id, p);
+    }
+    return p;
+  }
+
+  private searchAltitude(t: number): number {
+    const res = this.store.search.result!;
+    const g = Math.min(res.generations.length - 1, Math.floor(t / GEN_DUR));
+    const best = Math.max(...res.generations[g].map((c) => c.train));
+    if (t >= GEN_DUR * res.generations.length) return res.best.test ?? best;
+    return best;
+  }
+
+  private drawSearch(ctx: CanvasRenderingContext2D) {
+    const s = this.store;
+    const res = s.search.result!;
+    const t = s.search.t;
+    const G = res.generations.length;
+    const g = Math.min(G - 1, Math.floor(t / GEN_DUR));
+    const u = Math.min(1, (t - g * GEN_DUR) / GEN_DUR);
+    const final = t >= GEN_DUR * G;
+    const kept = new Set(res.survivors[g]);
+    const T = this.layout.tape;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    if (!final) {
+      const pool = res.generations[g];
+      pool.forEach((c, i) => {
+        if (!c.xy) return;
+        const appear = Math.min(1, Math.max(0, (u * 3 - (i / pool.length) * 0.8)));
+        const isKept = kept.has(c.id);
+        let a = 0.22 * appear;
+        let dy = 0;
+        if (u > 0.45 && !isKept) {
+          const f = (u - 0.45) / 0.4;
+          a *= Math.max(0, 1 - f);
+          dy = f * f * 60;
+        }
+        if (isKept && u > 0.45) a = 0.25 + 0.5 * Math.min(1, (u - 0.45) / 0.3);
+        if (a <= 0.01) return;
+        ctx.save();
+        ctx.translate(0, dy);
+        ctx.strokeStyle = isKept && u > 0.45 ? `rgba(255, 176, 32, ${Math.min(1, a * 1.4)})` : `rgba(46, 107, 230, ${Math.min(1, a * 2.2)})`;
+        ctx.lineWidth = isKept && u > 0.45 ? 2.6 : 1.4;
+        ctx.stroke(this.trail(c.id, c.xy));
+        ctx.restore();
+        // altitude marker on the tape
+        const y = T.y + T.h * (1 - c.train);
+        ctx.fillStyle = isKept ? "rgba(255, 210, 90, 0.95)" : `rgba(255,255,255,${0.7 * (u > 0.45 ? Math.max(0, 1 - (u - 0.45) / 0.4) : appear)})`;
+        ctx.fillRect(T.x - 26 - (i % 7) * 3, y + (u > 0.45 && !isKept ? ((u - 0.45) / 0.4) ** 2 * 80 : 0), 3, 3);
+      });
+    } else {
+      const f = Math.min(1, (t - GEN_DUR * G) / (SEARCH_TOTAL - GEN_DUR * G));
+      ctx.strokeStyle = "rgba(255,255,255,0.95)";
+      ctx.lineWidth = 9;
+      ctx.stroke(this.trail(res.best.id, res.best.xy!));
+      ctx.strokeStyle = `rgba(255, 176, 32, ${0.6 + 0.4 * f})`;
+      ctx.lineWidth = 4.5;
+      ctx.stroke(this.trail(res.best.id, res.best.xy!));
+    }
+  }
+
+  private drawGhostPath(ctx: CanvasRenderingContext2D, xy: Float64Array) {
+    const view = this.view!;
+    ctx.save();
+    ctx.setLineDash([3, 7]);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(11, 31, 77, 0.5)";
+    ctx.beginPath();
+    for (let k = 0; k < xy.length; k += 2) {
+      const [x, y] = view.toScreen(xy[k], xy[k + 1]);
+      if (k === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
   private drawTape(ctx: CanvasRenderingContext2D) {
     const T = this.layout.tape;
     ctx.fillStyle = "rgba(255,255,255,0.25)";
@@ -745,7 +937,7 @@ export class LabScene {
     // crash histogram: one pixel stack per half second
     const bins = new Map<number, number>();
     s.results.forEach((res, r) => {
-      if (!s.include[r] || res.outcome !== "crash") return;
+      if (!s.incl[r] || res.outcome !== "crash") return;
       const b = Math.floor((res.step * STEP) / 0.5);
       bins.set(b, (bins.get(b) ?? 0) + 1);
     });

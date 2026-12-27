@@ -2,6 +2,7 @@ import { attackerCells, simulate, type Score, type SimRoute } from "../engine/co
 import { loadMap, loadTeam } from "../engine/load";
 import { buildPath, STEP, timeRoute, Walker, type BuiltPath, type Timed } from "../engine/route";
 import type { MapData, Preset, Route, RoundResult, Smoke, TeamData } from "../engine/types";
+import type { SearchResult } from "../engine/search";
 
 export interface Filters {
   recentOnly: boolean;
@@ -30,6 +31,17 @@ export const SMOKE_DURATION = 15; // s
 
 export const RECENT_DAYS = 183;
 
+export interface SearchState {
+  phase: "idle" | "running" | "animating" | "done";
+  result: SearchResult | null;
+  /** the plan before Improve, kept for the side-by-side */
+  original: Route | null;
+  originalXY: Float64Array | null;
+  /** real seconds into the search animation */
+  t: number;
+  error: string | null;
+}
+
 type Listener = () => void;
 
 export class LabStore {
@@ -51,6 +63,15 @@ export class LabStore {
   playback: Playback = { mode: "idle", t: 0, real: 0, id: 0 };
   selectedPoint = -1;
   selectedSmoke = -1;
+  /** a crashed round opened for replay */
+  selectedRound = -1;
+  beatIt = false;
+  search: SearchState = { phase: "idle", result: null, original: null, originalXY: null, t: 0, error: null };
+  /** "all" rounds, or only the newer rounds the search never saw */
+  evalSet: "all" | "unseen" = "all";
+  private worker: Worker | null = null;
+  private workerKey = "";
+  private reqId = 0;
   loading = true;
   error: string | null = null;
   version = 0;
@@ -92,13 +113,39 @@ export class LabStore {
     }
   }
 
+  async setMap(mapName: string) {
+    if (mapName === this.mapName) return;
+    this.loading = true;
+    this.emit();
+    this.map = await loadMap(mapName);
+    this.walker = new Walker(this.map);
+    this.mapName = mapName;
+    const keep = this.map.teams.find((t) => t.id === this.teamId);
+    const teamId = keep ? this.teamId : this.map.teams[0].id;
+    this.team = await loadTeam(this.map, teamId);
+    this.teamId = teamId;
+    this.selectedRound = -1;
+    this.applyFilters();
+    this.loadPreset(this.map.presets[0], false);
+    this.loading = false;
+    this.emit();
+  }
+
+  selectRound(r: number) {
+    this.selectedRound = r;
+    this.emit();
+  }
+
   async setTeam(teamId: string) {
     if (!this.map) return;
     this.loading = true;
     this.emit();
     this.team = await loadTeam(this.map, teamId);
     this.teamId = teamId;
+    this.selectedRound = -1;
     this.ceiling = null;
+    this.search = { phase: "idle", result: null, original: null, originalXY: null, t: 0, error: null };
+    this.evalSet = "all";
     this.applyFilters();
     this.recompute();
     this.loading = false;
@@ -107,6 +154,9 @@ export class LabStore {
 
   setFilters(f: Partial<Filters>) {
     this.filters = { ...this.filters, ...f };
+    this.ceiling = null;
+    this.search = { phase: "idle", result: null, original: null, originalXY: null, t: 0, error: null };
+    this.evalSet = "all";
     this.applyFilters();
     this.recompute();
     this.emit();
@@ -134,6 +184,8 @@ export class LabStore {
     this.active = 0;
     this.smokes = [];
     this.ceiling = null;
+    this.search = { phase: "idle", result: null, original: null, originalXY: null, t: 0, error: null };
+    this.evalSet = "all";
     this.selectedPoint = -1;
     this.recompute();
     if (emit) this.emit();
@@ -238,11 +290,107 @@ export class LabStore {
     this.emit();
   }
 
+  /** Rounds that count right now: the filters, and in "unseen" mode only the search's test rounds. */
+  incl: Uint8Array = new Uint8Array(0);
+
+  private computeInclude(): Uint8Array {
+    const res = this.search.result;
+    if (this.evalSet !== "unseen" || !res) return this.include;
+    const m = new Uint8Array(this.include.length);
+    for (let i = 0; i < m.length; i++) m[i] = this.include[i] & res.split.test[i];
+    return m;
+  }
+
   recompute() {
     if (!this.map || !this.team || !this.plans.length) return;
-    const { results, score } = simulate(this.map, this.team, this.include, this.plans.map((p) => p.sim), this.smokes, this.results);
+    this.incl = this.computeInclude();
+    const { results, score } = simulate(this.map, this.team, this.incl, this.plans.map((p) => p.sim), this.smokes, this.results);
     this.results = results;
-    this.score = score;
+    if (this.evalSet === "unseen") {
+      // same rule as the search: rounds that ended before the plan finished count as not clean
+      const all = score.tested + score.short;
+      this.score = { ...score, tested: all, short: 0, rate: all ? score.clean / all : 0 };
+    } else {
+      this.score = score;
+    }
+  }
+
+  /** Run "Improve this attack" in a worker. */
+  improve() {
+    if (!this.map || !this.team || !this.plan) return;
+    if (!this.worker) {
+      this.worker = new Worker(new URL("../engine/search.worker.ts", import.meta.url), { type: "module" });
+      this.worker.onmessage = (e) => this.onSearch(e.data);
+    }
+    const key = `${this.mapName}:${this.teamId}`;
+    const first = key !== this.workerKey;
+    this.workerKey = key;
+    const id = ++this.reqId;
+    this.search = { phase: "running", result: null, original: this.plan.route, originalXY: this.plan.path.xy, t: 0, error: null };
+    this.evalSet = "all";
+    this.ceiling = null;
+    this.playback = { ...this.playback, mode: "idle" };
+    this.worker.postMessage({
+      id,
+      key,
+      map: first ? this.map : undefined,
+      team: first ? this.team : undefined,
+      route: this.plan.route,
+      others: this.plans.filter((_, i) => i !== this.active).map((p) => p.route),
+      include: this.include,
+      smokes: this.smokes,
+      library: this.map.library,
+      seed: 7,
+    });
+    this.emit();
+  }
+
+  private onSearch(msg: { id: number; result?: SearchResult; error?: string }) {
+    if (msg.id !== this.reqId) return;
+    if (msg.error || !msg.result) {
+      this.search = { ...this.search, phase: "idle", error: msg.error ?? "search failed" };
+      this.emit();
+      return;
+    }
+    this.search = { ...this.search, phase: "animating", result: msg.result, t: 0 };
+    this.emit();
+  }
+
+  /** Called by the scene when the search animation ends. */
+  finishSearch() {
+    const res = this.search.result;
+    if (!res) return;
+    this.search = { ...this.search, phase: "done" };
+    this.ceiling = res.best.test ?? null;
+    this.evalSet = "unseen";
+    this.plans[this.active] = this.makePlan(res.best.route);
+    this.presetId = null;
+    this.retimeSmokes();
+    this.recompute();
+    this.emit();
+  }
+
+  useOriginal() {
+    const o = this.search.original;
+    if (!o) return;
+    this.plans[this.active] = this.makePlan(o);
+    this.recompute();
+    this.emit();
+  }
+
+  useBest() {
+    const res = this.search.result;
+    if (!res) return;
+    this.plans[this.active] = this.makePlan(res.best.route);
+    this.recompute();
+    this.emit();
+  }
+
+  closeSearch() {
+    this.search = { phase: "idle", result: null, original: null, originalXY: null, t: 0, error: null };
+    this.evalSet = "all";
+    this.recompute();
+    this.emit();
   }
 
   launch() {

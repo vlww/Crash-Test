@@ -32,11 +32,12 @@ export function labLayout(w: number, h: number): LabLayout {
   const panelW = Math.max(360, Math.min(480, w * 0.28));
   const pad = 28;
   const timelineH = 96;
-  const map = { x: pad, y: header + 4, w: w - panelW - pad * 2 - 16, h: h - header - timelineH - 12 };
+  const tools = 46;
+  const map = { x: pad, y: header + tools, w: w - panelW - pad * 2 - 16, h: h - header - tools - timelineH - 4 };
   const timeline = { x: pad + 8, y: h - timelineH, w: map.w - 16, h: timelineH - 22 };
   const panel = { x: w - panelW - 30, y: header + 8, w: panelW, h: h - header - 24 };
   const formH = Math.max(120, Math.min(220, h * 0.2));
-  const formation = { x: panel.x, y: panel.y + Math.min(250, h * 0.255), w: panel.w - 16, h: formH };
+  const formation = { x: panel.x, y: panel.y + Math.min(300, h * 0.31), w: panel.w - 16, h: formH };
   const tape = { x: w - 16, y: header + 24, w: 6, h: h - header - 64 };
   return { w, h, compact, header, map, panel, formation, timeline, tape };
 }
