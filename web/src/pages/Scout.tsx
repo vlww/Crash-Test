@@ -1,13 +1,19 @@
 import { useEffect, useMemo, useState } from "react";
-import { DATA_ROOT, loadMap } from "../engine/load";
+import { DATA_ROOT, loadMapCached } from "../engine/load";
+import { drawnFloor } from "../engine/route";
 import type { MapData } from "../engine/types";
 import { lab } from "../lab/store";
+import { DEF, SPOT } from "../lab/stage";
+import { copy } from "../copy";
 import { Header } from "../ui/Header";
 import { IslandCanvas } from "../ui/IslandCanvas";
 import { SkyBackdrop } from "../ui/SkyBackdrop";
+import { Dropdown, MapMenu, TeamMenu, cap } from "../ui/Sentence";
+import { shortName } from "../ui/teams";
 import type { View } from "../render/view";
 
-export interface Cast {
+type Cat = "trap" | "recon" | "smoke" | "stall" | "flash";
+interface Cast {
   r: string;
   side: "d" | "a";
   date: string;
@@ -19,11 +25,8 @@ export interface Cast {
   t: number;
   x: number;
   y: number;
-  vx: number | null;
-  vy: number | null;
   at: string;
 }
-type Cat = "trap" | "recon" | "smoke" | "stall" | "flash";
 interface Finding {
   kind: string;
   text: string;
@@ -31,7 +34,6 @@ interface Finding {
   n: number;
   rate: number;
   league: number | null;
-  leagueN: number;
   older: [number, number];
   newer: [number, number];
   held: boolean | null;
@@ -39,398 +41,391 @@ interface Finding {
   score: number;
   send: { label: string; operatorOnly?: boolean } | null;
   keys: string[];
+  detail?: { agent?: string; ability?: string; at?: string; holder?: string };
 }
 interface ScoutData {
   team: string;
   name: string;
   abilities: Cast[];
   findings: Finding[];
-  operator: { r: string; date: string; player: string | null; "5": [string, number] | null; "15": [string, number] | null; "30": [string, number] | null; "45": [string, number] | null }[];
-  attackRounds: number;
+  operator: { r: string; player: string | null; "5": [string, number] | null; "15": [string, number] | null; "30": [string, number] | null; "45": [string, number] | null }[];
   defenseRounds: number;
 }
+interface Habit {
+  id: string;
+  cat: Cat | "site" | "op";
+  label: string;
+  k: number;
+  n: number;
+  held: boolean | null;
+  small: boolean;
+  match: (c: Cast) => boolean;
+  keys: string[];
+  sites?: { letter: string; rate: number; league: number }[];
+  operatorOnly?: boolean;
+}
 
-const CATS: { id: Cat; label: string; color: string; hint: string }[] = [
-  { id: "trap", label: "Traps", color: "#FF4B2B", hint: "trapwires, alarm bots, turrets, Vyse walls, Chamber trips" },
-  { id: "recon", label: "Recon", color: "#2E6BE6", hint: "recon darts, drones, cameras" },
-  { id: "smoke", label: "Smokes", color: "#5D6788", hint: "anything that blocks vision" },
-  { id: "stall", label: "Stalls", color: "#D99100", hint: "slows, stuns, molotovs, walls that delay a push" },
-  { id: "flash", label: "Flashes", color: "#0B1F4D", hint: "blinds" },
+const CATS: { id: Cat; label: string; color: string }[] = [
+  { id: "trap", label: "Traps", color: "#FF4B2B" },
+  { id: "recon", label: "Recon", color: "#2E6BE6" },
+  { id: "smoke", label: "Smokes", color: "#5D6788" },
+  { id: "stall", label: "Stalls", color: "#D99100" },
+  { id: "flash", label: "Flashes", color: "#0B1F4B" },
 ];
-const TIMES: { id: string; label: string; lo: number; hi: number }[] = [
-  { id: "buy", label: "Buy phase", lo: -60, hi: 0 },
-  { id: "early", label: "0–20 s", lo: 0, hi: 20 },
-  { id: "mid", label: "20–45 s", lo: 20, hi: 45 },
-  { id: "late", label: "After 45 s", lo: 45, hi: 999 },
-];
-const MAPS = ["haven", "lotus", "pearl"];
-const pct = (x: number) => `${Math.round(x * 100)}%`;
+const color = (c: string) => CATS.find((x) => x.id === c)?.color ?? SPOT;
+const ABILITY: Record<string, string> = {
+  trapwire: "trapwire", alarmbot: "Alarmbot", turret: "Turret", nanoswarm: "Nanoswarm", shear: "Shear", razorvine: "Razorvine",
+  trademark: "Trademark", "sonic-sensor": "Sonic Sensor", "recon-bolt": "Recon Bolt", "owl-drone": "Owl Drone", spycam: "Spycam",
+  haunt: "Haunt", prowler: "Prowler", "dark-cover": "Dark Cover", "cyber-cage": "Cyber Cage", "poison-cloud": "Poison Cloud",
+  "toxic-screen": "Toxic Screen", "nebula-dissipate": "Nebula", "snake-bite": "Snake Bite", "fault-line": "Fault Line",
+  aftershock: "Aftershock", flashpoint: "Flashpoint", paranoia: "Paranoia", blindside: "Blindside", "guiding-light": "Guiding Light",
+};
+const abName = (a: string) => ABILITY[a] ?? a.replace(/-/g, " ");
+const agentName = (a: string) => (a === "kay/o" ? "KAY/O" : cap(a));
 
-export function glyph(ctx: CanvasRenderingContext2D, cat: Cat, x: number, y: number, s: number, color: string) {
-  ctx.fillStyle = color;
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 1.6;
-  switch (cat) {
-    case "trap":
-      ctx.strokeRect(x - s, y - s, s * 2, s * 2);
-      ctx.beginPath();
-      ctx.moveTo(x - s, y - s);
-      ctx.lineTo(x + s, y + s);
-      ctx.moveTo(x + s, y - s);
-      ctx.lineTo(x - s, y + s);
-      ctx.stroke();
-      break;
-    case "recon":
-      ctx.beginPath();
-      ctx.moveTo(x, y - s * 1.3);
-      ctx.lineTo(x + s * 1.3, y);
-      ctx.lineTo(x, y + s * 1.3);
-      ctx.lineTo(x - s * 1.3, y);
-      ctx.closePath();
-      ctx.fill();
-      break;
-    case "smoke":
-      ctx.beginPath();
-      ctx.arc(x, y, s * 1.15, 0, Math.PI * 2);
-      ctx.fill();
-      break;
-    case "stall":
-      ctx.beginPath();
-      ctx.moveTo(x, y - s * 1.3);
-      ctx.lineTo(x + s * 1.2, y + s);
-      ctx.lineTo(x - s * 1.2, y + s);
-      ctx.closePath();
-      ctx.fill();
-      break;
-    case "flash":
-      ctx.fillRect(x - s * 1.3, y - 1, s * 2.6, 2);
-      ctx.fillRect(x - 1, y - s * 1.3, 2, s * 2.6);
-      ctx.fillRect(x - s * 0.6, y - s * 0.6, s * 1.2, s * 1.2);
-      break;
+export function glyph(ctx: CanvasRenderingContext2D, cat: string, x: number, y: number, s: number, fill: string) {
+  ctx.fillStyle = fill;
+  ctx.strokeStyle = fill;
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  if (cat === "trap") {
+    ctx.rect(x - s, y - s, s * 2, s * 2);
+    ctx.moveTo(x - s, y - s);
+    ctx.lineTo(x + s, y + s);
+    ctx.moveTo(x + s, y - s);
+    ctx.lineTo(x - s, y + s);
+    ctx.stroke();
+    return;
   }
+  if (cat === "recon") {
+    ctx.moveTo(x, y - s * 1.3);
+    ctx.lineTo(x + s * 1.3, y);
+    ctx.lineTo(x, y + s * 1.3);
+    ctx.lineTo(x - s * 1.3, y);
+  } else if (cat === "stall") {
+    ctx.moveTo(x, y - s * 1.3);
+    ctx.lineTo(x + s * 1.2, y + s);
+    ctx.lineTo(x - s * 1.2, y + s);
+  } else if (cat === "flash") {
+    ctx.rect(x - s * 0.7, y - s * 0.7, s * 1.4, s * 1.4);
+  } else {
+    ctx.arc(x, y, s * 1.1, 0, Math.PI * 2);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+function GlyphIcon({ cat }: { cat: string }) {
+  return (
+    <canvas
+      width={36}
+      height={36}
+      style={{ width: 18, height: 18 }}
+      aria-hidden="true"
+      ref={(c) => {
+        if (!c) return;
+        const ctx = c.getContext("2d")!;
+        ctx.setTransform(2, 0, 0, 2, 0, 0);
+        ctx.clearRect(0, 0, 18, 18);
+        glyph(ctx, cat === "site" ? "smoke" : cat === "op" ? "flash" : cat, 9, 9, 5, cat === "site" || cat === "op" ? "#FFFFFF" : color(cat));
+      }}
+    />
+  );
 }
 
 export function Scout() {
-  const [mapName, setMapName] = useState(lab.mapName || "haven");
+  const [mapName, setMapName] = useState("haven");
+  const [teamId, setTeamId] = useState("3429"); // Cloud9 GC
   const [map, setMap] = useState<MapData | null>(null);
-  const [teamId, setTeamId] = useState(lab.teamId || "96");
   const [data, setData] = useState<ScoutData | null>(null);
-  const [cats, setCats] = useState<Set<Cat>>(new Set(["trap"]));
+  const [cats, setCats] = useState<Set<Cat>>(new Set(CATS.map((c) => c.id)));
+  const [view, setView] = useState<"utility" | "op">("utility");
+  const [opT, setOpT] = useState<"5" | "15" | "30" | "45">("15");
+  const [sel, setSel] = useState<string | null>(null);
+  const [more, setMore] = useState(false);
   const [side, setSide] = useState<"d" | "a">("d");
-  const [times, setTimes] = useState<Set<string>>(new Set(TIMES.map((t) => t.id)));
-  const [player, setPlayer] = useState("");
-  const [patch, setPatch] = useState("");
-  const [showOp, setShowOp] = useState(false);
-  const [hover, setHover] = useState<Cast | null>(null);
 
   useEffect(() => {
-    loadMap(mapName).then((m) => {
+    loadMapCached(mapName).then((m) => {
       setMap(m);
       if (!m.teams.find((t) => t.id === teamId)) setTeamId(m.teams[0].id);
     });
   }, [mapName]);
   useEffect(() => {
     setData(null);
-    fetch(`${DATA_ROOT}/${mapName}/teams/${teamId}.scout.json`).then((r) => (r.ok ? r.json() : null)).then(setData).catch(() => setData(null));
-    setPlayer("");
-    setPatch("");
+    setSel(null);
+    fetch(`${DATA_ROOT}/${mapName}/teams/${teamId}.scout.json`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setData)
+      .catch(() => setData(null));
   }, [mapName, teamId]);
 
-  const casts = useMemo(() => {
-    if (!data) return [];
-    return data.abilities.filter((c) => {
-      if (c.side !== side || !cats.has(c.cat)) return false;
-      if (player && c.player !== player) return false;
-      if (patch && c.patch !== patch) return false;
-      const tm = TIMES.find((x) => c.t >= x.lo && c.t < x.hi);
-      return !!tm && times.has(tm.id);
-    });
-  }, [data, side, cats, player, patch, times]);
-  const roundsInView = useMemo(() => new Set(casts.map((c) => c.r)).size, [casts]);
-  const players = useMemo(() => (data ? [...new Set(data.abilities.filter((c) => c.side === side).map((c) => `${c.player}|${c.agent}`))].sort() : []), [data, side]);
-  const patches = useMemo(() => (data ? [...new Set(data.abilities.map((c) => c.patch))].sort() : []), [data]);
-  const totalRounds = side === "d" ? data?.defenseRounds ?? 0 : data?.attackRounds ?? 0;
-  const team = map?.teams.find((t) => t.id === teamId);
-  const opRounds = data?.operator ?? [];
+  const floor = useMemo(() => (map ? drawnFloor(map) : null), [map]);
+  const onFloor = (x: number, y: number) => {
+    if (!map || !floor) return true;
+    const i = Math.floor((x - map.grid.x0) / map.grid.fine);
+    const j = Math.floor((y - map.grid.y0) / map.grid.fine);
+    return i >= 0 && j >= 0 && i < map.grid.nx && j < map.grid.ny && floor[i * map.grid.ny + j] === 1;
+  };
+  const casts = useMemo(() => (data ? data.abilities.filter((c) => c.side === side && cats.has(c.cat) && onFloor(c.x, c.y)) : []), [data, side, cats, floor]);
 
-  const draw = (ctx: CanvasRenderingContext2D, view: View) => {
-    if (showOp) {
-      const spots = new Map<string, { n: number; x: number; y: number }>();
-      for (const o of opRounds) {
-        const s = o["15"];
-        if (!s) continue;
-        const c = map!.callouts.find((q) => q.name === s[0]);
-        if (!c) continue;
-        const v = spots.get(s[0]) ?? { n: 0, x: c.x, y: c.y };
-        v.n++;
-        spots.set(s[0], v);
+  // the ranked habits
+  const habits = useMemo<Habit[]>(() => {
+    if (!data) return [];
+    const out: Habit[] = [];
+    const byAbility = new Map<string, Finding>();
+    for (const f of data.findings) {
+      if (f.kind !== "trap" || !f.detail?.agent) continue;
+      const key = `${f.detail.agent}:${f.detail.ability}`;
+      if (!byAbility.has(key)) byAbility.set(key, f);
+    }
+    for (const f of byAbility.values()) {
+      const d = f.detail!;
+      out.push({
+        id: `trap:${d.agent}:${d.ability}:${d.at}`,
+        cat: "trap",
+        label: `${agentName(d.agent!)} ${abName(d.ability!)} at ${d.at}`,
+        k: f.k,
+        n: f.n,
+        held: f.held,
+        small: f.n < 40,
+        keys: f.keys,
+        match: (c) => c.agent === d.agent && c.ab === d.ability && c.at === d.at,
+      });
+    }
+    // recon, smokes, stalls and flashes: the most repeated spot per ability
+    const rounds = data.defenseRounds;
+    const groups = new Map<string, Set<string>>();
+    for (const c of data.abilities) {
+      if (c.side !== "d" || c.cat === "trap" || c.t > 40) continue;
+      const k = `${c.cat}|${c.agent}|${c.ab}|${c.at}`;
+      const g = groups.get(k) ?? new Set<string>();
+      g.add(c.r);
+      groups.set(k, g);
+    }
+    const seenAbility = new Set<string>();
+    [...groups.entries()]
+      .sort((a, b) => b[1].size - a[1].size)
+      .forEach(([k, rs]) => {
+        const [cat, agent, ab, at] = k.split("|");
+        if (seenAbility.has(`${agent}:${ab}`) || rs.size < 8) return;
+        seenAbility.add(`${agent}:${ab}`);
+        out.push({
+          id: `u:${k}`,
+          cat: cat as Cat,
+          label: `${agentName(agent)} ${abName(ab)} at ${at}`,
+          k: rs.size,
+          n: rounds,
+          held: null,
+          small: rounds < 40,
+          keys: [...rs],
+          match: (c) => c.agent === agent && c.ab === ab && c.at === at,
+        });
+      });
+    const empties = data.findings.filter((f) => f.kind === "empty");
+    if (empties.length) {
+      out.push({
+        id: "sites",
+        cat: "site",
+        label: copy.scout.sites,
+        k: 0,
+        n: empties[0].n,
+        held: null,
+        small: empties[0].n < 40,
+        keys: [],
+        match: () => false,
+        sites: empties.map((f) => ({ letter: f.text.match(/left (\w) site/)?.[1] ?? "?", rate: f.rate, league: f.league ?? 0 })),
+      });
+    }
+    return out.sort((a, b) => (a.cat === "site" ? 1 : b.cat === "site" ? -1 : 0) || Number(b.cat === "trap") - Number(a.cat === "trap") || b.k / b.n - a.k / a.n).slice(0, 7);
+  }, [data]);
+  const selected = habits.find((h) => h.id === sel) ?? null;
+
+  const draw = (ctx: CanvasRenderingContext2D, v: View) => {
+    if (!data || !map) return;
+    if (view === "op") {
+      const counts = new Map<string, number>();
+      for (const o of data.operator) {
+        const s = o[opT];
+        if (s) counts.set(s[0], (counts.get(s[0]) ?? 0) + 1);
       }
-      for (const [name, v] of spots) {
-        const [px, py] = view.toScreen(v.x, v.y);
-        const r = 8 + Math.sqrt(v.n) * 5;
+      const max = Math.max(1, ...counts.values());
+      for (const [name, n] of counts) {
+        const c = map.callouts.find((q) => q.name === name);
+        if (!c) continue;
+        const [x, y] = v.toScreen(c.x, c.y);
         ctx.beginPath();
-        ctx.arc(px, py, r, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(11,31,77,0.85)";
+        ctx.arc(x, y, 5 + Math.sqrt(n / max) * 16, 0, Math.PI * 2);
+        ctx.fillStyle = DEF;
+        ctx.globalAlpha = 0.85;
         ctx.fill();
-        ctx.fillStyle = "#fff";
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = "#FFFFFF";
         ctx.font = `800 12px "Archivo Variable", sans-serif`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(String(v.n), px, py);
-        void name;
+        ctx.fillText(String(n), x, y);
       }
       return;
     }
+    // density heatmap of the casts shown, colored by kind
+    ctx.save();
+    ctx.globalCompositeOperation = "multiply";
     for (const c of casts) {
-      const [px, py] = view.toScreen(c.x, c.y);
-      const cat = CATS.find((k) => k.id === c.cat)!;
-      if (c.vx !== null && c.vy !== null) {
-        // aim: a short line in the direction the caster was looking
-        const [qx, qy] = view.toScreen(c.x + c.vx * 260, c.y + c.vy * 260);
-        ctx.strokeStyle = cat.color + "66";
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(px, py);
-        ctx.lineTo(qx, qy);
-        ctx.stroke();
-      }
-      ctx.globalAlpha = 0.8;
-      glyph(ctx, c.cat, px, py, 3.2, cat.color);
-      ctx.globalAlpha = 1;
+      const [x, y] = v.toScreen(c.x, c.y);
+      const g = ctx.createRadialGradient(x, y, 0, x, y, 16);
+      g.addColorStop(0, `${color(c.cat)}38`);
+      g.addColorStop(1, `${color(c.cat)}00`);
+      ctx.fillStyle = g;
+      ctx.fillRect(x - 16, y - 16, 32, 32);
     }
-    if (hover) {
-      const [px, py] = view.toScreen(hover.x, hover.y);
-      ctx.strokeStyle = "#FFB020";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(px, py, 9, 0, Math.PI * 2);
-      ctx.stroke();
+    ctx.restore();
+    if (selected) {
+      for (const c of data.abilities) {
+        if (!selected.match(c) || !onFloor(c.x, c.y)) continue;
+        const [x, y] = v.toScreen(c.x, c.y);
+        glyph(ctx, c.cat, x, y, 4, color(c.cat));
+      }
     }
   };
 
-  const toggle = <T,>(set: Set<T>, v: T) => {
-    const n = new Set(set);
-    if (n.has(v)) n.delete(v);
-    else n.add(v);
-    return n;
+  const info = map?.teams.find((t) => t.id === teamId);
+  const toggle = (c: Cat) => {
+    const n = new Set(cats);
+    if (n.has(c)) n.delete(c);
+    else n.add(c);
+    setCats(n);
   };
 
   return (
-    <div className="page">
-      <SkyBackdrop altitude={0.25} />
+    <div className="page fixed">
+      <SkyBackdrop altitude={0.3} cloudsLeftOf={0.6} />
       <Header page="scout" />
-      <main className="page-main scout">
-        <div className="scout-title">
-          <h1 className="wide">Scout</h1>
-          <div className="matchup big">
-            <select aria-label="Team" value={teamId} onChange={(e) => setTeamId(e.target.value)}>
-              {map?.teams.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-            <span>on</span>
-            <select aria-label="Map" value={mapName} onChange={(e) => setMapName(e.target.value)}>
-              {MAPS.map((m) => (
-                <option key={m} value={m}>
-                  {m.charAt(0).toUpperCase() + m.slice(1)}
-                </option>
-              ))}
-            </select>
+      <main className="split">
+        <section className="split-map">
+          {map && <IslandCanvas map={map} draw={draw} className="split-canvas" ariaLabel="Where this team uses utility" />}
+          <div className="map-filters">
+            <div className="seg2" role="group" aria-label="View">
+              <button aria-pressed={view === "utility"} onClick={() => setView("utility")}>
+                {copy.scout.utility}
+              </button>
+              <button aria-pressed={view === "op"} onClick={() => setView("op")}>
+                {copy.scout.operator}
+              </button>
+            </div>
+            {view === "utility" ? (
+              <div className="chips" role="group" aria-label="Kinds of utility">
+                {CATS.map((c) => (
+                  <button key={c.id} className="chip2" aria-pressed={cats.has(c.id)} onClick={() => toggle(c.id)}>
+                    <GlyphIcon cat={c.id} />
+                    {c.label}
+                  </button>
+                ))}
+                <span className="more">
+                  <button className="chip2" aria-expanded={more} onClick={() => setMore(!more)}>
+                    {copy.scout.more}
+                  </button>
+                  {more && (
+                    <span className="more-panel">
+                      <label className="tp-check">
+                        <input type="checkbox" checked={side === "a"} onChange={(e) => setSide(e.target.checked ? "a" : "d")} />
+                        {copy.scout.attackSide}
+                      </label>
+                      <span className="dim">{copy.scout.castFrom}</span>
+                      <span className="dim">{copy.scout.ults}</span>
+                    </span>
+                  )}
+                </span>
+              </div>
+            ) : (
+              <label className="op-slider">
+                <span>0:{opT.padStart(2, "0")}</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={3}
+                  step={1}
+                  value={["5", "15", "30", "45"].indexOf(opT)}
+                  onChange={(e) => setOpT((["5", "15", "30", "45"] as const)[Number(e.target.value)])}
+                  aria-label="Time in the round"
+                />
+              </label>
+            )}
           </div>
-          {team && (
-            <p className="dim">
-              {team.rounds} defending rounds and {data?.attackRounds ?? "…"} attacking rounds on {team.games} maps, {team.first} to {team.last}
+        </section>
+        <section className="split-side">
+          {map && (
+            <p className="sentence sentence-small">
+              <span className="sw">{copy.scout.how}</span>{" "}
+              <Dropdown label="Team" size="small" value={info ? shortName(info) : ""}>
+                {(close) => <TeamMenu map={map} current={teamId} close={close} onPick={setTeamId} />}
+              </Dropdown>{" "}
+              <span className="sw">{copy.scout.defend}</span>{" "}
+              <Dropdown label="Map" size="small" value={cap(mapName)}>
+                {(close) => <MapMenu current={mapName} close={close} onPick={setMapName} />}
+              </Dropdown>
+              <span className="sw">{copy.scout.q}</span>
             </p>
           )}
-        </div>
-        <div className="scout-grid">
-          <section className="scout-map">
-            <div className="toolbar">
-              <div className="seg" role="group" aria-label="Side">
-                <button aria-pressed={side === "d"} onClick={() => setSide("d")}>On defence</button>
-                <button aria-pressed={side === "a"} onClick={() => setSide("a")}>On attack</button>
-              </div>
-              <div className="seg" role="group" aria-label="Kinds of utility">
-                {CATS.map((c) => (
-                  <button key={c.id} aria-pressed={cats.has(c.id)} title={c.hint} onClick={() => { setShowOp(false); setCats(toggle(cats, c.id)); }}>
-                    <Glyph cat={c.id} color={cats.has(c.id) ? c.color : "#fff"} /> {c.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="toolbar">
-              <div className="seg" role="group" aria-label="Round time">
-                {TIMES.map((t) => (
-                  <button key={t.id} aria-pressed={times.has(t.id)} onClick={() => setTimes(toggle(times, t.id))}>
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-              <select className="pill" aria-label="Player" value={player} onChange={(e) => setPlayer(e.target.value)}>
-                <option value="">All players</option>
-                {players.map((p) => {
-                  const [name, agent] = p.split("|");
-                  return (
-                    <option key={p} value={name}>
-                      {name} ({agent})
-                    </option>
-                  );
-                })}
-              </select>
-              <select className="pill" aria-label="Patch" value={patch} onChange={(e) => setPatch(e.target.value)}>
-                <option value="">All patches</option>
-                {patches.map((p) => (
-                  <option key={p} value={p}>
-                    Patch {p}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="scout-canvas-wrap">
-              {map && <IslandCanvas map={map} draw={draw} className="scout-canvas" ariaLabel="Map of where this team used utility" onClickWorld={(x, y) => {
-                let best: Cast | null = null;
-                let bd = 400 * 400;
-                for (const c of casts) {
-                  const d = (c.x - x) ** 2 + (c.y - y) ** 2;
-                  if (d < bd) {
-                    bd = d;
-                    best = c;
-                  }
-                }
-                setHover(best);
-              }} />}
-            </div>
-            <p className="note">
-              {showOp
-                ? `Where their Operator player stood 15 s into the round, in ${opRounds.length} Operator rounds.`
-                : `${casts.length.toLocaleString()} casts in ${roundsInView} of ${totalRounds} rounds. Marks show where the player stood when they cast it and which way they were looking; where it landed isn't recorded.`}
-              {hover && !showOp && (
-                <>
-                  {" "}
-                  <b>
-                    {hover.player} ({hover.agent}), {hover.ab.replace(/-/g, " ")} at {fmtT(hover.t)} from {hover.at}, {hover.date}.
-                  </b>
-                </>
-              )}
-            </p>
-          </section>
-          <aside className="scout-side">
-            <h2 className="wide">What stands out</h2>
-            {!data && <p className="dim">Loading…</p>}
-            {data && data.findings.length === 0 && <p className="dim">Not enough rounds for findings.</p>}
-            <ol className="findings">
-              {data?.findings.slice(0, 6).map((f, i) => (
-                <li key={i} className="finding">
-                  <div className="finding-text">{f.text}</div>
-                  <div className="evidence">
-                    <span className="wide big">{pct(f.rate)}</span>
-                    <span>
-                      {f.k} of {f.n} rounds
-                      {f.league !== null && (
+          {data && view === "utility" && (
+            <>
+              <ol className="habits">
+                {habits.map((h) => (
+                  <li key={h.id}>
+                    <button className="habit" aria-pressed={sel === h.id} onClick={() => setSel(sel === h.id ? null : h.id)} onMouseEnter={() => h.cat !== "site" && setSel(h.id)}>
+                      <GlyphIcon cat={h.cat} />
+                      <span className="habit-label">{h.label}</span>
+                      {h.sites ? (
+                        <span className="sites-mini" aria-label={h.sites.map((s) => `${s.letter} ${Math.round(s.rate * 100)}%, league ${Math.round(s.league * 100)}%`).join("; ")}>
+                          {h.sites.map((s) => (
+                            <span key={s.letter} className="site-mini">
+                              <b>{s.letter}</b>
+                              <span className="bar2">
+                                <i style={{ width: `${s.rate * 100}%` }} />
+                                <em style={{ left: `${s.league * 100}%` }} />
+                              </span>
+                              <span>{Math.round(s.rate * 100)}%</span>
+                            </span>
+                          ))}
+                        </span>
+                      ) : (
                         <>
-                          {" "}· {f.rate >= f.league ? "more" : "less"} often than the league ({pct(f.league)} of {f.leagueN.toLocaleString()})
+                          <span className="bar2" aria-hidden="true">
+                            <i style={{ width: `${(h.k / Math.max(1, h.n)) * 100}%`, background: h.cat === "trap" ? color("trap") : undefined }} />
+                          </span>
+                          <span className="habit-n">
+                            <span className={`held ${h.held === true ? "on" : h.held === false ? "off" : "na"}`} aria-hidden="true" />
+                            {copy.scout.rounds(h.k, h.n)}
+                          </span>
                         </>
                       )}
-                    </span>
-                  </div>
-                  <div className="checks">
-                    {f.held === true && <span className="ok">Held up in their newer rounds: {f.newer[0]} of {f.newer[1]}</span>}
-                    {f.held === false && <span className="warn">Did not hold up in newer rounds: {f.newer[0]} of {f.newer[1]}</span>}
-                    {f.held === null && <span className="dim">Too few newer rounds to check</span>}
-                    {f.small && <span className="warn">Small sample</span>}
-                  </div>
-                  {f.send && (
-                    <button
-                      className="btn small"
-                      onClick={() =>
-                        lab.send({
-                          map: mapName,
-                          team: teamId,
-                          filters: f.send!.operatorOnly ? { operatorOnly: true } : { subset: { keys: f.keys, label: f.send!.label } },
-                        })
-                      }
-                    >
-                      Attack into this in the Lab →
                     </button>
-                  )}
-                </li>
-              ))}
-            </ol>
-            <h2 className="wide" style={{ marginTop: 32 }}>Operator</h2>
-            <OperatorProfile data={data} league={map?.league.opRate ?? 0} mapName={mapName} onShow={() => setShowOp(!showOp)} showing={showOp} />
-          </aside>
-        </div>
-      </main>
-    </div>
-  );
-}
-
-function fmtT(t: number) {
-  if (t < 0) return "buy phase";
-  return `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, "0")}`;
-}
-
-function Glyph({ cat, color }: { cat: Cat; color: string }) {
-  return (
-    <canvas
-      width={14}
-      height={14}
-      style={{ width: 14, height: 14, verticalAlign: -2 }}
-      aria-hidden="true"
-      ref={(c) => {
-        if (!c) return;
-        const ctx = c.getContext("2d")!;
-        ctx.clearRect(0, 0, 14, 14);
-        glyph(ctx, cat, 7, 7, 4, color);
-      }}
-    />
-  );
-}
-
-function OperatorProfile({ data, league, mapName, onShow, showing }: { data: ScoutData | null; league: number; mapName: string; onShow: () => void; showing: boolean }) {
-  if (!data) return null;
-  const n = data.operator.length;
-  const holders = new Map<string, number>();
-  for (const o of data.operator) if (o.player) holders.set(o.player, (holders.get(o.player) ?? 0) + 1);
-  const hs = [...holders.entries()].sort((a, b) => b[1] - a[1]);
-  const fwd = (["5", "15", "30", "45"] as const).map((t) => {
-    const v = data.operator.map((o) => o[t]?.[1]).filter((x): x is number => typeof x === "number").sort((a, b) => a - b);
-    return { t, med: v.length ? v[Math.floor(v.length / 2)] : null, n: v.length };
-  });
-  const maxF = Math.max(1, ...fwd.map((f) => f.med ?? 0));
-  return (
-    <div className="op">
-      <p>
-        <span className="wide big">{pct(n / Math.max(1, data.defenseRounds))}</span> of defending rounds: {n} of {data.defenseRounds}. Every team on{" "}
-        {mapName.charAt(0).toUpperCase() + mapName.slice(1)}: {pct(league)}.
-        {data.defenseRounds < 20 && <span className="warn"> Small sample.</span>}
-      </p>
-      {hs.length > 0 && (
-        <div className="op-holders">
-          {hs.slice(0, 4).map(([name, k]) => (
-            <div key={name} className="op-row">
-              <span>{name}</span>
-              <span className="bar" style={{ width: `${(k / n) * 100}%` }} />
-              <span className="mono">{k}</span>
+                    {sel === h.id && h.keys.length > 0 && (
+                      <button className="btn primary small try" onClick={() => lab.send({ map: mapName, team: teamId, launch: false, filters: { subset: { keys: h.keys, label: h.label } } })}>
+                        {copy.scout.try}
+                      </button>
+                    )}
+                    {h.small && (data?.defenseRounds ?? 0) >= 40 && <span className="small-tag">{copy.scout.small}</span>}
+                  </li>
+                ))}
+              </ol>
+              <p className="legend-line">
+                <span className="held on" /> {copy.scout.heldLegend}
+                {data.defenseRounds < 40 && <b className="small-tag">{copy.scout.smallTeam(data.defenseRounds)}</b>}
+              </p>
+            </>
+          )}
+          {data && view === "op" && (
+            <div>
+              <h1 className="page-h wide">{copy.scout.opShare(data.operator.length, data.defenseRounds)}</h1>
+              <p className="lab-line">{copy.scout.opLeague(Math.round((map?.league.opRate ?? 0) * 100))}</p>
+              <p className="lab-small">
+                {copy.scout.opWhere}, 0:{opT.padStart(2, "0")}
+              </p>
             </div>
-          ))}
-        </div>
-      )}
-      <div className="op-forward" role="img" aria-label={fwd.map((f) => `${f.t} s: ${f.med ?? "unknown"} m from their spawn`).join(", ")}>
-        <div className="dim">How far from their own spawn the Operator stood (median metres)</div>
-        {fwd.map((f) => (
-          <div key={f.t} className="op-row">
-            <span className="mono">0:{f.t.padStart(2, "0")}</span>
-            <span className="bar dark" style={{ width: `${((f.med ?? 0) / maxF) * 100}%` }} />
-            <span className="mono">{f.med ?? "–"} m</span>
-          </div>
-        ))}
-      </div>
-      <button className="btn small" aria-pressed={showing} onClick={onShow}>
-        {showing ? "Back to utility" : "Show where they stood at 0:15"}
-      </button>
+          )}
+        </section>
+      </main>
     </div>
   );
 }
