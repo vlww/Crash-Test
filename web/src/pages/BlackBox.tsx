@@ -204,11 +204,30 @@ export function BlackBox() {
                     <span className="wide big">{rounds.length}</span> attack rounds on {counts.maps} maps,{" "}
                     {paths.length} player paths
                   </div>
-                  {spots.length > 0 && (
-                    <p>
-                      Most often caught at <b>{spots[0][0]}</b> ({spots[0][1]} paths){spots[1] && <>, then <b>{spots[1][0]}</b> ({spots[1][1]})</>}.
-                    </p>
-                  )}
+                  {spots.length > 0 && (() => {
+                    const half = Math.floor(rounds.length / 2);
+                    const count = (rr: BBRound[]) => rr.reduce((n, r) => n + r.attackers.filter((a) => a.caughtAt === spots[0][0] && a.clean < 0.5).length, 0);
+                    const paths = (rr: BBRound[]) => rr.reduce((n, r) => n + r.attackers.length, 0);
+                    const o = [count(rounds.slice(0, half)), paths(rounds.slice(0, half))];
+                    const nw = [count(rounds.slice(half)), paths(rounds.slice(half))];
+                    return (
+                      <div className="finding">
+                        <div className="finding-text">
+                          {team}'s attack paths on {mapName.charAt(0).toUpperCase() + mapName.slice(1)} got caught most at {spots[0][0]}
+                        </div>
+                        <div className="evidence">
+                          <span className="wide big">{Math.round((spots[0][1] / Math.max(1, paths(rounds))) * 100)}%</span>
+                          <span>{spots[0][1]} of {paths(rounds)} paths{spots[1] && <> · next: {spots[1][0]} ({spots[1][1]})</>}</span>
+                        </div>
+                        <div className="checks">
+                          <span className={o[1] && nw[1] && nw[0] / nw[1] >= 0.6 * (o[0] / o[1]) ? "ok" : "warn"}>
+                            Older matches: {o[0]} of {o[1]} · newer: {nw[0]} of {nw[1]}
+                          </span>
+                          {rounds.length < 20 && <span className="warn">Small sample</span>}
+                        </div>
+                      </div>
+                    );
+                  })()}
                   {selRound && (
                     <div className="card">
                       <div className="card-kicker">
