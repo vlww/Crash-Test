@@ -49,7 +49,9 @@ Lab, results
 - [x] Labels never cover the route or place names
 
 Then
-- [ ] Black Box, Scout, How It Works (full-screen scroll story), PDF, ?demo=1 rebuilt to match
+- [x] Black Box, Scout, How It Works rebuilt
+- [ ] PDF and ?demo=1 rebuilt to match
+- [ ] Scout: insights across all teams (league.json is built, not yet shown)
 - [ ] Polish rounds x3 at 1440x760, 1395x760, 1512x827, 1920x970, 2560x1300, incl. mid-animation
 - [ ] Fresh-eyes test on every page
 - [ ] Break it: every map, thin teams, odd routes, odd smokes, resizing, keyboard, reduced motion

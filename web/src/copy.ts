@@ -92,6 +92,32 @@ export const copy = {
     castFrom: "Marks show where the player stood, not where it landed.",
   },
 
+  how: {
+    steps: [
+      "We never gave this app a map.",
+      "One real fight. These two spots can see each other.",
+      "Thousands of fights later, the corridors start to glow.",
+      "That glow becomes the map.",
+      "Now draw an attack.",
+      "Play it against one round G2 really defended. One of them spots you.",
+      "Then against every round they played. The orange marks are where they spot you.",
+      "Hundreds of other routes look for a better way through.",
+      "",
+      "",
+    ],
+    cantReact: "The recorded players can't react to you, so each round stops at the first sighting.",
+    proofLine: (from: number, to: number) => `On rounds it had never seen, the better routes got ${to}% of the way. The pros' routes got ${from}%.`,
+    proofSmall: (rounds: string, teams: number) => `${rounds} newer rounds from ${teams} teams, none used to pick the routes.`,
+    try: "Try it in the Lab",
+    credits: "Credits",
+    creditsText: [
+      "Match data provided by GRID.",
+      "Place names and the optional minimap come from valorant-api.com, a community API.",
+      "Not endorsed by Riot Games, Cloud9 or JetBrains. VALORANT is a trademark of Riot Games, Inc.",
+    ],
+    scroll: "Scroll",
+  },
+
   tools: {
     draw: "Draw",
     smoke: "Smoke",

@@ -1,269 +1,379 @@
 import { useEffect, useRef, useState } from "react";
-import { DATA_ROOT, loadMap } from "../engine/load";
-import type { MapData } from "../engine/types";
-import { classifyRings, roundedRingPath, screenRing } from "../render/island";
+import { attackerCells, simulate } from "../engine/contact";
+import { DATA_ROOT, loadMapCached, loadTeam } from "../engine/load";
+import { distances, progressOf } from "../engine/progress";
+import { buildPath, STEP, timeRoute, Walker } from "../engine/route";
+import type { MapData, RoundResult, TeamData } from "../engine/types";
+import { drawIsland, type IslandLayer } from "../render/island";
+import { Sky } from "../render/sky";
 import { mapBounds, View } from "../render/view";
+import { drawAttacker, drawDefender, SPOT, GOLD } from "../lab/stage";
+import { defenderPos } from "../lab/danger";
+import { straighten } from "../lab/store";
+import { copy } from "../copy";
 import { Header } from "../ui/Header";
-import { SkyBackdrop } from "../ui/SkyBackdrop";
 
-interface Calib {
-  lo: number;
-  hi: number;
-  n: number;
-  fight6: number;
-  death6: number;
-}
-interface MapEval {
-  cut: string;
-  trainRounds: number;
-  testRounds: number;
-  trainShots: number;
-  exposureHours: number;
-  testDuels: number;
-  testOtherPairs: number;
-  auc: number;
-  duelRecall: number;
-  otherPairsVisible: number;
-  earlyRisk: number;
-  calibration: Calib[];
-  winCheck: { rounds: number; top: { n: number; diedBy30: number; attackWin: number }; rest: { n: number; diedBy30: number; attackWin: number } };
-  rounds: number;
-  games: number;
-  kills: number;
-  killLines?: number[][];
-}
-interface HowData {
-  maps: Record<string, MapEval>;
-}
-interface SearchEval {
-  summary: { routes: number; opponents: number; tests: number; unseenRounds: number; original: number; best: number; average: number; improved: number; worse: number };
-}
+const STEPS = 10;
+const clamp = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const ease = (u: number) => u * u * (3 - 2 * u);
 
-const pct = (x: number) => `${Math.round(x * 100)}%`;
+interface Scene {
+  map: MapData;
+  team: TeamData;
+  lines: number[][];
+  route: { pos: Float32Array; steps: number; xy: Float64Array; dist: Float64Array; length: number };
+  results: RoundResult[];
+  focus: number; // the one round that spots you in step 6
+  swarm: { xy: Float64Array; share: number }[];
+  best: number;
+  proof: { from: number; to: number; rounds: number; teams: number } | null;
+}
 
 export function How() {
-  const [how, setHow] = useState<HowData | null>(null);
-  const [search, setSearch] = useState<SearchEval | null>(null);
-  const [bb, setBb] = useState<{ summary?: { moments: { lo: number; hi: number; n: number; kill6: number }[] } } | null>(null);
-  const [map, setMap] = useState<MapData | null>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const [scene, setScene] = useState<Scene | null>(null);
+  const [step, setStep] = useState(0);
+  const [credits, setCredits] = useState(false);
+  const progress = useRef(0);
+
+  // load everything the story needs: Haven, G2's rounds, the kill lines and the test results
   useEffect(() => {
-    fetch(`${DATA_ROOT}/how.json`).then((r) => (r.ok ? r.json() : null)).then(setHow).catch(() => setHow(null));
-    fetch(`${DATA_ROOT}/search-eval.json`).then((r) => (r.ok ? r.json() : null)).then(setSearch).catch(() => setSearch(null));
-    fetch(`${DATA_ROOT}/blackbox.json`).then((r) => (r.ok ? r.json() : null)).then(setBb).catch(() => setBb(null));
-    loadMap("haven").then(setMap).catch(() => setMap(null));
-  }, []);
-  const h = how?.maps.haven;
-  const all = how ? Object.entries(how.maps) : [];
-  return (
-    <div className="page">
-      <SkyBackdrop altitude={0.82} />
-      <Header page="how" />
-      <main className="page-main how">
-        <section className="how-hero">
-          <div className="how-hero-text">
-            <h1 className="wide">The app was never given a map.</h1>
-            <p className="lede">
-              It learned who can see whom from {map ? map.sight.shots.toLocaleString() : "thousands of"} real shots and kills on Haven. Every line on the right is one of them, drawn from
-              the shooter to the player they hit. Draw enough of them and the corridors appear.
-            </p>
-          </div>
-          {map && h?.killLines && <KillLines map={map} lines={h.killLines} grid={(h as unknown as { grid: { x0: number; y0: number } }).grid} />}
-        </section>
-
-        <section className="how-steps">
-          <h2 className="wide">How a crash test works</h2>
-          <ol>
-            <li>
-              <b>Ground.</b> Wherever pro players have stood is walkable. That cloud of positions becomes the island's outline, and the bomb sites come from
-              where the spike was planted.
-            </li>
-            <li>
-              <b>Sightlines.</b> The ground is split into 1.5 m squares. Two squares can see each other if real fights happened between them, and if
-              opponents who stood there usually fought. Pairs where players often stood together without a fight, like the two spawns at the start of a
-              round, don't count.
-            </li>
-            <li>
-              <b>Rehearsal.</b> Your route runs through every round the opponent really defended on that map, all at once. Every quarter second, if a
-              living defender could see you, that round crashes. Recorded defenders can't react to you, so each round stops at first contact.
-            </li>
-          </ol>
-        </section>
-
-        <section className="how-results">
-          <h2 className="wide">Tested on matches it never saw</h2>
-          <p className="lede small">
-            Every number below was learned on older matches and measured on newer ones.
-          </p>
-          <div className="result-grid">
-            {all.map(([name, m]) => (
-              <div className="result" key={name}>
-                <div className="result-map">{name.charAt(0).toUpperCase() + name.slice(1)}</div>
-                <div className="result-big wide">{m.auc.toFixed(2)}</div>
-                <p>
-                  Given a real duel and another pair of opponents at the same moment, the model rates the duel as more visible {pct(m.auc)} of the time
-                  (0.5 is guessing). {m.testDuels.toLocaleString()} duels in {m.testRounds.toLocaleString()} rounds after {m.cut}.
-                </p>
-                <p className="dim">Real duels covered by a learned sightline: {pct(m.duelRecall)}.</p>
-              </div>
-            ))}
-          </div>
-          {h && (
-            <div className="calib">
-              <h3>Does a risky moment really lead to a fight? (Haven)</h3>
-              <p className="dim">
-                Haven, later matches. Every 2 s of every attacker until first contact: how many recorded rounds would have caught that spot at that time,
-                and whether that player was really in a gunfight within the next 6 seconds.
-              </p>
-              <CalibChart rows={h.calibration} />
-            </div>
-          )}
-          {search && (
-            <div className="calib">
-              <h3>Does "Improve this attack" help on rounds it never saw?</h3>
-              <p>
-                {search.summary.routes} real pro routes against {search.summary.opponents} opponents, {search.summary.tests} searches. Each search picked its
-                winner on the opponent's older rounds. On their newer rounds, clean rounds went from <b>{pct(search.summary.original)}</b> to{" "}
-                <b>{pct(search.summary.best)}</b>. An average alternative scored {pct(search.summary.average)}. The winner did better than the original in{" "}
-                {search.summary.improved} searches and worse in {search.summary.worse}.
-              </p>
-            </div>
-          )}
-          {bb?.summary?.moments && (
-            <div className="calib">
-              <h3>Cloud9's real matches, using only what each opponent had shown before</h3>
-              <p className="dim">
-                Every 2 s of every real Cloud9 attack path until that player's first kill or death, rated against the opponent's earlier rounds only. Red: how
-                often that player was in a kill, either side, within the next 6 seconds.
-              </p>
-              <CalibChart rows={bb.summary.moments.map((m) => ({ lo: m.lo, hi: m.hi, n: m.n, fight6: m.kill6, death6: 0 }))} />
-            </div>
-          )}
-        </section>
-
-        <section className="how-limits">
-          <h2 className="wide">What it does not claim</h2>
-          <ul>
-            <li>
-              <b>It doesn't predict wins.</b>{" "}
-              {h
-                ? `In the riskiest quarter of Haven's later rounds, an attacker died in the first 30 s ${pct(h.winCheck.top.diedBy30)} of the time against ${pct(h.winCheck.rest.diedBy30)} for the rest, but attackers won ${pct(h.winCheck.top.attackWin)} against ${pct(h.winCheck.rest.attackWin)}.`
-                : ""}{" "}
-              It measures the chance of getting caught, not of winning.
-            </li>
-            <li>
-              <b>It doesn't predict what an opponent will do next.</b> It's a rehearsal against what they really did.
-            </li>
-            <li>
-              <b>Defenders can't react.</b> A recorded defender doesn't hear you, rotate or peek. That's why each round stops at first contact. Smokes are
-              modelled the same way: they block sight, and the recorded players never knew they were there.
-            </li>
-            <li>
-              <b>Position data has gaps.</b> GRID records where players are only when something happens. A defender counts as known only within 4 s of a
-              real position, so some contacts are missed.
-            </li>
-          </ul>
-        </section>
-        <footer className="credits">
-          Match data provided by GRID. Place names from the community callout list. Not endorsed by Riot Games, Cloud9 or JetBrains. Built for Sky's The
-          Limit 2026.
-        </footer>
-      </main>
-    </div>
-  );
-}
-
-function CalibChart({ rows }: { rows: Calib[] }) {
-  const max = Math.max(...rows.map((r) => r.fight6), 0.01);
-  return (
-    <div className="calib-chart" role="img" aria-label={rows.map((r) => `${pct(r.lo)} to ${pct(r.hi)} risk: ${pct(r.fight6)} fought within 6 seconds`).join("; ")}>
-      {rows.map((r) => {
-        const blocks = Math.round((r.fight6 / max) * 14);
-        const thin = r.n < 100;
-        return (
-          <div className={`calib-col${thin ? " thin" : ""}`} key={r.lo}>
-            <div className="calib-val wide">{pct(r.fight6)}</div>
-            <div className="calib-stack">
-              {Array.from({ length: blocks }, (_, i) => (
-                <i key={i} />
-              ))}
-            </div>
-            <div className="calib-label">
-              {pct(r.lo)}–{pct(r.hi)}
-              <span className="dim mono">{r.n.toLocaleString()} moments{thin ? " · too few to trust" : ""}</span>
-            </div>
-          </div>
-        );
-      })}
-      <div className="calib-axis">risk the engine gave that moment →</div>
-    </div>
-  );
-}
-
-function KillLines({ map, lines, grid }: { map: MapData; lines: number[][]; grid: { x0: number; y0: number } }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const [run, setRun] = useState(0);
-  useEffect(() => {
-    void grid;
-    const c = ref.current!;
-    const ctx = c.getContext("2d")!;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const w = c.clientWidth;
-    const hh = c.clientHeight;
-    c.width = Math.round(w * dpr);
-    c.height = Math.round(hh * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const view = new View(map.transform, { x: 0, y: 0, w, h: hh }, mapBounds(map), 0.05);
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-    const { outer, holes } = classifyRings(map);
-    const rings = [...outer, ...holes].map((i) => screenRing(view, map.outline[i]));
-    const total = lines.length;
-    const dur = reduced ? 0.01 : 6.5;
-    let raf = 0;
-    let start = 0;
-    let drawn = 0;
-    ctx.clearRect(0, 0, w, hh);
-    const frame = (now: number) => {
-      if (!start) start = now;
-      const t = (now - start) / 1000;
-      const target = Math.min(total, Math.floor(total * Math.pow(Math.min(1, t / dur), 1.6)));
-      ctx.globalCompositeOperation = "lighter";
-      ctx.lineWidth = 1;
-      for (; drawn < target; drawn++) {
-        const [ax, ay, bx, by] = lines[drawn];
-        const [px, py] = view.toScreen(ax, ay);
-        const [qx, qy] = view.toScreen(bx, by);
-        ctx.strokeStyle = "rgba(150, 200, 255, 0.07)";
-        ctx.beginPath();
-        ctx.moveTo(px, py);
-        ctx.lineTo(qx, qy);
-        ctx.stroke();
-        ctx.fillStyle = "rgba(255, 120, 90, 0.18)";
-        ctx.fillRect(qx - 0.75, qy - 0.75, 1.5, 1.5);
-      }
-      ctx.globalCompositeOperation = "source-over";
-      // the learned outline traces in after the lines
-      const o = Math.max(0, Math.min(1, (t - dur * 0.85) / 1.6));
-      if (o > 0 && o <= 1) {
-        ctx.save();
-        ctx.strokeStyle = `rgba(255,255,255,${0.08 + o * 0.08})`;
-        ctx.lineWidth = 1.4;
-        for (const r of rings) {
-          const p = new Path2D();
-          roundedRingPath(p, r, 2);
-          ctx.stroke(p);
+    let alive = true;
+    (async () => {
+      const [map, how, se] = await Promise.all([
+        loadMapCached("haven"),
+        fetch(`${DATA_ROOT}/how.json`).then((r) => (r.ok ? r.json() : null)),
+        fetch(`${DATA_ROOT}/search-eval.json`).then((r) => (r.ok ? r.json() : null)),
+      ]);
+      const team = await loadTeam(map, "96");
+      const w = new Walker(map);
+      const preset = straighten(map.presets[0]);
+      const path = buildPath(w, preset);
+      const timed = timeRoute(path, preset);
+      const dist = distances(timed.pos, timed.steps);
+      const include = new Uint8Array(team.rounds.length).fill(1);
+      const sim = { pos: timed.pos, steps: timed.steps, cells: attackerCells(map, timed.pos, timed.steps), end: timed.end };
+      const { results } = simulate(map, team, include, [sim], []);
+      const res = results.map((r) => ({ ...r }));
+      // the round for step 6: one that spots you halfway, so there's something to see first
+      let focus = 0;
+      let bestGap = Infinity;
+      res.forEach((r, i) => {
+        if (r.outcome !== "crash") return;
+        const d = dist[Math.min(dist.length - 1, r.step)] / dist[dist.length - 1];
+        if (Math.abs(d - 0.45) < bestGap) {
+          bestGap = Math.abs(d - 0.45);
+          focus = i;
         }
+      });
+      // the swarm: real pro routes to the same site, each stopping where it's usually spotted
+      const swarm = map.library
+        .filter((l) => l.site === map.presets[0].site)
+        .slice(0, 90)
+        .map((l) => {
+          const r = straighten(l);
+          const p = buildPath(w, r);
+          const t = timeRoute(p, r);
+          const s = { pos: t.pos, steps: t.steps, cells: attackerCells(map, t.pos, t.steps), end: t.end };
+          const d = distances(t.pos, t.steps);
+          const pr = progressOf(simulate(map, team, include, [s], []).results, include, d, d[t.steps - 1]);
+          return { xy: p.xy, share: pr.share };
+        });
+      const best = swarm.reduce((b, s, i) => (s.share > swarm[b].share ? i : b), 0);
+      const lines = (how?.maps?.haven?.killLines as number[][] | undefined) ?? [];
+      const proof = se?.summary ? { from: se.summary.original, to: se.summary.best, rounds: se.summary.unseenRounds, teams: se.summary.opponents } : null;
+      if (alive)
+        setScene({
+          map,
+          team,
+          lines,
+          route: { pos: timed.pos, steps: timed.steps, xy: path.xy, dist, length: dist[dist.length - 1] },
+          results: res,
+          focus,
+          swarm,
+          best,
+          proof,
+        });
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // scroll position -> story progress (0..STEPS-1, continuous)
+  useEffect(() => {
+    const el = scroller.current!;
+    const on = () => {
+      const p = el.scrollTop / Math.max(1, el.clientHeight);
+      progress.current = p;
+      setStep(Math.min(STEPS - 1, Math.round(p)));
+    };
+    el.addEventListener("scroll", on, { passive: true });
+    return () => el.removeEventListener("scroll", on);
+  }, []);
+
+  // the fixed canvas: everything is a function of progress, so scrolling back plays it backwards
+  useEffect(() => {
+    if (!scene) return;
+    const c = canvas.current!;
+    const ctx = c.getContext("2d")!;
+    const sky = new Sky();
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    let island: IslandLayer | null = null;
+    let view: View | null = null;
+    let w = 0;
+    let h = 0;
+    let dpr = 1;
+    const size = () => {
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      w = c.clientWidth;
+      h = c.clientHeight;
+      c.width = Math.round(w * dpr);
+      c.height = Math.round(h * dpr);
+      sky.resize(w, h);
+      sky.cloudClip = { x: 0, y: 0, w, h: h * 0.18 };
+      const rect = w > 1100 ? { x: w * 0.36, y: 70, w: w * 0.6, h: h - 110 } : { x: 10, y: 70, w: w - 20, h: h * 0.62 };
+      view = new View(scene.map.transform, rect, mapBounds(scene.map), 0.02);
+      island = drawIsland(scene.map, view, w, h, dpr);
+    };
+    size();
+    window.addEventListener("resize", size);
+    let raf = 0;
+    let shown = 0;
+    let t = 0;
+    let last = 0;
+    const frame = (now: number) => {
+      raf = requestAnimationFrame(frame);
+      const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016);
+      last = now;
+      t += dt;
+      // ease the drawn progress toward the scroll position for smooth motion both ways
+      shown += (progress.current - shown) * (reduced ? 1 : Math.min(1, dt * 6));
+      // each step's picture is centred on its own scroll position
+      const p = shown + 0.5;
+      const v = view!;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const night = clamp(1 - (p - 2.6) / 1.2);
+      sky.draw(ctx, 0.35 + night * 0.65, t, reduced);
+      ctx.fillStyle = `rgba(3, 8, 30, ${night * 0.55})`;
+      ctx.fillRect(0, 0, w, h);
+
+      // 2-3: kill lines, one, then a hundred, then all of them
+      const n = p < 1 ? 0 : p < 2 ? 1 : Math.floor(Math.pow(clamp(p - 2), 1.8) * scene.lines.length) + 1;
+      const glow = clamp(1 - (p - 3.2) / 0.8);
+      if (n > 0 && glow > 0) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        const a = n <= 1 ? 0.9 : Math.max(0.05, 0.55 / Math.sqrt(n / 40));
+        ctx.strokeStyle = `rgba(150, 205, 255, ${a * glow})`;
+        ctx.lineWidth = n <= 1 ? 2.5 : 1;
+        ctx.beginPath();
+        for (let i = 0; i < Math.min(n, scene.lines.length); i++) {
+          const [ax, ay, bx, by] = scene.lines[i];
+          const [px, py] = v.toScreen(ax, ay);
+          const [qx, qy] = v.toScreen(bx, by);
+          ctx.moveTo(px, py);
+          ctx.lineTo(qx, qy);
+        }
+        ctx.stroke();
         ctx.restore();
+        if (n === 1) {
+          const [ax, ay, bx, by] = scene.lines[0];
+          const [px, py] = v.toScreen(ax, ay);
+          const [qx, qy] = v.toScreen(bx, by);
+          drawAttacker(ctx, px, py, Math.atan2(qx - px, -(qy - py)), 7);
+          drawDefender(ctx, qx, qy, 6, 1);
+        }
       }
-      if (t < dur + 2) raf = requestAnimationFrame(frame);
+      // 4: the glow hardens into the island
+      const isl = ease(clamp((p - 2.9) / 1.0));
+      if (isl > 0 && island) {
+        ctx.globalAlpha = isl;
+        ctx.drawImage(island.canvas as HTMLCanvasElement, 0, 0, w, h);
+        ctx.globalAlpha = 1;
+      }
+      const r = scene.route;
+      const routeAt = (k: number) => {
+        const kk = Math.max(0, Math.min(r.steps - 1, k));
+        return v.toScreen(r.pos[2 * kk], r.pos[2 * kk + 1]);
+      };
+      // 5: an attacker runs the route
+      if (p > 4 && p < 7.6) {
+        const u = clamp((p - 4) / 0.5);
+        const showTo = Math.floor(u * (r.steps - 1));
+        const fade = clamp(1 - (p - 7) / 0.6);
+        ctx.globalAlpha = fade;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.strokeStyle = "#FFFFFF";
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        for (let k = 0; k <= showTo; k++) {
+          const [x, y] = routeAt(k);
+          if (k) ctx.lineTo(x, y);
+          else ctx.moveTo(x, y);
+        }
+        ctx.stroke();
+        ctx.strokeStyle = "#0B1F4B";
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      // 6: one real round; one of its defenders spots you
+      if (p > 5 && p < 7.6) {
+        const u = clamp((p - 5) / 0.3);
+        const res = scene.results[scene.focus];
+        const kStop = res.step;
+        const k = Math.floor(u * kStop);
+        const tt = k * STEP;
+        for (let d = 0; d < 5; d++) {
+          const dp = defenderPos(scene.map, scene.team, scene.focus, d, tt);
+          if (!dp) continue;
+          const [x, y] = v.toScreen(dp[0], dp[1]);
+          drawDefender(ctx, x, y, 5, clamp(1 - (p - 6.5)));
+        }
+        const [ax, ay] = routeAt(k);
+        const [bx, by] = routeAt(k + 2);
+        if (u >= 1) {
+          const dp = defenderPos(scene.map, scene.team, scene.focus, res.defender, kStop * STEP);
+          if (dp) {
+            const [dx, dy] = v.toScreen(dp[0], dp[1]);
+            ctx.strokeStyle = SPOT;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.moveTo(dx, dy);
+            ctx.lineTo(ax, ay);
+            ctx.stroke();
+          }
+        }
+        drawAttacker(ctx, ax, ay, Math.atan2(bx - ax, -(by - ay)), 8, u >= 1 ? SPOT : "#0B1F4B");
+      } else if (p > 4 && p <= 5) {
+        const u = clamp((p - 4) / 0.5);
+        const k = Math.floor(u * (r.steps - 1));
+        const [ax, ay] = routeAt(k);
+        const [bx, by] = routeAt(k + 2);
+        drawAttacker(ctx, ax, ay, Math.atan2(bx - ax, -(by - ay)), 8);
+      }
+      // 7: every round; the orange marks build up
+      if (p > 6 && p < 8.6) {
+        const u = clamp((p - 6) / 0.5);
+        const fade = clamp(1 - (p - 8) / 0.6);
+        ctx.fillStyle = `rgba(255, 106, 31, ${0.75 * fade})`;
+        scene.results.forEach((res, i) => {
+          if (res.outcome !== "crash" || res.step > u * (r.steps - 1)) return;
+          const [x, y] = routeAt(res.step);
+          ctx.beginPath();
+          ctx.arc(x + (((i * 7919) % 11) - 5) * 0.8, y + (((i * 104729) % 11) - 5) * 0.8, 3.4, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+      // 8: the swarm finds a better way
+      if (p > 7 && p < 9.6) {
+        const u = clamp((p - 7) / 0.6);
+        const fade = clamp(1 - (p - 9) / 0.6);
+        scene.swarm.forEach((s, i) => {
+          const pts: [number, number][] = [];
+          for (let k = 0; k < s.xy.length; k += 2) pts.push(v.toScreen(s.xy[k], s.xy[k + 1]));
+          let total = 0;
+          for (let k = 1; k < pts.length; k++) total += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
+          const win = i === scene.best;
+          const stop = win ? total : total * Math.max(0.05, s.share);
+          let d = Math.min(stop, total * u);
+          ctx.strokeStyle = win ? GOLD : `rgba(30, 70, 160, ${0.4 * fade})`;
+          ctx.lineWidth = win ? 5 : 1.5;
+          ctx.globalAlpha = win ? fade : 1;
+          ctx.beginPath();
+          ctx.moveTo(pts[0][0], pts[0][1]);
+          let acc = 0;
+          let hx = pts[0][0];
+          let hy = pts[0][1];
+          for (let k = 1; k < pts.length; k++) {
+            const seg = Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
+            if (acc + seg >= d) {
+              const f = seg ? (d - acc) / seg : 0;
+              hx = pts[k - 1][0] + (pts[k][0] - pts[k - 1][0]) * f;
+              hy = pts[k - 1][1] + (pts[k][1] - pts[k - 1][1]) * f;
+              ctx.lineTo(hx, hy);
+              break;
+            }
+            ctx.lineTo(pts[k][0], pts[k][1]);
+            acc += seg;
+            hx = pts[k][0];
+            hy = pts[k][1];
+          }
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+          if (win) drawAttacker(ctx, hx, hy, 0, 7);
+          else {
+            ctx.beginPath();
+            ctx.arc(hx, hy, 2.6, 0, Math.PI * 2);
+            ctx.fillStyle = d >= stop - 0.5 && u > 0.2 ? SPOT : "#0B1F4B";
+            ctx.globalAlpha = fade;
+            ctx.fill();
+            ctx.globalAlpha = 1;
+          }
+          void d;
+          d = 0;
+        });
+      }
     };
     raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
-  }, [map, lines, run, grid]);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", size);
+    };
+  }, [scene]);
+
+  const proof = scene?.proof;
   return (
-    <div className="killlines">
-      <canvas ref={ref} role="img" aria-label="Thousands of real kill lines on Haven gradually revealing the map's corridors" />
-      <button className="btn small" onClick={() => setRun((x) => x + 1)}>Replay</button>
-      <span className="killlines-note dim">{lines.length.toLocaleString()} of the real kill lines, positions only</span>
+    <div className="how2">
+      <canvas ref={canvas} className="how2-canvas" aria-hidden="true" />
+      <Header page="how" />
+      <div className="how2-scroll" ref={scroller}>
+        {Array.from({ length: STEPS }, (_, i) => (
+          <section key={i} className={`how2-step${i === step ? " on" : ""}`} aria-current={i === step ? "step" : undefined}>
+            {i < 8 && copy.how.steps[i] && <h2 className="how2-line wide">{copy.how.steps[i]}</h2>}
+            {i === 5 && <p className="how2-small">{copy.how.cantReact}</p>}
+            {i === 8 && proof && (
+              <div className="proof">
+                <div className="proof-row">
+                  <span className="proof-n wide">{Math.round(proof.from * 100)}%</span>
+                  <span className="proof-track">
+                    <i style={{ width: `${proof.from * 100}%` }} />
+                  </span>
+                </div>
+                <div className="proof-row best">
+                  <span className="proof-n wide">{Math.round(proof.to * 100)}%</span>
+                  <span className="proof-track">
+                    <i style={{ width: `${proof.to * 100}%` }} />
+                  </span>
+                </div>
+                <h2 className="how2-line wide">{copy.how.proofLine(Math.round(proof.from * 100), Math.round(proof.to * 100))}</h2>
+                <p className="how2-small">{copy.how.proofSmall(proof.rounds.toLocaleString(), proof.teams)}</p>
+              </div>
+            )}
+            {i === 9 && (
+              <div className="how2-end">
+                <a className="btn primary big" href="#/lab">
+                  {copy.how.try}
+                </a>
+                <button className="linkish" onClick={() => setCredits(!credits)}>
+                  {copy.how.credits}
+                </button>
+                {credits && (
+                  <div className="credits2">
+                    {copy.how.creditsText.map((c) => (
+                      <p key={c}>{c}</p>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            {i === 0 && <span className="how2-hint">{copy.how.scroll}</span>}
+          </section>
+        ))}
+      </div>
     </div>
   );
 }
