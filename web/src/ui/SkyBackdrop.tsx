@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { Sky } from "../render/sky";
 
 /** The animated sky behind the non-Lab pages. */
-export function SkyBackdrop({ altitude = 0.35 }: { altitude?: number }) {
+export function SkyBackdrop({ altitude = 0.35, cloudsLeftOf = 1 }: { altitude?: number; cloudsLeftOf?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const alt = useRef(altitude);
   alt.current = altitude;
@@ -20,6 +20,7 @@ export function SkyBackdrop({ altitude = 0.35 }: { altitude?: number }) {
       c.height = Math.round(c.clientHeight * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       sky.resize(c.clientWidth, c.clientHeight);
+      sky.cloudClip = { x: 0, y: 64, w: c.clientWidth * cloudsLeftOf, h: c.clientHeight - 64 };
     };
     size();
     const frame = (now: number) => {

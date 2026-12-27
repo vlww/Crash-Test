@@ -15,7 +15,7 @@ export function IslandCanvas({ map, draw, animate = true, labels = true, classNa
   map: MapData;
   draw?: IslandDraw;
   animate?: boolean;
-  labels?: boolean;
+  labels?: boolean | "sites";
   className?: string;
   onClickWorld?: (x: number, y: number, px: number, py: number) => void;
   ariaLabel: string;
@@ -61,7 +61,7 @@ export function IslandCanvas({ map, draw, animate = true, labels = true, classNa
           ctx.fillText(s.letter, x, y);
         }
         ctx.font = `600 10.5px "Archivo Variable", sans-serif`;
-        for (const co of map.callouts) {
+        for (const co of labels === "sites" ? [] : map.callouts) {
           if (co.region === "Site") continue;
           const [x, y] = view.toScreen(co.x, co.y);
           const label = co.super === "Attacker Side" ? "Attacker spawn" : co.super === "Defender Side" ? "Defender spawn" : co.region;

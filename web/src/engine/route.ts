@@ -29,7 +29,8 @@ export class Walker {
     this.x0 = map.grid.x0;
     this.y0 = map.grid.y0;
     this.f = map.grid.fine;
-    this.mask = map.fineMask;
+    // route only where the floor is walkable AND drawn as floor, so routes never cross a drawn wall
+    this.mask = drawnFloor(map);
     const n = this.nx * this.ny;
     this.g = new Float64Array(n);
     this.prev = new Int32Array(n);
@@ -223,6 +224,40 @@ export class Walker {
   }
 }
 
+/** Fine cells that are walkable and inside the drawn island (outer rings minus wall blocks), even-odd scanline. */
+export function drawnFloor(map: MapData): Uint8Array {
+  const { nx, ny, x0, y0, fine } = map.grid;
+  const out = new Uint8Array(nx * ny);
+  const edges: number[] = [];
+  for (const ring of map.outline) {
+    for (let k = 0; k < ring.length; k++) {
+      const [ax, ay] = ring[k];
+      const [bx, by] = ring[(k + 1) % ring.length];
+      edges.push(ax, ay, bx, by);
+    }
+  }
+  const ys: number[] = [];
+  for (let i = 0; i < nx; i++) {
+    const x = x0 + (i + 0.5) * fine;
+    ys.length = 0;
+    for (let e = 0; e < edges.length; e += 4) {
+      const ax = edges[e];
+      const bx = edges[e + 2];
+      if ((ax <= x) === (bx <= x)) continue;
+      const ay = edges[e + 1];
+      const by = edges[e + 3];
+      ys.push(ay + ((x - ax) * (by - ay)) / (bx - ax));
+    }
+    ys.sort((a, b) => a - b);
+    for (let q = 0; q + 1 < ys.length; q += 2) {
+      const j0 = Math.max(0, Math.ceil((ys[q] - y0) / fine - 0.5));
+      const j1 = Math.min(ny - 1, Math.floor((ys[q + 1] - y0) / fine - 0.5));
+      for (let j = j0; j <= j1; j++) out[i * ny + j] = map.fineMask[i * ny + j];
+    }
+  }
+  return out;
+}
+
 /** Chamfer distance (in cells, capped) from each walkable cell to the nearest non-walkable one. */
 function clearanceMap(mask: Uint8Array, nx: number, ny: number, cap: number): Uint8Array {
   const d = new Uint8Array(nx * ny);
@@ -316,7 +351,8 @@ export interface BuiltPath {
 
 export function buildPath(w: Walker, route: Route): BuiltPath {
   const pts = route.points.map((p) => {
-    const [x, y] = w.roomySnap(p.x, p.y);
+    const [sx, sy] = w.walkable(p.x, p.y) ? [p.x, p.y] : w.snap(p.x, p.y);
+    const [x, y] = w.roomySnap(sx, sy);
     return { ...p, x, y };
   });
   const xy: number[] = [];

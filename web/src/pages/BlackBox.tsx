@@ -1,320 +1,317 @@
-import { useEffect, useMemo, useState } from "react";
-import { DATA_ROOT, loadMap } from "../engine/load";
-import type { MapData, Route } from "../engine/types";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { DATA_ROOT, loadMapCached } from "../engine/load";
+import type { MapData, TeamInfo } from "../engine/types";
 import { lab } from "../lab/store";
+import { drawAttacker, SPOT, INK } from "../lab/stage";
+import { copy } from "../copy";
 import { Header } from "../ui/Header";
 import { IslandCanvas } from "../ui/IslandCanvas";
 import { SkyBackdrop } from "../ui/SkyBackdrop";
+import { Dropdown, MapMenu, TeamMenu, cap } from "../ui/Sentence";
+import { shortName } from "../ui/teams";
 import type { View } from "../render/view";
+import { buildPath, Walker } from "../engine/route";
 
-interface BBAttacker {
+interface BBPlayer {
   name: string;
   agent: string;
-  clean: number;
-  tested: number;
-  caughtAt: string | null;
-  caughtT: number | null;
-  realFight: number | null;
+  share: number; // how far the earlier rounds expected this path to get, 0..1
+  spot: number; // callout index where it was usually spotted, -1 if never
+  fight: number | null; // share of the real path at the first kill involving this player
+  ft: number | null; // seconds into the round of that first kill
   died: number | null;
-  path: number[];
+  path: number[]; // x,y every second
 }
 interface BBRound {
   key: string;
-  map: string;
-  team: string;
-  opponent: string;
-  opponentId: string;
-  event: string;
   date: string;
+  opp: string;
+  oppId: string;
+  event: string;
   n: number;
   win: boolean;
   plant: string | null;
   prior: number;
-  attackers: BBAttacker[];
+  players: BBPlayer[];
 }
-interface BBVariation {
-  key: string;
-  player: string;
-  original: number;
-  best: number;
-  tested: number;
-  route: Route;
-}
-interface BBData {
-  summary: { paths: number; flagged: [number, number]; cleared: [number, number] };
+interface BBTeam {
+  team: string;
+  name: string;
+  paths: number;
+  spots: { place: string; x: number; y: number; n: number }[];
   rounds: BBRound[];
-  variations: BBVariation[];
-  minPrior: number;
+}
+interface BBIndex {
+  teams: { id: string; name: string; rounds: number; paths: number }[];
 }
 
-const pct = (x: number) => `${Math.round(x * 100)}%`;
-const fmtT = (t: number | null) => (t === null ? "–" : `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, "0")}`);
-const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-const riskColor = (c: number) => (c < 0.25 ? "#FF4B2B" : c < 0.6 ? "#F0A020" : "#2E9BFF");
+const BLUE = "#2E86F0";
+const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
 export function BlackBox() {
-  const [data, setData] = useState<BBData | null>(null);
-  const [missing, setMissing] = useState(false);
-  const [team, setTeam] = useState("Cloud9 GC");
   const [mapName, setMapName] = useState("lotus");
+  const [teamId, setTeamId] = useState("79"); // Cloud9
   const [map, setMap] = useState<MapData | null>(null);
+  const [index, setIndex] = useState<BBIndex | null>(null);
+  const [data, setData] = useState<BBTeam | null>(null);
   const [sel, setSel] = useState<string | null>(null);
+  const [missing, setMissing] = useState(false);
+
   useEffect(() => {
-    fetch(`${DATA_ROOT}/blackbox.json`).then((r) => (r.ok ? r.json() : Promise.reject())).then(setData).catch(() => setMissing(true));
-  }, []);
-  useEffect(() => {
-    loadMap(mapName).then(setMap);
-    setSel(null);
+    loadMapCached(mapName).then(setMap);
+    fetch(`${DATA_ROOT}/${mapName}/blackbox/index.json`)
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((ix: BBIndex) => {
+        setIndex(ix);
+        setMissing(false);
+        if (!ix.teams.find((t) => t.id === teamId)) setTeamId([...ix.teams].sort((a, b) => b.rounds - a.rounds)[0]?.id ?? teamId);
+      })
+      .catch(() => setMissing(true));
   }, [mapName]);
+  useEffect(() => {
+    setData(null);
+    setSel(null);
+    fetch(`${DATA_ROOT}/${mapName}/blackbox/${teamId}.json`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setData)
+      .catch(() => setData(null));
+  }, [mapName, teamId]);
 
-  const rounds = useMemo(() => (data ? data.rounds.filter((r) => r.team === team && r.map === mapName).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.n - b.n)) : []), [data, team, mapName]);
-  const matches = useMemo(() => {
-    const m = new Map<string, BBRound[]>();
-    for (const r of rounds) {
-      const k = `${r.date.slice(0, 10)} ${r.opponent}`;
-      m.set(k, [...(m.get(k) ?? []), r]);
-    }
-    return [...m.entries()];
-  }, [rounds]);
-  const paths = rounds.flatMap((r) => r.attackers.map((a) => ({ r, a })));
-  const spots = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const { a } of paths) if (a.caughtAt && a.clean < 0.5) m.set(a.caughtAt, (m.get(a.caughtAt) ?? 0) + 1);
-    return [...m.entries()].sort((x, y) => y[1] - x[1]);
-  }, [paths]);
-  const selRound = rounds.find((r) => r.key === sel) ?? null;
-  const flaggedFine = paths.filter(({ a }) => a.tested >= 15 && a.clean < 0.25 && (a.realFight === null || a.realFight > 30)).slice(0, 4);
-  const clearedBad = paths.filter(({ a }) => a.tested >= 15 && a.clean >= 0.6 && a.died !== null && a.died <= 20).slice(0, 4);
-  const counts = { maps: new Set(rounds.map((r) => r.key.split(":")[1])).size };
+  const allowed = useMemo(() => new Set(index?.teams.map((t) => t.id) ?? []), [index]);
+  const include = useMemo(() => (id: string) => allowed.has(id), [allowed]);
+  const info: TeamInfo | undefined = map?.teams.find((t) => t.id === teamId);
+  const name = info ? shortName(info) : shortName({ name: data?.name ?? "" });
+  const paths = data ? data.rounds.flatMap((r) => r.players) : [];
+  const spotted = data ? data.spots.reduce((a, s) => a + s.n, 0) : 0;
+  const top = data?.spots[0];
+  const dominant = !!top && top.n >= 3 && top.n >= 1.25 * (data?.spots[1]?.n ?? 0) && top.n >= 0.15 * spotted;
+  const round = data?.rounds.find((r) => r.key === sel) ?? null;
+  // real paths are sampled once a second; route them along the corridors so they never cross walls
+  const walker = useMemo(() => (map ? new Walker(map) : null), [map]);
+  const routed = useMemo(() => {
+    if (!round || !walker) return [];
+    return round.players.map((p) => {
+      const points = [];
+      for (let i = 0; i < p.path.length; i += 4) points.push({ x: p.path[i], y: p.path[i + 1], hold: 0 });
+      if (p.path.length >= 2) points.push({ x: p.path[p.path.length - 2], y: p.path[p.path.length - 1], hold: 0 });
+      return buildPath(walker, { leave: 0, points }).xy;
+    });
+  }, [round, walker]);
 
-  const draw = (ctx: CanvasRenderingContext2D, view: View) => {
-    if (!map) return;
-    if (!selRound) {
-      for (const [name, n] of spots) {
-        const c = map.callouts.find((q) => q.name === name);
-        if (!c) continue;
-        const [px, py] = view.toScreen(c.x, c.y);
-        const total = Math.max(1, paths.length);
-        const r = 6 + Math.sqrt(n / total) * 34;
-        ctx.fillStyle = "rgba(255,75,43,0.82)";
-        ctx.fillRect(px - r, py - r, r * 2, r * 2);
-        ctx.fillStyle = "#fff";
-        ctx.font = `800 12px "Archivo Variable", sans-serif`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(String(n), px, py);
-      }
+  const draw = (ctx: CanvasRenderingContext2D, view: View, t: number) => {
+    if (!data || !map) return;
+    if (!round) {
+      const max = Math.max(1, ...data.spots.map((s) => s.n));
+      data.spots.slice(0, 8).forEach((s, i) => {
+        const [x, y] = view.toScreen(s.x, s.y);
+        const r = 6 + Math.sqrt(s.n / max) * 22;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fillStyle = i === 0 && dominant ? "rgba(255,106,31,0.85)" : "rgba(255,106,31,0.42)";
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#FFFFFF";
+        ctx.stroke();
+        if (i < 3) {
+          const text = `${s.place}  ${s.n}`;
+          ctx.font = `700 12.5px "Archivo Variable", sans-serif`;
+          const tw = ctx.measureText(text).width + 14;
+          ctx.fillStyle = i === 0 && dominant ? "#FF6A1F" : "rgba(11,31,75,0.85)";
+          ctx.beginPath();
+          ctx.roundRect(x + r + 4, y - 11, tw, 22, 11);
+          ctx.fill();
+          ctx.fillStyle = "#FFFFFF";
+          ctx.textAlign = "left";
+          ctx.textBaseline = "middle";
+          ctx.fillText(text, x + r + 11, y + 0.5);
+        }
+      });
       return;
     }
-    for (const a of selRound.attackers) {
-      ctx.strokeStyle = "rgba(255,255,255,0.95)";
-      ctx.lineWidth = 6;
-      ctx.lineJoin = "round";
+    // replay: the five real paths, each drawn by an attacker dot
+    const phase = (t * 0.18) % 1.15;
+    round.players.forEach((p, pi) => {
+      const xy = routed[pi];
+      if (!xy) return;
       const pts: [number, number][] = [];
-      for (let i = 0; i < a.path.length; i += 2) pts.push(view.toScreen(a.path[i], a.path[i + 1]));
+      for (let i = 0; i < xy.length; i += 2) pts.push(view.toScreen(xy[i], xy[i + 1]));
+      if (pts.length < 2) return;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "rgba(255,255,255,0.9)";
+      ctx.lineWidth = 6;
       ctx.beginPath();
       pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
       ctx.stroke();
-      ctx.strokeStyle = riskColor(a.clean);
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = p.ft !== null && p.ft <= 20 ? SPOT : INK;
+      ctx.lineWidth = 2.5;
       ctx.stroke();
-      const [ex, ey] = pts[pts.length - 1];
-      ctx.fillStyle = "#0B1F4D";
-      ctx.font = `700 11px "Archivo Variable", sans-serif`;
-      ctx.textAlign = "left";
-      ctx.textBaseline = "middle";
-      ctx.strokeStyle = "rgba(251,248,241,0.95)";
-      ctx.lineWidth = 3;
-      ctx.strokeText(`${a.name} ${pct(a.clean)}`, ex + 7, ey);
-      ctx.fillText(`${a.name} ${pct(a.clean)}`, ex + 7, ey);
-      if (a.caughtAt && a.clean < 0.6) {
-        const c = map.callouts.find((q) => q.name === a.caughtAt);
-        if (c) {
-          const [cx, cy] = view.toScreen(c.x, c.y);
-          ctx.fillStyle = "#FF4B2B";
-          ctx.fillRect(cx - 4, cy - 4, 8, 8);
-        }
+      let total = 0;
+      for (let q = 1; q < pts.length; q++) total += Math.hypot(pts[q][0] - pts[q - 1][0], pts[q][1] - pts[q - 1][1]);
+      let d = Math.min(1, phase) * total;
+      let q = 1;
+      for (; q < pts.length; q++) {
+        const seg = Math.hypot(pts[q][0] - pts[q - 1][0], pts[q][1] - pts[q - 1][1]);
+        if (d <= seg) break;
+        d -= seg;
       }
-    }
-  };
-
-  const openInLab = (r: BBRound, a: BBAttacker) => {
-    const pts: Route["points"] = [];
-    for (let i = 0; i < a.path.length; i += 12) pts.push({ x: a.path[i], y: a.path[i + 1], hold: 0 });
-    pts.push({ x: a.path[a.path.length - 2], y: a.path[a.path.length - 1], hold: 0 });
-    lab.send({
-      map: r.map,
-      team: r.opponentId,
-      route: { leave: 0, points: pts },
-      filters: { before: { date: r.date, series: r.key.split(":")[0], label: `Only what ${r.opponent} showed before ${fmtDate(r.date)}` } },
+      q = Math.min(pts.length - 1, q);
+      const seg = Math.hypot(pts[q][0] - pts[q - 1][0], pts[q][1] - pts[q - 1][1]) || 1;
+      const ax = pts[q - 1][0] + ((pts[q][0] - pts[q - 1][0]) * d) / seg;
+      const ay = pts[q - 1][1] + ((pts[q][1] - pts[q - 1][1]) * d) / seg;
+      drawAttacker(ctx, ax, ay, Math.atan2(pts[q][0] - pts[q - 1][0], -(pts[q][1] - pts[q - 1][1])), 5.5);
+      if (p.spot >= 0) {
+        const c = map.callouts[p.spot];
+        const [cx, cy] = view.toScreen(c.x, c.y);
+        ctx.beginPath();
+        ctx.arc(cx, cy, 9, 0, Math.PI * 2);
+        ctx.strokeStyle = SPOT;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      }
     });
   };
 
   return (
-    <div className="page">
-      <SkyBackdrop altitude={0.6} />
+    <div className="page fixed">
+      <SkyBackdrop altitude={0.55} cloudsLeftOf={0.6} />
       <Header page="blackbox" />
-      <main className="page-main blackbox">
-        <div className="scout-title">
-          <h1 className="wide">Black Box</h1>
-          <p className="lede">
-            Cloud9's real attacks, replayed against only what each opponent had shown before that match. Where each player got caught, and what else was
-            open.
-          </p>
-          <div className="toolbar">
-            <div className="seg" role="group" aria-label="Team">
-              {["Cloud9 GC", "Cloud9"].map((t) => (
-                <button key={t} aria-pressed={team === t} onClick={() => { setTeam(t); setSel(null); }}>
-                  {t}
-                </button>
-              ))}
-            </div>
-            <div className="seg" role="group" aria-label="Map">
-              {["haven", "lotus", "pearl"].map((m) => (
-                <button key={m} aria-pressed={mapName === m} onClick={() => setMapName(m)}>
-                  {m.charAt(0).toUpperCase() + m.slice(1)}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-        {missing && <p>Black Box data isn't built yet. Run the Black Box task (see README).</p>}
-        {data && (
-          <div className="scout-grid">
-            <section className="scout-map">
-              {map && <IslandCanvas map={map} draw={draw} className="scout-canvas" ariaLabel={selRound ? "The five real attack paths of the selected round, colored by risk" : "Where Cloud9 attackers got caught most often"} />}
-              <p className="note">
-                {selRound ? (
-                  <>
-                    Each line is a real Cloud9 path until the player died, planted or 40 s passed. The percentage is how many of {selRound.opponent}'s{" "}
-                    {selRound.prior} earlier defending rounds it got through clean. <Legend />
-                  </>
-                ) : (
-                  <>Squares: where paths that were caught in more than half of the earlier rounds got caught most often. Pick a round to see its paths.</>
-                )}
-              </p>
-            </section>
-            <aside className="scout-side">
-              {rounds.length === 0 ? (
-                <p>
-                  No {team} attack rounds on {mapName} against an opponent with at least {data.minPrior} earlier defending rounds in the data.
-                </p>
-              ) : (
-                <>
-                  <div className="bb-summary">
-                    <span className="wide big">{rounds.length}</span> attack rounds on {counts.maps} maps,{" "}
-                    {paths.length} player paths
-                  </div>
-                  {spots.length > 0 && (() => {
-                    const half = Math.floor(rounds.length / 2);
-                    const count = (rr: BBRound[]) => rr.reduce((n, r) => n + r.attackers.filter((a) => a.caughtAt === spots[0][0] && a.clean < 0.5).length, 0);
-                    const paths = (rr: BBRound[]) => rr.reduce((n, r) => n + r.attackers.length, 0);
-                    const o = [count(rounds.slice(0, half)), paths(rounds.slice(0, half))];
-                    const nw = [count(rounds.slice(half)), paths(rounds.slice(half))];
-                    return (
-                      <div className="finding">
-                        <div className="finding-text">
-                          {team}'s attack paths on {mapName.charAt(0).toUpperCase() + mapName.slice(1)} got caught most at {spots[0][0]}
-                        </div>
-                        <div className="evidence">
-                          <span className="wide big">{Math.round((spots[0][1] / Math.max(1, paths(rounds))) * 100)}%</span>
-                          <span>{spots[0][1]} of {paths(rounds)} paths{spots[1] && <> · next: {spots[1][0]} ({spots[1][1]})</>}</span>
-                        </div>
-                        <div className="checks">
-                          <span className={o[1] && nw[1] && nw[0] / nw[1] >= 0.6 * (o[0] / o[1]) ? "ok" : "warn"}>
-                            Older matches: {o[0]} of {o[1]} · newer: {nw[0]} of {nw[1]}
-                          </span>
-                          {rounds.length < 20 && <span className="warn">Small sample</span>}
-                        </div>
-                      </div>
-                    );
-                  })()}
-                  {selRound && (
-                    <div className="card">
-                      <div className="card-kicker">
-                        Round {selRound.n} vs {selRound.opponent} · {fmtDate(selRound.date)} · {selRound.win ? "won" : "lost"}
-                        {selRound.plant ? `, planted ${selRound.plant}` : ""}
-                      </div>
-                      <table className="compare small">
-                        <tbody>
-                          {selRound.attackers.map((a) => {
-                            const v = data.variations.find((x) => x.key === selRound.key && x.player === a.name);
-                            return (
-                              <tr key={a.name}>
-                                <td>
-                                  <b>{a.name}</b> <span className="dim">{a.agent}</span>
-                                  <div className="dim small">
-                                    {a.caughtAt && a.clean < 0.6 ? `caught most at ${a.caughtAt}, around ${fmtT(a.caughtT)}` : "rarely caught"}
-                                    {" · "}
-                                    {a.realFight !== null ? `real first fight at ${fmtT(a.realFight)}` : "no fight in the data"}
-                                    {v && v.best > v.original && <> · a variation went {pct(v.original)} → {pct(v.best)} on the same earlier rounds</>}
-                                  </div>
-                                </td>
-                                <td className="num" style={{ color: riskColor(a.clean) }}>{pct(a.clean)}</td>
-                                <td>
-                                  <button className="btn small" onClick={() => openInLab(selRound, a)}>Lab →</button>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                  <h3 style={{ marginTop: 20 }}>Rounds</h3>
-                  <div className="bb-list">
-                    {matches.map(([k, rs]) => (
-                      <div key={k} className="bb-match">
-                        <div className="bb-match-head">
-                          {fmtDate(rs[0].date)} vs <b>{rs[0].opponent}</b> <span className="dim">· {rs[0].event}</span>
-                        </div>
-                        <div className="bb-rounds">
-                          {rs.map((r) => (
-                            <button key={r.key} className="bb-round" aria-pressed={sel === r.key} onClick={() => setSel(sel === r.key ? null : r.key)} title={`Round ${r.n}: ${r.win ? "won" : "lost"}`}>
-                              <span className="mono">{r.n}</span>
-                              <span className="bb-bars" aria-hidden="true">
-                                {r.attackers.map((a) => (
-                                  <i key={a.name} style={{ height: `${8 + a.clean * 18}px`, background: riskColor(a.clean) }} />
-                                ))}
-                              </span>
-                              <span className={r.win ? "w" : "l"}>{r.win ? "W" : "L"}</span>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                  <h3 style={{ marginTop: 20 }}>Where the engine was wrong</h3>
-                  <p className="dim">Honest misses, so you know how far to trust it.</p>
-                  <ul className="misses">
-                    {flaggedFine.map(({ r, a }) => (
-                      <li key={r.key + a.name}>
-                        <b>Flagged, went fine:</b> {a.name}, round {r.n} vs {r.opponent} ({fmtDate(r.date)}): {pct(a.clean)} clean on earlier rounds, but no
-                        fight in the first 30 s.
-                      </li>
-                    ))}
-                    {clearedBad.map(({ r, a }) => (
-                      <li key={r.key + a.name + "c"}>
-                        <b>Cleared, went badly:</b> {a.name}, round {r.n} vs {r.opponent} ({fmtDate(r.date)}): {pct(a.clean)} clean on earlier rounds, died
-                        at {fmtT(a.died)}.
-                      </li>
-                    ))}
-                    {flaggedFine.length + clearedBad.length === 0 && <li className="dim">None on this map.</li>}
-                  </ul>
-                </>
+      <main className="split">
+        <section className="split-map">{map && <IslandCanvas map={map} draw={draw} labels="sites" className="split-canvas" ariaLabel="Where this team gets spotted" />}</section>
+        <section className="split-side">
+          {map && (
+            <p className="sentence sentence-small">
+              <span className="sw">{copy.bb.where}</span>{" "}
+              <Dropdown label="Team" size="small" value={name}>
+                {(close) => <TeamMenu map={map} current={teamId} close={close} include={include} onPick={setTeamId} />}
+              </Dropdown>{" "}
+              <span className="sw">{copy.bb.getSpotted}</span>{" "}
+              <Dropdown label="Map" size="small" value={cap(mapName)}>
+                {(close) => <MapMenu current={mapName} close={close} onPick={setMapName} />}
+              </Dropdown>
+              <span className="sw">{copy.bb.q}</span>
+            </p>
+          )}
+          {missing && <p className="lab-line">{copy.bb.none}</p>}
+          {data && (
+            <>
+              <div>
+                <h1 className="page-h wide">{dominant && top ? copy.bb.keeps(name, top.place) : copy.bb.spread(name)}</h1>
+                {dominant && top && <p className="lab-line">{copy.bb.howOften(top.n, paths.length)}</p>}
+              </div>
+              <Swarm data={data} />
+              <RoundStrip data={data} sel={sel} onSel={setSel} />
+              {round && (
+                <div className="lab-actions">
+                  <button
+                    className="btn primary"
+                    onClick={() => {
+                      const p = round.players[0];
+                      const pts = [];
+                      for (let i = 0; i < p.path.length; i += 8) pts.push({ x: p.path[i], y: p.path[i + 1], hold: 0 });
+                      pts.push({ x: p.path[p.path.length - 2], y: p.path[p.path.length - 1], hold: 0 });
+                      lab.send({
+                        map: mapName,
+                        team: round.oppId,
+                        route: { leave: 0, points: pts },
+                        launch: false,
+                        filters: { before: { date: round.date, series: round.key.split(":")[0], label: `Before ${fmtDay(round.date)}` } },
+                      });
+                    }}
+                  >
+                    {copy.bb.open}
+                  </button>
+                </div>
               )}
-            </aside>
-          </div>
-        )}
+            </>
+          )}
+        </section>
       </main>
     </div>
   );
 }
 
-function Legend() {
+/** Every real attack as a dot: across, how far the earlier rounds expected it to get; color, what really happened. */
+function Swarm({ data }: { data: BBTeam }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current!;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = c.clientWidth;
+    const h = c.clientHeight;
+    c.width = w * dpr;
+    c.height = h * dpr;
+    const ctx = c.getContext("2d")!;
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, w, h);
+    const ps = data.rounds.flatMap((r) => r.players);
+    const bins = 26;
+    const cols: boolean[][] = Array.from({ length: bins }, () => []);
+    for (const p of ps) cols[Math.min(bins - 1, Math.floor(p.share * bins))].push(p.ft !== null && p.ft <= 20);
+    const maxStack = Math.max(1, ...cols.map((col) => col.length));
+    const base = h - 24;
+    const colW = (w - 8) / bins;
+    const r = Math.min(4, colW * 0.3);
+    const cell = Math.min(r * 2.2, (base - 4) / maxStack);
+    cols.forEach((col, b) => {
+      col.sort((a, b2) => Number(a) - Number(b2));
+      col.forEach((early, i) => {
+        ctx.beginPath();
+        ctx.arc(4 + (b + 0.5) * ((w - 8) / bins), base - (i + 0.5) * cell, r, 0, Math.PI * 2);
+        ctx.fillStyle = early ? SPOT : BLUE;
+        ctx.fill();
+      });
+    });
+    ctx.fillStyle = "rgba(255,255,255,0.88)";
+    ctx.font = `600 12.5px "Archivo Variable", sans-serif`;
+    ctx.textBaseline = "top";
+    ctx.textAlign = "left";
+    ctx.fillText(copy.bb.leftAxis, 4, base + 7);
+    ctx.textAlign = "right";
+    ctx.fillText(copy.bb.rightAxis, w - 4, base + 7);
+  }, [data]);
   return (
-    <span className="legend-inline">
-      <i style={{ background: "#FF4B2B" }} /> under 25% clean <i style={{ background: "#F0A020" }} /> 25–60% <i style={{ background: "#2E9BFF" }} /> 60% or more
-    </span>
+    <figure className="swarm">
+      <figcaption>
+        <b>{copy.bb.chart}</b>
+        <span>
+          <i style={{ background: SPOT }} />
+          {copy.bb.early}
+        </span>
+        <span>
+          <i style={{ background: BLUE }} />
+          {copy.bb.far}
+        </span>
+      </figcaption>
+      <canvas ref={ref} role="img" aria-label="Real attacks placed by how far the tool expected them to get, colored by what happened" />
+    </figure>
+  );
+}
+
+/** One small bar per round, grouped by match: height = how far the earlier rounds expected the team to get. */
+function RoundStrip({ data, sel, onSel }: { data: BBTeam; sel: string | null; onSel: (k: string | null) => void }) {
+  const rounds = data.rounds.slice(-150);
+  let lastMatch = "";
+  return (
+    <div className="strip" role="listbox" aria-label={copy.bb.rounds}>
+      {rounds.map((r) => {
+        const match = `${r.date}${r.opp}`;
+        const gap = match !== lastMatch;
+        lastMatch = match;
+        const avg = r.players.reduce((a, p) => a + p.share, 0) / Math.max(1, r.players.length);
+        return (
+          <button
+            key={r.key}
+            role="option"
+            aria-selected={sel === r.key}
+            aria-label={copy.bb.roundTip(r.opp, fmtDay(r.date), r.n, r.win)}
+            className={`strip-bar${gap ? " gap" : ""}${r.win ? " win" : ""}`}
+            title={copy.bb.roundTip(r.opp, fmtDay(r.date), r.n, r.win)}
+            style={{ height: `${10 + avg * 40}px` }}
+            onClick={() => onSel(sel === r.key ? null : r.key)}
+          />
+        );
+      })}
+    </div>
   );
 }

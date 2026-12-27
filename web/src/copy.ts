@@ -51,6 +51,24 @@ export const copy = {
     watchRound: "Watch this round",
   },
 
+  bb: {
+    where: "Where does",
+    getSpotted: "get spotted on",
+    q: "?",
+    keeps: (team: string, place: string) => `${team} keeps getting spotted at ${place}.`,
+    spread: (team: string) => `${team} gets spotted in many places.`,
+    howOften: (n: number, total: number) => `${n} of ${total} attacks`,
+    chart: "Every dot is a real attack",
+    early: "In a fight in the first 20 seconds",
+    far: "No fight in the first 20 seconds",
+    leftAxis: "Expected to be spotted early",
+    rightAxis: "Expected to get far",
+    rounds: "Rounds",
+    roundTip: (opp: string, date: string, n: number, win: boolean) => `${date} vs ${opp}, round ${n}, ${win ? "won" : "lost"}`,
+    open: "Try it",
+    none: "Not enough attacks with earlier rounds to compare against.",
+  },
+
   tools: {
     draw: "Draw",
     smoke: "Smoke",
