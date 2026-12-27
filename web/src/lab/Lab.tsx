@@ -4,15 +4,21 @@ import { Stage, stageLayout } from "./stage";
 import { describeChange } from "./describe";
 import { copy } from "../copy";
 import { Header } from "../ui/Header";
-import { Picker } from "../ui/Picker";
 import { Icon, type IconName } from "../ui/Icon";
-import { shortName } from "../ui/teams";
-import type { Route } from "../engine/types";
+import { Dropdown, MapMenu, RouteMenu, TeamMenu, cap, type RouteChoice } from "../ui/Sentence";
+import { pickerTeams, shortName } from "../ui/teams";
+import type { Preset, Route } from "../engine/types";
 
 const DEFAULT_MAP = "haven";
 const DEFAULT_TEAM = "96"; // G2 Esports
 let opened = false;
 type Panel = "timing" | "filters" | "team" | null;
+
+/** "A site via Long" -> "A Long"; "B site via Mid Courtyard" -> "Mid Courtyard". */
+export function routeLabel(p: Pick<Preset, "title" | "site">): string {
+  const via = p.title.split(" via ")[1] ?? p.title;
+  return /^(Mid|A|B|C)\b/.test(via) ? via : `${p.site} ${via}`;
+}
 
 function returning(): boolean {
   try {
@@ -31,6 +37,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
   const [drawMode, setDrawMode] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [, setWave] = useState(0);
+  const [hasTools, setHasTools] = useState(returning());
   useSyncExternalStore(lab.subscribe, lab.getVersion);
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
@@ -43,11 +50,12 @@ export function Lab({ visible = true }: { visible?: boolean }) {
   useEffect(() => {
     const stage = new Stage(canvasRef.current!, lab);
     stageRef.current = stage;
-    stage.onFrame = (_alt, left, total) => {
-      if (countRef.current) countRef.current.textContent = copy.lab.flying(left, total);
+    stage.onFrame = (left) => {
+      if (countRef.current) countRef.current.textContent = String(left);
     };
     stage.onWave = (w) => setWave(w);
     stage.onSettle = () => {
+      setHasTools(true);
       try {
         window.localStorage.setItem("ct-launched", "1");
       } catch {
@@ -57,8 +65,9 @@ export function Lab({ visible = true }: { visible?: boolean }) {
     stage.onSketch = (pts) => {
       const route = sketchToRoute(pts);
       if (route) {
+        lab.resetRun();
+        lab.originTitle = "";
         lab.setRoute(route);
-        lab.launch();
       }
       setDraw(false);
     };
@@ -69,7 +78,6 @@ export function Lab({ visible = true }: { visible?: boolean }) {
     window.addEventListener("resize", onResize);
     if (!opened) {
       opened = true;
-      lab.launched = returning();
       lab.open(DEFAULT_MAP, DEFAULT_TEAM, 0);
     }
     return () => {
@@ -107,7 +115,8 @@ export function Lab({ visible = true }: { visible?: boolean }) {
   const flying = pb.mode === "flying";
   const search = lab.search;
   const searching = search.phase === "running" || search.phase === "animating";
-  const showTools = lab.launched && !flying && !searching;
+  const launchedNow = pb.mode !== "idle" || search.phase !== "idle";
+  const showTools = (hasTools || launchedNow) && !flying && !searching;
   if (stageRef.current) stageRef.current.editable = showTools;
 
   const launch = () => {
@@ -115,39 +124,108 @@ export function Lab({ visible = true }: { visible?: boolean }) {
     lab.launch();
   };
 
-  const side = () => {
+  // the sentence: Attack [map] through [route] against [team]
+  const routeChoices: RouteChoice[] = map
+    ? [
+        ...map.presets.map((p) => ({ id: p.id, label: routeLabel(p), hint: `${p.count.toLocaleString()} pros` })),
+        ...(map.teamPresets ?? []).map((t) => ({ id: t.id, label: `${t.site} with five players`, hint: "5 routes" })),
+        { id: "draw", label: copy.lab.drawOwn },
+      ]
+    : [];
+  const preset = map?.presets.find((p) => p.id === lab.presetId);
+  const teamPreset = map?.teamPresets?.find((t) => t.id === lab.presetId);
+  const routeText = preset ? routeLabel(preset) : teamPreset ? `${teamPreset.site} with five players` : copy.lab.yourRoute;
+  const teamLabel = map && info ? (pickerTeams(map.teams).find((t) => t.id === info.id)?.label ?? info.name) : "";
+  const big = !launchedNow;
+  const size2 = big ? "big" : "small";
+  const sentence = map && (
+    <p className={`sentence sentence-${size2}`}>
+      <span className="sw">{copy.lab.attack}</span>{" "}
+      <Dropdown label="Map" size={size2} value={cap(lab.mapName)}>
+        {(close) => <MapMenu current={lab.mapName} close={close} onPick={(m) => m !== lab.mapName && lab.setMapTeam(m, lab.teamId)} />}
+      </Dropdown>{" "}
+      <span className="sw">{copy.lab.through}</span>{" "}
+      <Dropdown label="Route" size={size2} value={routeText}>
+        {(close) => (
+          <RouteMenu
+            choices={routeChoices}
+            current={lab.presetId}
+            close={close}
+            onPick={(id) => {
+              if (id === "draw") return setDraw(true);
+              const p = map.presets.find((x) => x.id === id);
+              if (p) return lab.loadPreset(p);
+              const t = map.teamPresets?.find((x) => x.id === id);
+              if (t) lab.loadTeamPreset(t);
+            }}
+          />
+        )}
+      </Dropdown>{" "}
+      <span className="sw">{copy.lab.against}</span>{" "}
+      <Dropdown label="Team" size={size2} value={teamLabel}>
+        {(close) => <TeamMenu map={map} current={lab.teamId} close={close} onPick={(id) => lab.setTeam(id)} />}
+      </Dropdown>
+    </p>
+  );
+
+  const result = () => {
     if (!map || !team || !plan) return null;
+    if (pb.mode === "idle" && search.phase === "idle") {
+      return (
+        <div className="lab-actions">
+          <button className="btn primary big launch" onClick={launch}>
+            {copy.lab.launch}
+          </button>
+        </div>
+      );
+    }
+    if (flying) {
+      return (
+        <div className="live">
+          <span className="live-n wide" ref={countRef} />
+          <span className="live-l">{copy.lab.stillUnseen(lab.progress?.rounds ?? lab.score.tested)}</span>
+        </div>
+      );
+    }
     if (searching) {
       const res = search.result;
       const t = search.t;
       const W = 2.8;
       const title = !res || t < W ? copy.lab.trying(res ? res.evaluated : 600) : t < 2 * W ? copy.lab.fewer(16) : t < 3 * W ? copy.lab.fewer(5) : copy.lab.found;
-      return <h1 className="lab-q wide balance">{title}</h1>;
+      return <h1 className="lab-h wide">{title}</h1>;
     }
     if (search.phase === "done" && search.result && search.original) {
       const res = search.result;
       const o = res.original.test ?? 0;
       const b = res.best.test ?? 0;
       const better = b > o + 0.02;
-      const ratio = o > 0 ? b / o : 0;
-      const line =
-        ratio >= 1.85 && ratio <= 2.2
-          ? copy.lab.twice
-          : ratio > 2.2
-            ? copy.lab.further(`${ratio.toFixed(1)} times`)
-            : copy.lab.furtherPct(Math.round(o * 100), Math.round(b * 100));
-      const changes = better ? describeChange(map, search.original, search.originalXY!, res.best.route, res.best.xy!).slice(0, 3) : [];
+      if (!better) {
+        return (
+          <>
+            <h1 className="lab-h wide">{copy.lab.noBetter}</h1>
+            <div className="lab-actions">
+              <button className="btn primary" onClick={launch}>
+                {copy.lab.launchAgain}
+              </button>
+            </div>
+          </>
+        );
+      }
+      const changes = describeChange(map, search.original, search.originalXY!, res.best.route, res.best.xy!).slice(0, 3);
       return (
         <>
-          <h1 className="lab-q wide balance">{better ? copy.lab.found : copy.lab.noBetter}</h1>
-          {better && (
-            <p className="lab-line balance" title={copy.lab.recentNote(name, res.split.testCount)}>
-              {line}
-            </p>
-          )}
-          {changes.length > 0 && <p className="lab-small">{copy.lab.changed}</p>}
+          <h1 className="lab-h wide">{copy.lab.found}</h1>
+          <p className="lab-line">{copy.lab.latest(name, res.split.testCount, Math.round(b * 100), Math.round(o * 100))}</p>
+          <div className="seg2" role="group" aria-label="Which route to show">
+            <button aria-pressed={lab.showing === "mine"} onClick={() => lab.useOriginal()}>
+              {copy.lab.mine}
+            </button>
+            <button aria-pressed={lab.showing === "better"} onClick={() => lab.useBest()}>
+              {copy.lab.better}
+            </button>
+          </div>
           {changes.length > 0 && (
-            <ul className="lab-changes">
+            <ul className="lab-changes" aria-label={copy.lab.changed}>
               {changes.map((c) => (
                 <li key={c}>{c}</li>
               ))}
@@ -157,73 +235,29 @@ export function Lab({ visible = true }: { visible?: boolean }) {
             <button className="btn primary" onClick={launch}>
               {copy.lab.launch}
             </button>
-            {better && (
-              <button
-                className="btn quiet"
-                onClick={() => {
-                  lab.useOriginal();
-                  lab.closeSearch();
-                }}
-              >
-                {copy.lab.backToMine}
-              </button>
-            )}
           </div>
         </>
       );
     }
-    if (flying) {
-      return (
-        <>
-          <h1 className="lab-q wide balance">{copy.lab.question(name)}</h1>
-          <p className="lab-count">
-            <span ref={countRef} />
-          </p>
-        </>
-      );
-    }
-    if (lab.launched && (pb.mode === "done" || lab.progress)) {
-      if (pb.mode === "idle" && !pb.id) {
-        // a returning visitor who hasn't launched yet this visit
-        return (
-          <>
-            <h1 className="lab-q wide balance">{copy.lab.question(name)}</h1>
-            <div className="lab-actions">
-              <button className="btn primary big" onClick={launch}>
-                {copy.lab.launch}
-              </button>
-            </div>
-          </>
-        );
-      }
-      const top = lab.spots[0];
-      const pr = lab.progress;
-      const ts = lab.teamStats;
-      const share = Math.round((ts ? ts.rate : (pr?.share ?? 0)) * 100);
-      return (
-        <>
-          <h1 className="lab-q wide balance">{top ? copy.lab.usuallySpots(name, top.place) : copy.lab.rarelySpots(name)}</h1>
-          <p className="lab-line balance" title={info ? `${info.rounds} rounds on ${info.games} maps, ${fmtMonth(info.first)} to ${fmtMonth(info.last)}` : undefined}>
-            {copy.lab.howFar(share)}
-          </p>
-          {pr && <p className="lab-small">{copy.lab.reached(pr.reached, pr.rounds)}</p>}
-          <div className="lab-actions">
-            <button className="btn primary" onClick={() => lab.improve()}>
-              {copy.lab.improve}
-            </button>
-            <button className="btn quiet" onClick={launch}>
-              {copy.lab.launchAgain}
-            </button>
-          </div>
-        </>
-      );
-    }
+    const top = lab.usualSpot;
+    const pr = lab.progress;
+    const ts = lab.teamStats;
+    const share = Math.round((ts ? ts.rate : (pr?.share ?? 0)) * 100);
+    const total = pr ? pr.rounds : lab.score.tested;
     return (
       <>
-        <h1 className="lab-q wide balance">{copy.lab.question(name)}</h1>
+        <h1 className="lab-h wide">{top ? copy.lab.usuallySpots(name, top.place) : lab.spottedRounds < total * 0.2 ? copy.lab.rarelySpots(name) : copy.lab.allAlong(name)}</h1>
+        {top && <p className="lab-line">{copy.lab.spotsThere(top.count, total)}</p>}
+        <p className="lab-line" title={info ? `${info.rounds} rounds on ${info.games} maps, ${fmtMonth(info.first)} to ${fmtMonth(info.last)}` : undefined}>
+          {copy.lab.howFar(share)}
+        </p>
+        {pr && <p className="lab-small">{copy.lab.reached(pr.reached, pr.rounds)}</p>}
         <div className="lab-actions">
-          <button className="btn primary big" onClick={launch}>
-            {copy.lab.launch}
+          <button className="btn primary" onClick={() => lab.improve()}>
+            {copy.lab.improve}
+          </button>
+          <button className="btn quiet" onClick={launch}>
+            {copy.lab.launchAgain}
           </button>
         </div>
       </>
@@ -231,14 +265,14 @@ export function Lab({ visible = true }: { visible?: boolean }) {
   };
 
   const toolbar = showTools && map && plan && (
-    <div className="toolbar-wrap" style={{ left: L.map.x + L.map.w / 2, top: L.strip.y + 50 }}>
+    <div className="toolbar-wrap" style={{ left: L.tools.x, top: L.tools.y }}>
       {panel && (
         <div className="tool-panel" role="dialog" aria-label={panel}>
           {panel === "timing" && (
             <div className="tp-row">
               <label htmlFor="leave">{copy.tools.leave}</label>
               <input id="leave" type="range" min={0} max={20} step={0.5} value={plan.route.leave} onChange={(e) => lab.setLeave(Number(e.target.value))} />
-              <b className="mono">{plan.route.leave.toFixed(1)} s</b>
+              <b>{plan.route.leave.toFixed(1)} s</b>
             </div>
           )}
           {panel === "filters" && (
@@ -262,10 +296,9 @@ export function Lab({ visible = true }: { visible?: boolean }) {
                   onClick={() => {
                     lab.loadTeamPreset(tp);
                     setPanel(null);
-                    lab.launch();
                   }}
                 >
-                  {tp.title}
+                  {tp.site} with five players
                 </button>
               ))}
               {lab.plans.length < 5 && (
@@ -283,8 +316,9 @@ export function Lab({ visible = true }: { visible?: boolean }) {
           icon="smoke"
           label={copy.tools.smoke}
           onClick={() => {
-            const top = lab.spots[0];
-            if (top) lab.addSmoke(top.x, top.y);
+            const at = lab.usualSpot ?? lab.spots[0];
+            const p = plan.route.points[Math.floor(plan.route.points.length / 2)];
+            lab.addSmoke(at ? at.x : p.x, at ? at.y : p.y);
           }}
         />
         <Tool icon="timing" label={copy.tools.timing} on={panel === "timing"} onClick={() => setPanel(panel === "timing" ? null : "timing")} />
@@ -311,23 +345,11 @@ export function Lab({ visible = true }: { visible?: boolean }) {
   return (
     <div className="app">
       <canvas ref={canvasRef} className="stage" aria-label="Map of your attack and the opponent's recorded rounds" />
-      <Header
-        page="lab"
-        right={
-          map &&
-          info && (
-            <Picker
-              mapName={lab.mapName}
-              map={map}
-              teamId={lab.teamId}
-              onPick={(m, t) => (m !== lab.mapName ? lab.setMapTeam(m, t) : lab.setTeam(t))}
-            />
-          )
-        }
-      />
+      <Header page="lab" />
       {map && team && plan && (
-        <section className="lab-side" style={{ left: L.side.x, top: L.side.y, width: L.side.w }} aria-live="polite">
-          {side()}
+        <section className={`lab-side${L.compact ? " compact" : ""}`} style={{ left: L.side.x, top: L.side.y, width: L.side.w, height: L.side.h }} aria-live="polite">
+          {sentence}
+          <div className="lab-result">{result()}</div>
         </section>
       )}
       {toolbar}

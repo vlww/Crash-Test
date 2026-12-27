@@ -1,4 +1,3 @@
-import { drawPlane, SPOTTED_COLORS } from "../brand";
 import { STEP } from "../engine/route";
 import { survival } from "../engine/progress";
 import type { MapData } from "../engine/types";
@@ -9,46 +8,45 @@ import { copy } from "../copy";
 import { defenderPos } from "./danger";
 import type { LabStore } from "./store";
 
-const INK = "#0B1F4B";
-const SPOT = "#FF6A1F";
-const GOLD = "#FFB020";
+export const INK = "#0B1F4B";
+export const SPOT = "#FF6A1F";
+export const GOLD = "#FFB020";
+export const DEF = "#D8344A";
 
 export interface StageLayout {
   w: number;
   h: number;
+  compact: boolean;
   map: { x: number; y: number; w: number; h: number };
   side: { x: number; y: number; w: number; h: number };
-  tape: { x: number; y: number; h: number };
-  strip: { x: number; y: number; w: number };
-  compact: boolean;
+  bar: { x: number; y: number; w: number };
+  tools: { x: number; y: number };
 }
+
+const HEADER = 64;
 
 export function stageLayout(w: number, h: number): StageLayout {
   const compact = w < 1100;
-  const header = 64;
   if (compact) {
-    const mh = Math.min(h * 0.56, w);
-    return {
-      w,
-      h,
-      compact,
-      map: { x: 12, y: header + 8, w: w - 24, h: mh },
-      side: { x: 20, y: header + mh + 30, w: w - 40, h: h - header - mh - 40 },
-      tape: { x: w - 10, y: header + 20, h: mh - 40 },
-      strip: { x: 24, y: header + mh + 14, w: w - 48 },
-    };
+    const bar = { x: 28, y: HEADER + 14, w: w - 56 };
+    const mh = Math.min(h * 0.5, w * 0.95);
+    const map = { x: 12, y: bar.y + 46, w: w - 24, h: mh };
+    return { w, h, compact, map, bar, side: { x: 20, y: map.y + mh + 64, w: w - 40, h: h - map.y - mh - 70 }, tools: { x: w / 2, y: map.y + mh + 6 } };
   }
-  const sideW = Math.max(360, Math.min(520, w * 0.3));
-  const bottom = 128;
-  const map = { x: 32, y: header + 8, w: w - sideW - 96, h: h - header - bottom - 8 };
+  const sideW = Math.max(380, Math.min(540, w * 0.3));
+  const left = 36;
+  const right = w - sideW - 64;
+  const bar = { x: left + 40, y: HEADER + 16, w: right - left - 80 };
+  const toolsH = 70;
+  const map = { x: left, y: bar.y + 50, w: right - left, h: h - (bar.y + 50) - toolsH - 8 };
   return {
     w,
     h,
     compact,
     map,
-    side: { x: map.x + map.w + 40, y: header + 24, w: sideW, h: h - header - 48 },
-    tape: { x: w - 18, y: header + 30, h: h - header - 80 },
-    strip: { x: map.x + 24, y: h - bottom + 4, w: map.w - 48 },
+    bar,
+    side: { x: right + 40, y: HEADER, w: sideW, h: h - HEADER - 16 },
+    tools: { x: left + (right - left) / 2, y: h - toolsH + 6 },
   };
 }
 
@@ -60,21 +58,45 @@ interface Label {
   h: number;
 }
 
-interface Wreck {
+interface Snap {
   r: number;
   x: number;
   y: number;
-  heading: number;
   dx: number;
   dy: number;
   age: number;
 }
 
-/** Deterministic per-round formation offsets, so the swarm looks the same every launch. */
-function formation(r: number) {
-  const a = Math.sin(r * 12.9898) * 43758.5453;
-  const b = Math.sin(r * 78.233) * 12543.123;
-  return { side: (a - Math.floor(a)) * 2 - 1, lag: b - Math.floor(b) };
+/** The attacker on a tactical minimap: a round dot with a small wedge for the way they face. */
+export function drawAttacker(ctx: CanvasRenderingContext2D, x: number, y: number, heading: number, r = 7, color = INK) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(heading);
+  ctx.beginPath();
+  ctx.moveTo(0, -r - 6);
+  ctx.lineTo(r * 0.75, -r * 0.45);
+  ctx.lineTo(-r * 0.75, -r * 0.45);
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.restore();
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = "#FFFFFF";
+  ctx.stroke();
+}
+
+/** A defender: a smaller dot in the defenders' color. */
+export function drawDefender(ctx: CanvasRenderingContext2D, x: number, y: number, r = 3, alpha = 1) {
+  ctx.globalAlpha = alpha;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = DEF;
+  ctx.fill();
+  ctx.globalAlpha = 1;
 }
 
 export class Stage {
@@ -88,14 +110,13 @@ export class Stage {
   private raf = 0;
   private last = 0;
   private time = 0;
-  alt = 0.35;
+  alt = 0.4;
   private fired = new Uint8Array(0);
-  private wrecks: Wreck[] = [];
+  private snaps: Snap[] = [];
   private playId = -1;
   private speed = 4;
   private labels: Label[] = [];
   private siteCenters: { letter: string; x: number; y: number }[] = [];
-  private trails = new Map<number, Path2D>();
   private drag: { kind: "point" | "smoke"; i: number } | null = null;
   private sketch: [number, number][] | null = null;
   hover = -1;
@@ -104,7 +125,7 @@ export class Stage {
   editable = false;
   drawMode = false;
   onSketch: ((pts: [number, number][]) => void) | null = null;
-  onFrame: ((alt: number, left: number, total: number) => void) | null = null;
+  onFrame: ((left: number, total: number) => void) | null = null;
   onSettle: (() => void) | null = null;
   onWave: ((w: number) => void) | null = null;
   private lastWave = -1;
@@ -143,7 +164,7 @@ export class Stage {
     this.layout = stageLayout(w, h);
     this.sky.resize(w, h);
     const L = this.layout;
-    this.sky.cloudClip = L.compact ? { x: 0, y: L.map.y, w, h: L.map.h } : { x: 0, y: 0, w: L.side.x - 20, h: L.strip.y - 14 };
+    this.sky.cloudClip = L.compact ? { x: 0, y: L.map.y, w, h: L.map.h } : { x: 0, y: L.map.y, w: L.side.x - 24, h: L.map.h };
     this.key = "";
   }
 
@@ -157,11 +178,10 @@ export class Stage {
     const L = this.layout;
     const key = `${map.map}:${L.w}x${L.h}:${this.dpr}`;
     if (key === this.key) return;
-    this.view = new View(map.transform, L.map, mapBounds(map), 0.03);
+    this.view = new View(map.transform, L.map, mapBounds(map), 0.02);
     this.island = drawIsland(map, this.view, L.w, L.h, this.dpr);
     this.siteCenters = siteCentres(map);
     this.labels = [];
-    this.trails.clear();
     this.key = key;
   }
 
@@ -191,7 +211,7 @@ export class Stage {
     if (pb.id !== this.playId) {
       this.playId = pb.id;
       this.fired.fill(0);
-      this.wrecks = [];
+      this.snaps = [];
       this.speed = 4;
     }
     let left = 0;
@@ -204,8 +224,8 @@ export class Stage {
         const res = s.results[r];
         if (res.outcome === "crash" && res.step * STEP >= pb.t && res.step * STEP < pb.t + 1.2) ahead++;
       }
-      const base = Math.max(2.5, Math.min(10, dur / 5.6));
-      const target = this.reduced ? base * 1.6 : base * (ahead >= 8 ? 0.5 : ahead >= 3 ? 0.7 : ahead >= 1 ? 0.9 : 1.5);
+      const base = Math.max(2.5, Math.min(10, dur / 6.2));
+      const target = this.reduced ? base * 1.6 : base * (ahead >= 8 ? 0.45 : ahead >= 3 ? 0.65 : ahead >= 1 ? 0.85 : 1.5);
       this.speed += (target - this.speed) * Math.min(1, dt * 5);
       pb.t = Math.min(dur, pb.t + dt * this.speed);
       for (let r = 0; r < R; r++) {
@@ -213,7 +233,7 @@ export class Stage {
         const res = s.results[r];
         if (res.outcome === "crash" && !this.fired[r] && res.step * STEP <= pb.t) {
           this.fired[r] = 1;
-          this.spot(r);
+          this.snap(r);
         }
       }
       if (pb.t >= dur) {
@@ -227,8 +247,8 @@ export class Stage {
       total++;
       if (!(s.results[r].outcome === "crash" && (this.fired[r] || pb.mode === "done"))) left++;
     }
-    for (const w of this.wrecks) w.age += dt;
-    this.wrecks = this.wrecks.filter((w) => w.age < 1.6);
+    for (const w of this.snaps) w.age += dt;
+    this.snaps = this.snaps.filter((w) => w.age < 1.2);
     if (s.search.phase === "animating" && s.search.result) {
       const w = Math.floor(s.search.t / WAVE);
       if (w !== this.lastWave) {
@@ -240,9 +260,9 @@ export class Stage {
     }
     // altitude follows how far you get
     let target = s.teamStats ? s.teamStats.rate : (s.progress?.share ?? 0);
-    if (pb.mode === "idle" && !s.launched) target = 0.42;
-    if (pb.mode === "flying" && s.progress) {
-      const plan = s.plan!;
+    if (pb.mode === "idle") target = 0.45;
+    if (pb.mode === "flying" && s.progress && s.plan) {
+      const plan = s.plan;
       const k = Math.min(plan.timed.steps - 1, Math.floor(pb.t / STEP));
       const d = plan.dist[k];
       const c = s.progress.curve;
@@ -263,47 +283,46 @@ export class Stage {
       target = Math.max(...res.generations[g].map((c) => c.train));
     }
     this.alt += (target - this.alt) * Math.min(1, dt * (pb.mode === "flying" ? 8 : 3));
-    this.onFrame?.(this.alt, left, total);
+    this.onFrame?.(left, total);
   }
 
-  private spot(r: number) {
+  private snap(r: number) {
     const s = this.store;
     const view = this.view;
     if (!view || !s.map || !s.team) return;
     const res = s.results[r];
     const plan = s.plans[Math.max(0, res.route)];
-    const pos = this.planePos(plan, res.step * STEP, r);
+    const k = Math.min(plan.timed.steps - 1, res.step);
+    const [x, y] = view.toScreen(plan.timed.pos[2 * k], plan.timed.pos[2 * k + 1]);
     const dp = defenderPos(s.map, s.team, r, res.defender, res.step * STEP);
-    const [dx, dy] = dp ? view.toScreen(dp[0], dp[1]) : [pos.x, pos.y];
-    this.wrecks.push({ r, x: pos.x, y: pos.y, heading: pos.heading, dx, dy, age: 0 });
+    const [dx, dy] = dp ? view.toScreen(dp[0], dp[1]) : [x, y];
+    this.snaps.push({ r, x, y, dx, dy, age: 0 });
   }
 
-  /** Screen position and heading of round r's plane at time t along a plan, in formation. */
-  private planePos(plan: NonNullable<LabStore["plan"]>, t: number, r: number) {
+  /** Screen position and heading of the attacker at time t along a plan. */
+  private attackerAt(plan: NonNullable<LabStore["plan"]>, t: number) {
     const view = this.view!;
-    const f = formation(r);
-    const tt = Math.max(0, t - f.lag * 0.45);
-    const k = Math.min(plan.timed.steps - 1, Math.floor(tt / STEP));
+    const k = Math.min(plan.timed.steps - 1, Math.floor(t / STEP));
     const k2 = Math.min(plan.timed.steps - 1, k + 1);
-    const u = Math.min(1, tt / STEP - k);
+    const u = Math.min(1, t / STEP - k);
     const wx = plan.timed.pos[2 * k] + (plan.timed.pos[2 * k2] - plan.timed.pos[2 * k]) * u;
     const wy = plan.timed.pos[2 * k + 1] + (plan.timed.pos[2 * k2 + 1] - plan.timed.pos[2 * k + 1]) * u;
-    const kb = Math.max(0, k - 3);
-    const kf = Math.min(plan.timed.steps - 1, k + 3);
+    let kb = k;
+    while (kb > 0 && plan.timed.pos[2 * kb] === plan.timed.pos[2 * k] && plan.timed.pos[2 * kb + 1] === plan.timed.pos[2 * k + 1]) kb--;
+    let kf = Math.min(plan.timed.steps - 1, k + 2);
+    while (kf < plan.timed.steps - 1 && plan.timed.pos[2 * kf] === plan.timed.pos[2 * k] && plan.timed.pos[2 * kf + 1] === plan.timed.pos[2 * k + 1]) kf++;
     const [bx, by] = view.toScreen(plan.timed.pos[2 * kb], plan.timed.pos[2 * kb + 1]);
     const [fx, fy] = view.toScreen(plan.timed.pos[2 * kf], plan.timed.pos[2 * kf + 1]);
-    let heading = Math.atan2(fx - bx, -(fy - by));
-    if (!Number.isFinite(heading) || (fx === bx && fy === by)) heading = this.startHeading(plan);
+    const heading = fx === bx && fy === by ? this.startHeading(plan) : Math.atan2(fx - bx, -(fy - by));
     const [x, y] = view.toScreen(wx, wy);
-    const spread = 11;
-    return { x: x + Math.cos(heading) * f.side * spread, y: y + Math.sin(heading) * f.side * spread, heading };
+    return { x, y, heading };
   }
 
   private startHeading(plan: NonNullable<LabStore["plan"]>) {
     const view = this.view!;
     const xy = plan.path.xy;
     const [ax, ay] = view.toScreen(xy[0], xy[1]);
-    const j = Math.min(xy.length - 2, 4);
+    const j = Math.min(xy.length - 2, 2);
     const [bx, by] = view.toScreen(xy[j], xy[j + 1]);
     return Math.atan2(bx - ax, -(by - ay));
   }
@@ -325,28 +344,33 @@ export class Stage {
     const searching = s.search.phase === "animating";
     this.drawSmokes(ctx);
     if (searching) {
-      this.drawRoute(ctx, s.active, true, 0.25);
+      this.drawRoute(ctx, s.active, true, 0.3);
       this.drawWaves(ctx);
     } else {
-      if (s.search.phase === "done" && s.search.originalXY) this.drawGhostRoute(ctx, s.search.originalXY);
+      if (s.search.phase === "done" && s.search.originalXY) this.drawOtherRoute(ctx, s.search.originalXY);
       s.plans.forEach((_p, i) => this.drawRoute(ctx, i, i === s.active, 1));
+      this.drawMarks(ctx);
     }
     this.drawCallouts(ctx);
     if (!searching) {
+      const plan = s.plan;
       if (pb.mode === "flying") {
         this.drawDefenders(ctx, pb.t);
-        this.drawSwarm(ctx, pb.t);
-      } else if (pb.mode === "done" || s.launched) {
-        this.drawSurvivors(ctx);
-        this.drawSpotPin(ctx);
+        this.drawSnaps(ctx);
+        s.plans.forEach((p) => {
+          const a = this.attackerAt(p, pb.t);
+          drawAttacker(ctx, a.x, a.y, a.heading);
+        });
       } else {
-        const plan = s.plan;
-        const [x, y] = view.toScreen(plan.path.xy[0], plan.path.xy[1]);
-        const bob = this.reduced ? 0 : Math.sin(this.time * 2.2) * 1.5;
-        drawPlane(ctx, x, y + bob - 4, this.startHeading(plan), 40);
+        s.plans.forEach((p) => {
+          const a = pb.mode === "done" ? this.attackerAt(p, p.timed.end) : this.attackerAt(p, 0);
+          drawAttacker(ctx, a.x, a.y, a.heading);
+        });
+        if (pb.mode === "idle") this.drawEnds(ctx);
+        else this.drawSpotPin(ctx);
       }
-      this.drawWrecks(ctx);
-      if (pb.mode !== "flying") this.drawEnds(ctx);
+      void plan;
+      void view;
     }
     if (this.sketch) {
       ctx.strokeStyle = INK;
@@ -357,7 +381,7 @@ export class Stage {
       ctx.stroke();
       ctx.setLineDash([]);
     }
-    if (s.launched || pb.mode !== "idle") this.drawStrip(ctx);
+    this.drawBar(ctx);
   }
 
   private drawSiteLetters(ctx: CanvasRenderingContext2D) {
@@ -365,11 +389,199 @@ export class Stage {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.font = `900 ${Math.round(Math.max(20, view.scale * 1000))}px "Archivo Variable", sans-serif`;
-    ctx.fillStyle = "rgba(226, 85, 43, 0.82)";
+    ctx.fillStyle = "rgba(226, 85, 43, 0.8)";
     for (const c of this.siteCenters) {
       const [x, y] = view.toScreen(c.x, c.y);
       ctx.fillText(c.letter, x, y + 2);
     }
+  }
+
+  private drawRoute(ctx: CanvasRenderingContext2D, i: number, active: boolean, alpha: number) {
+    const s = this.store;
+    const view = this.view!;
+    const plan = s.plans[i];
+    const xy = plan.path.xy;
+    const p = new Path2D();
+    for (let k = 0; k < xy.length; k += 2) {
+      const [x, y] = view.toScreen(xy[k], xy[k + 1]);
+      if (k === 0) p.moveTo(x, y);
+      else p.lineTo(x, y);
+    }
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "rgba(255,255,255,0.95)";
+    ctx.lineWidth = active ? 8 : 6;
+    ctx.stroke(p);
+    ctx.strokeStyle = active ? INK : "rgba(11,31,75,0.55)";
+    ctx.lineWidth = active ? 3.5 : 2.5;
+    ctx.stroke(p);
+    if (active && this.editable && s.playback.mode !== "flying") {
+      plan.route.points.forEach((pt, k) => {
+        if (k === 0 || k === plan.route.points.length - 1) return;
+        const [x, y] = view.toScreen(pt.x, pt.y);
+        const on = k === s.selectedPoint || k === this.hover;
+        ctx.beginPath();
+        ctx.arc(x, y, on ? 6.5 : 5, 0, Math.PI * 2);
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = on ? GOLD : INK;
+        ctx.stroke();
+      });
+    }
+    // the goal
+    const [ex, ey] = view.toScreen(xy[xy.length - 2], xy[xy.length - 1]);
+    ctx.translate(ex, ey);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(-6, -6, 12, 12);
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = active ? INK : "rgba(11,31,75,0.55)";
+    ctx.strokeRect(-6, -6, 12, 12);
+    ctx.restore();
+  }
+
+  /** The route you're not looking at (yours or the better one), dashed. */
+  private drawOtherRoute(ctx: CanvasRenderingContext2D, xy: Float64Array) {
+    const s = this.store;
+    const view = this.view!;
+    const showingBetter = s.showing === "better";
+    const other = showingBetter ? xy : s.search.result?.best.xy;
+    if (!other) return;
+    ctx.save();
+    ctx.setLineDash([4, 7]);
+    ctx.lineCap = "round";
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = showingBetter ? "rgba(11, 31, 75, 0.45)" : "rgba(255, 176, 32, 0.9)";
+    ctx.beginPath();
+    for (let k = 0; k < other.length; k += 2) {
+      const [x, y] = view.toScreen(other[k], other[k + 1]);
+      if (k === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /** "You start here" and "Plant the bomb here", placed off the route. */
+  private drawEnds(ctx: CanvasRenderingContext2D) {
+    const s = this.store;
+    if (s.plans.length > 1) return;
+    const view = this.view!;
+    const xy = s.plan!.path.xy;
+    const [sx, sy] = view.toScreen(xy[0], xy[1]);
+    const [ex, ey] = view.toScreen(xy[xy.length - 2], xy[xy.length - 1]);
+    this.placeTag(ctx, copy.lab.start, sx, sy, INK);
+    this.placeTag(ctx, copy.lab.goal, ex, ey, INK);
+  }
+
+  /** Put a tag near (x, y) where it covers neither the route nor a place name. */
+  private placeTag(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, color: string) {
+    ctx.font = `700 12.5px "Archivo Variable", sans-serif`;
+    const w = ctx.measureText(text).width + 16;
+    const h = 22;
+    const route: [number, number][] = [];
+    const view = this.view!;
+    for (const p of this.store.plans) for (let k = 0; k < p.path.xy.length; k += 2) route.push(view.toScreen(p.path.xy[k], p.path.xy[k + 1]));
+    const options: [number, number][] = [[0, -26], [0, 26], [-w / 2 - 16, 0], [w / 2 + 16, 0], [-w / 2 - 10, -22], [w / 2 + 10, -22], [-w / 2 - 10, 22], [w / 2 + 10, 22]];
+    let best = options[0];
+    let bestBad = Infinity;
+    for (const [ox, oy] of options) {
+      const cx = x + ox;
+      const cy = y + oy;
+      let bad = 0;
+      for (const [px, py] of route) if (Math.abs(px - cx) < w / 2 + 4 && Math.abs(py - cy) < h / 2 + 4) bad++;
+      for (const l of this.labels) if (Math.abs(l.x - cx) < (l.w + w) / 2 && Math.abs(l.y - cy) < (l.h + h) / 2) bad += 3;
+      if (cx - w / 2 < this.layout.map.x || cx + w / 2 > this.layout.map.x + this.layout.map.w) bad += 50;
+      if (bad < bestBad) {
+        bestBad = bad;
+        best = [ox, oy];
+      }
+      if (!bad) break;
+    }
+    tag(ctx, text, x + best[0], y + best[1] - h / 2, color);
+  }
+
+  private drawDefenders(ctx: CanvasRenderingContext2D, t: number) {
+    const s = this.store;
+    const view = this.view!;
+    const team = s.team!;
+    const map = s.map!;
+    const n = team.n;
+    const f = t / team.step;
+    const k = Math.min(n - 1, Math.floor(f));
+    const k2 = Math.min(n - 1, k + 1);
+    const u = f - k;
+    for (let r = 0; r < team.rounds.length; r++) {
+      if (!s.incl[r] || this.fired[r] || t > team.rounds[r].end) continue;
+      for (let d = 0; d < 5; d++) {
+        const base = (r * 10 + d) * n * 2;
+        const x1 = team.tracks[base + k * 2];
+        if (x1 === map.track.unknown || x1 === map.track.dead) continue;
+        let xv = x1;
+        let yv = team.tracks[base + k * 2 + 1];
+        const x2 = team.tracks[base + k2 * 2];
+        if (x2 !== map.track.unknown && x2 !== map.track.dead) {
+          xv += (x2 - x1) * u;
+          yv += (team.tracks[base + k2 * 2 + 1] - yv) * u;
+        }
+        const [px, py] = view.toScreen(map.grid.x0 + xv * 10, map.grid.y0 + yv * 10);
+        drawDefender(ctx, px, py, 2.6, 0.35);
+      }
+    }
+  }
+
+  /** A line snaps from the defender to the attacker when a round spots you. */
+  private drawSnaps(ctx: CanvasRenderingContext2D) {
+    for (const w of this.snaps) {
+      const grow = Math.min(1, w.age / 0.1);
+      const a = Math.max(0, 1 - w.age / 1.2);
+      ctx.strokeStyle = `rgba(255, 106, 31, ${a})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(w.dx, w.dy);
+      ctx.lineTo(w.dx + (w.x - w.dx) * grow, w.dy + (w.y - w.dy) * grow);
+      ctx.stroke();
+      drawDefender(ctx, w.dx, w.dy, 4.5, a);
+    }
+  }
+
+  /** Orange marks that stay on the route where each round spotted you. */
+  private drawMarks(ctx: CanvasRenderingContext2D) {
+    const s = this.store;
+    const pb = s.playback;
+    if (pb.mode === "idle") return;
+    const view = this.view!;
+    ctx.fillStyle = "rgba(255, 106, 31, 0.75)";
+    s.results.forEach((res, r) => {
+      if (!s.incl[r] || res.outcome !== "crash") return;
+      if (pb.mode === "flying" && !this.fired[r]) return;
+      const p = s.plans[Math.max(0, res.route)];
+      const k = Math.min(p.timed.steps - 1, res.step);
+      const [x, y] = view.toScreen(p.timed.pos[2 * k], p.timed.pos[2 * k + 1]);
+      const j = (((r * 7919) % 11) - 5) * 0.7;
+      const i = (((r * 104729) % 11) - 5) * 0.7;
+      ctx.beginPath();
+      ctx.arc(x + j, y + i, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+
+  /** The one place they usually spot you, if one place really stands out. */
+  private drawSpotPin(ctx: CanvasRenderingContext2D) {
+    const s = this.store;
+    const top = s.usualSpot;
+    if (!top || s.plans.length > 1) return;
+    const view = this.view!;
+    const [x, y] = view.toScreen(top.x, top.y);
+    ctx.beginPath();
+    ctx.arc(x, y, 15, 0, Math.PI * 2);
+    ctx.strokeStyle = SPOT;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    this.placeTag(ctx, copy.lab.usuallyHere, x, y, SPOT);
   }
 
   /** Callout names, placed so they don't hit walls, the route, the site letters or each other. */
@@ -430,183 +642,6 @@ export class Stage {
     this.labels = [];
   }
 
-  private drawRoute(ctx: CanvasRenderingContext2D, i: number, active: boolean, alpha: number) {
-    const s = this.store;
-    const view = this.view!;
-    const plan = s.plans[i];
-    const xy = plan.path.xy;
-    const p = new Path2D();
-    for (let k = 0; k < xy.length; k += 2) {
-      const [x, y] = view.toScreen(xy[k], xy[k + 1]);
-      if (k === 0) p.moveTo(x, y);
-      else p.lineTo(x, y);
-    }
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.lineJoin = "round";
-    ctx.lineCap = "round";
-    ctx.strokeStyle = "rgba(255,255,255,0.95)";
-    ctx.lineWidth = active ? 8 : 6;
-    ctx.stroke(p);
-    ctx.strokeStyle = active ? INK : "rgba(11,31,75,0.55)";
-    ctx.lineWidth = active ? 3.5 : 2.5;
-    ctx.setLineDash(active ? [] : [6, 5]);
-    ctx.stroke(p);
-    ctx.setLineDash([]);
-    if (active && this.editable && s.playback.mode !== "flying") {
-      plan.route.points.forEach((pt, k) => {
-        if (k === 0 || k === plan.route.points.length - 1) return;
-        const [x, y] = view.toScreen(pt.x, pt.y);
-        const on = k === s.selectedPoint || k === this.hover;
-        ctx.beginPath();
-        ctx.arc(x, y, on ? 7 : 5.5, 0, Math.PI * 2);
-        ctx.fillStyle = "#FFFFFF";
-        ctx.fill();
-        ctx.lineWidth = 2.5;
-        ctx.strokeStyle = on ? GOLD : INK;
-        ctx.stroke();
-      });
-    }
-    ctx.restore();
-  }
-
-  private drawGhostRoute(ctx: CanvasRenderingContext2D, xy: Float64Array) {
-    const view = this.view!;
-    ctx.save();
-    ctx.setLineDash([3, 7]);
-    ctx.lineCap = "round";
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = "rgba(11, 31, 75, 0.45)";
-    ctx.beginPath();
-    for (let k = 0; k < xy.length; k += 2) {
-      const [x, y] = view.toScreen(xy[k], xy[k + 1]);
-      if (k === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  /** "You start here" and "Plant the bomb here". */
-  private drawEnds(ctx: CanvasRenderingContext2D) {
-    const s = this.store;
-    if (s.plans.length > 1) return;
-    const view = this.view!;
-    const plan = s.plan!;
-    const xy = plan.path.xy;
-    const [sx, sy] = view.toScreen(xy[0], xy[1]);
-    const [ex, ey] = view.toScreen(xy[xy.length - 2], xy[xy.length - 1]);
-    // goal marker
-    ctx.save();
-    ctx.translate(ex, ey);
-    ctx.rotate(Math.PI / 4);
-    ctx.fillStyle = "#FFFFFF";
-    ctx.fillRect(-7, -7, 14, 14);
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = INK;
-    ctx.strokeRect(-7, -7, 14, 14);
-    ctx.restore();
-    tag(ctx, copy.lab.start, sx, sy + 30, "below");
-    tag(ctx, copy.lab.goal, ex, ey - 18, "above");
-  }
-
-  private drawDefenders(ctx: CanvasRenderingContext2D, t: number) {
-    const s = this.store;
-    const view = this.view!;
-    const team = s.team!;
-    const map = s.map!;
-    const n = team.n;
-    const f = t / team.step;
-    const k = Math.min(n - 1, Math.floor(f));
-    const k2 = Math.min(n - 1, k + 1);
-    const u = f - k;
-    ctx.fillStyle = "rgba(214, 52, 38, 0.32)";
-    for (let r = 0; r < team.rounds.length; r++) {
-      if (!s.incl[r] || this.fired[r] || t > team.rounds[r].end) continue;
-      for (let d = 0; d < 5; d++) {
-        const base = (r * 10 + d) * n * 2;
-        const x1 = team.tracks[base + k * 2];
-        if (x1 === map.track.unknown || x1 === map.track.dead) continue;
-        let xv = x1;
-        let yv = team.tracks[base + k * 2 + 1];
-        const x2 = team.tracks[base + k2 * 2];
-        if (x2 !== map.track.unknown && x2 !== map.track.dead) {
-          xv += (x2 - x1) * u;
-          yv += (team.tracks[base + k2 * 2 + 1] - yv) * u;
-        }
-        const [px, py] = view.toScreen(map.grid.x0 + xv * 10, map.grid.y0 + yv * 10);
-        ctx.fillRect(px - 1.5, py - 1.5, 3, 3);
-      }
-    }
-  }
-
-  private drawSwarm(ctx: CanvasRenderingContext2D, t: number) {
-    const s = this.store;
-    const team = s.team!;
-    for (let r = 0; r < team.rounds.length; r++) {
-      if (!s.incl[r] || this.fired[r]) continue;
-      const res = s.results[r];
-      const plan = s.plans[res.route >= 0 ? res.route : s.active];
-      const p = this.planePos(plan, t, r);
-      drawPlane(ctx, p.x, p.y, p.heading, 17, undefined, 1, true);
-    }
-  }
-
-  private drawWrecks(ctx: CanvasRenderingContext2D) {
-    for (const w of this.wrecks) {
-      const snap = Math.min(1, w.age / 0.12);
-      const lineA = Math.max(0, 1 - w.age / 0.9);
-      if (lineA > 0) {
-        ctx.strokeStyle = `rgba(255, 106, 31, ${lineA})`;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(w.dx, w.dy);
-        ctx.lineTo(w.dx + (w.x - w.dx) * snap, w.dy + (w.y - w.dy) * snap);
-        ctx.stroke();
-        ctx.fillStyle = `rgba(214, 52, 38, ${lineA})`;
-        ctx.fillRect(w.dx - 3, w.dy - 3, 6, 6);
-      }
-      const fade = w.age < 0.35 ? 1 : Math.max(0, 1 - (w.age - 0.35) / 1.2);
-      drawPlane(ctx, w.x, w.y, w.heading, 17, SPOTTED_COLORS, fade, false);
-    }
-  }
-
-  /** After a launch: the planes that got all the way, parked at the goal. */
-  private drawSurvivors(ctx: CanvasRenderingContext2D) {
-    const s = this.store;
-    const team = s.team!;
-    const plan = s.plan!;
-    let n = 0;
-    for (let r = 0; r < team.rounds.length; r++) if (s.incl[r] && s.results[r].outcome !== "crash") n++;
-    if (!n) return;
-    for (let r = 0, i = 0; r < team.rounds.length && i < 24; r++) {
-      if (!s.incl[r] || s.results[r].outcome === "crash") continue;
-      const p = this.planePos(plan, plan.timed.end, r);
-      drawPlane(ctx, p.x, p.y, p.heading, 17, undefined, 1, true);
-      i++;
-    }
-  }
-
-  /** The one place they usually spot you. */
-  private drawSpotPin(ctx: CanvasRenderingContext2D) {
-    const s = this.store;
-    const top = s.spots[0];
-    if (!top || s.plans.length > 1 || s.search.phase === "animating") return;
-    const view = this.view!;
-    const [x, y] = view.toScreen(top.x, top.y);
-    const pulse = this.reduced ? 0 : (Math.sin(this.time * 2.4) + 1) / 2;
-    ctx.beginPath();
-    ctx.arc(x, y, 13 + pulse * 3, 0, Math.PI * 2);
-    ctx.strokeStyle = SPOT;
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(x, y, 5, 0, Math.PI * 2);
-    ctx.fillStyle = SPOT;
-    ctx.fill();
-    tag(ctx, copy.lab.usuallyHere, x, y - 24, "above", SPOT);
-  }
-
   private drawSmokes(ctx: CanvasRenderingContext2D) {
     const s = this.store;
     const view = this.view!;
@@ -625,24 +660,10 @@ export class Stage {
     });
   }
 
+
   // ---------- Improve this attack ----------
 
-  private trail(id: number, xy: Float64Array): Path2D {
-    let p = this.trails.get(id);
-    if (!p) {
-      const view = this.view!;
-      p = new Path2D();
-      for (let k = 0; k < xy.length; k += 2) {
-        const [x, y] = view.toScreen(xy[k], xy[k + 1]);
-        if (k === 0) p.moveTo(x, y);
-        else p.lineTo(x, y);
-      }
-      this.trails.set(id, p);
-    }
-    return p;
-  }
-
-  /** Waves of planes fly candidate routes in place. Each stops where that route usually gets spotted. */
+  /** Each candidate route is drawn by a small dot. Spotted: the dot turns orange and its line fades. */
   private drawWaves(ctx: CanvasRenderingContext2D) {
     const s = this.store;
     const res = s.search.result!;
@@ -650,91 +671,127 @@ export class Stage {
     const waves = searchWaves(res);
     const w = Math.min(waves.length - 1, Math.floor(t / WAVE));
     const tw = t - w * WAVE;
-    const fly = WAVE * 0.8;
+    const fly = WAVE * 0.9;
     const view = this.view!;
     const wave = waves[w];
     const final = w === waves.length - 1;
+    const many = wave.length > 40;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
     wave.forEach((c, i) => {
       if (!c.xy) return;
-      const xy = c.xy;
-      // screen polyline length
       const pts: [number, number][] = [];
-      for (let k = 0; k < xy.length; k += 2) pts.push(view.toScreen(xy[k], xy[k + 1]));
+      for (let k = 0; k < c.xy.length; k += 2) pts.push(view.toScreen(c.xy[k], c.xy[k + 1]));
       let total = 0;
       for (let k = 1; k < pts.length; k++) total += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
       const stopAt = final ? total : total * Math.max(0.04, Math.min(1, c.train));
-      // every plane flies at the same speed; the ones that go further are the better routes
-      const progress = final ? easeOut(Math.min(1, tw / fly)) : Math.min(1, tw / fly) * (0.96 + (i % 5) * 0.01);
+      const progress = final ? easeOut(Math.min(1, tw / fly)) : Math.min(1, tw / fly) * (0.95 + (i % 7) * 0.01);
       const travelled = Math.min(stopAt, total * progress);
       const stopped = !final && travelled >= stopAt - 0.5;
-      const sinceStop = stopped ? tw - (stopAt / total) * fly : 0;
-      const fade = final ? 1 : stopped ? Math.max(0, 1 - sinceStop / 1.6) : 1;
-      // the line it has drawn so far
-      ctx.save();
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      ctx.strokeStyle = final ? GOLD : `rgba(46, 95, 184, ${0.55 * fade})`;
-      ctx.lineWidth = final ? 5 : 2;
-      ctx.setLineDash([travelled, 1e6]);
-      ctx.stroke(this.trail(c.id, xy));
-      ctx.restore();
-      // the plane
+      const since = stopped ? tw - (stopAt / total) * fly : 0;
+      const fade = final ? 1 : stopped ? Math.max(0, 1 - since / 2.2) : 1;
+      if (fade <= 0) return;
+      // the line the dot has drawn so far
+      ctx.beginPath();
+      let acc = 0;
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let k = 1; k < pts.length; k++) {
+        const seg = Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
+        if (acc + seg >= travelled) {
+          const f = seg ? (travelled - acc) / seg : 0;
+          ctx.lineTo(pts[k - 1][0] + (pts[k][0] - pts[k - 1][0]) * f, pts[k - 1][1] + (pts[k][1] - pts[k - 1][1]) * f);
+          break;
+        }
+        ctx.lineTo(pts[k][0], pts[k][1]);
+        acc += seg;
+      }
+      if (final) {
+        ctx.strokeStyle = "rgba(255,255,255,0.95)";
+        ctx.lineWidth = 9;
+        ctx.stroke();
+        ctx.strokeStyle = GOLD;
+        ctx.lineWidth = 5;
+      } else {
+        ctx.strokeStyle = `rgba(30, 70, 160, ${(many ? 0.42 : 0.7) * fade})`;
+        ctx.lineWidth = many ? 1.6 : 2.4;
+      }
+      ctx.stroke();
       const p = along(pts, travelled);
       if (!p) return;
-      if (stopped && !final) {
-        const orange = sinceStop < 0.4;
-        if (fade > 0) drawPlane(ctx, p.x, p.y, p.heading, 15, orange ? SPOTTED_COLORS : undefined, fade, true);
-      } else {
-        drawPlane(ctx, p.x, p.y, p.heading, final ? 26 : 15, undefined, 1, true);
+      if (final) drawAttacker(ctx, p.x, p.y, p.heading, 7, INK);
+      else {
+        ctx.globalAlpha = fade;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, many ? 2.8 : 3.6, 0, Math.PI * 2);
+        ctx.fillStyle = stopped ? SPOT : INK;
+        ctx.fill();
+        ctx.globalAlpha = 1;
       }
     });
   }
 
-  // ---------- altitude tape and the route strip ----------
+  // ---------- the Start to Site bar above the map ----------
 
-  /** "When they spot you": the route from start to goal, with a tick for each round, at the distance it was spotted. */
-  private drawStrip(ctx: CanvasRenderingContext2D) {
+  private drawBar(ctx: CanvasRenderingContext2D) {
     const s = this.store;
-    const S = this.layout.strip;
+    const B = this.layout.bar;
     const plan = s.plan;
     if (!plan || s.plans.length > 1) return;
     const pb = s.playback;
-    const y = S.y + 20;
-    ctx.fillStyle = "rgba(255,255,255,0.5)";
-    ctx.fillRect(S.x, y, S.w, 2);
-    const bins = new Map<number, number>();
-    const nb = 60;
+    const y = B.y + 18;
+    ctx.fillStyle = "rgba(255,255,255,0.35)";
+    ctx.fillRect(B.x, y - 1.5, B.w, 3);
+    // start and site ends
+    ctx.fillStyle = "#FFFFFF";
+    ctx.beginPath();
+    ctx.arc(B.x, y, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.save();
+    ctx.translate(B.x + B.w, y);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillRect(-5, -5, 10, 10);
+    ctx.restore();
+    ctx.font = `600 12.5px "Archivo Variable", sans-serif`;
+    ctx.textBaseline = "top";
+    ctx.fillStyle = "rgba(255,255,255,0.85)";
+    ctx.textAlign = "left";
+    ctx.fillText(copy.lab.stripStart, B.x - 4, y + 10);
+    ctx.textAlign = "right";
+    ctx.fillText(copy.lab.stripEnd, B.x + B.w + 6, y + 10);
+    ctx.textAlign = "center";
+    ctx.fillText(copy.lab.strip, B.x + B.w / 2, y + 10);
+    if (pb.mode === "idle" || s.search.phase === "animating") return;
+    // a dot for every round that spotted you, stacked where along the route it happened
+    const nb = Math.max(30, Math.round(B.w / 9));
+    const bins = new Uint16Array(nb);
     s.results.forEach((res, r) => {
       if (!s.incl[r] || res.outcome !== "crash") return;
       if (pb.mode === "flying" && !this.fired[r]) return;
       const d = plan.dist[Math.min(plan.dist.length - 1, res.step)] / Math.max(1, plan.length);
-      const b = Math.min(nb - 1, Math.floor(d * nb));
-      bins.set(b, (bins.get(b) ?? 0) + 1);
+      bins[Math.min(nb - 1, Math.floor(d * nb))]++;
     });
+    const bw = B.w / nb;
     let max = 1;
-    for (const v of bins.values()) max = Math.max(max, v);
-    const bw = S.w / nb;
-    for (const [b, v] of bins) {
-      const h = Math.max(2, (v / max) * 26);
-      ctx.fillStyle = SPOT;
-      ctx.fillRect(S.x + b * bw + 1, y - h - 2, Math.max(1, bw - 2), h);
+    for (const v of bins) max = Math.max(max, v);
+    const per = Math.max(1, Math.ceil(max / 5)); // at most five dots high
+    ctx.fillStyle = SPOT;
+    bins.forEach((v, b) => {
+      const dots = Math.ceil(v / per);
+      for (let i = 0; i < dots; i++) {
+        ctx.beginPath();
+        ctx.arc(B.x + (b + 0.5) * bw, y - 7 - i * 5.5, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+    // where the attacker is now, or how far you get on average
+    if (pb.mode === "flying") {
+      const k = Math.min(plan.timed.steps - 1, Math.floor(pb.t / STEP));
+      drawAttacker(ctx, B.x + (plan.dist[k] / Math.max(1, plan.length)) * B.w, y, Math.PI / 2, 5.5);
+    } else if (s.progress) {
+      const x = B.x + s.progress.share * B.w;
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(x - 1.5, y - 12, 3, 24);
     }
-    // start and goal ends
-    ctx.fillStyle = "#FFFFFF";
-    ctx.fillRect(S.x - 1, y - 6, 2, 14);
-    ctx.save();
-    ctx.translate(S.x + S.w, y + 1);
-    ctx.rotate(Math.PI / 4);
-    ctx.fillRect(-4, -4, 8, 8);
-    ctx.restore();
-    ctx.font = `600 12px "Archivo Variable", sans-serif`;
-    ctx.textBaseline = "top";
-    ctx.textAlign = "left";
-    ctx.fillStyle = "rgba(255,255,255,0.85)";
-    ctx.fillText(copy.lab.strip, S.x + S.w / 2 - ctx.measureText(copy.lab.strip).width / 2, y + 10);
-    ctx.fillText(copy.lab.stripStart, S.x - 4, y + 10);
-    ctx.textAlign = "right";
-    ctx.fillText(copy.lab.stripEnd, S.x + S.w + 6, y + 10);
   }
 
   // ---------- pointer ----------
@@ -872,11 +929,8 @@ export const WAVE = 2.8;
 export function searchWaves(res: NonNullable<LabStore["search"]["result"]>) {
   const G = res.generations.length;
   const kept = (g: number) => new Set(res.survivors[g]);
-  const pick = (arr: typeof res.generations[0], n: number) => {
-    const step = Math.max(1, Math.floor(arr.length / n));
-    return arr.filter((_, i) => i % step === 0).slice(0, n);
-  };
-  const w1 = pick(res.generations[0], 56);
+  const first = res.generations[0];
+  const w1 = first.slice(0, 160);
   const w2 = res.generations[Math.min(1, G - 1)].filter((c) => kept(Math.min(1, G - 1)).has(c.id)).slice(0, 16);
   const last = res.generations[G - 1].filter((c) => kept(G - 1).has(c.id)).sort((a, b) => b.train - a.train).slice(0, 5);
   return [w1, w2, last, [res.best]];
@@ -906,11 +960,11 @@ function along(pts: [number, number][], d: number) {
   return null;
 }
 
-function tag(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, where: "above" | "below", color = INK) {
+/** A small rounded label with its top centre at (x, top). */
+export function tag(ctx: CanvasRenderingContext2D, text: string, x: number, top: number, color = INK) {
   ctx.font = `700 12.5px "Archivo Variable", sans-serif`;
   const w = ctx.measureText(text).width + 16;
   const h = 22;
-  const top = where === "above" ? y - h : y;
   ctx.fillStyle = color;
   roundRect(ctx, x - w / 2, top, w, h, 11);
   ctx.fill();

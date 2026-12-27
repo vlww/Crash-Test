@@ -8,7 +8,17 @@ export const copy = {
   nav: { lab: "Lab", blackbox: "Black Box", scout: "Scout", how: "How It Works" },
 
   lab: {
-    question: (team: string) => `Will this attack work against ${team}?`,
+    attack: "Attack",
+    through: "through",
+    against: "against",
+    yourRoute: "your route",
+    drawOwn: "Draw your own",
+    stillUnseen: (total: number) => `of ${total} rounds haven't spotted you`,
+    spotsThere: (n: number, total: number) => `They spot you there in ${n} of ${total} rounds.`,
+    allAlong: (team: string) => `${team} spots you all along this route.`,
+    latest: (team: string, n: number, to: number, from: number) => `Against ${team}'s latest ${n} rounds, you get ${to}% of the way, up from ${from}%.`,
+    mine: "Your route",
+    better: "Better route",
     launch: "Launch",
     launchAgain: "Launch again",
     start: "You start here",

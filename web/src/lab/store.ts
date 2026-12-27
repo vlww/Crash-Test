@@ -106,6 +106,12 @@ export class LabStore {
   progress: Progress | null = null;
   /** where they spot you, most common first */
   spots: SpotPlace[] = [];
+  /** the place they usually spot you, only when one place clearly stands out */
+  usualSpot: SpotPlace | null = null;
+  /** rounds that spotted you (for "how often" next to the usual place) */
+  spottedRounds = 0;
+  /** after Improve: which of the two routes is on the map */
+  showing: "mine" | "better" = "mine";
   /** team mode: several routes at once */
   teamStats: {
     entry: number;
@@ -240,8 +246,7 @@ export class LabStore {
     this.emit();
     this.team = await loadTeam(this.map, teamId);
     this.teamId = teamId;
-    this.selectedRound = -1;
-    this.ceiling = null;
+    this.resetRun();
     this.search = { phase: "idle", result: null, original: null, originalXY: null, t: 0, error: null };
     this.evalSet = "all";
     this.applyFilters();
@@ -290,7 +295,17 @@ export class LabStore {
     return this.plans.length > 1 ? `${this.plans.length}-player plan` : "Your route";
   }
 
+  /** Back to the calm state: nothing has run, no results on screen. */
+  resetRun() {
+    this.playback = { mode: "idle", t: 0, real: 0, id: this.playback.id + 1 };
+    this.search = { phase: "idle", result: null, original: null, originalXY: null, t: 0, error: null };
+    this.showing = "mine";
+    this.ceiling = null;
+    this.selectedRound = -1;
+  }
+
   loadPreset(p: Preset, emit = true) {
+    this.resetRun();
     this.presetId = p.id;
     this.originTitle = p.title;
     this.plans = [this.makePlan({ leave: p.leave, points: p.points.map((q) => ({ ...q })) })];
@@ -305,6 +320,7 @@ export class LabStore {
   }
 
   loadTeamPreset(tp: TeamPreset) {
+    this.resetRun();
     this.presetId = tp.id;
     this.originTitle = tp.title;
     this.plans = tp.routes.map((r) => ({ ...this.makePlan({ leave: r.leave, points: r.points.map((q) => ({ ...q })) }), label: r.agent }));
@@ -487,6 +503,10 @@ export class LabStore {
       by.set(name, e);
     });
     this.spots = [...by.values()].sort((a, b) => b.count - a.count);
+    this.spottedRounds = this.spots.reduce((a, b) => a + b.count, 0);
+    const [top, second] = this.spots;
+    // "usually" only when one place is clearly the most common: well ahead of the next, and a real share
+    this.usualSpot = top && top.count >= 3 && top.count >= 1.25 * (second?.count ?? 0) && top.count >= 0.2 * this.spottedRounds ? top : null;
   }
 
   /**
@@ -591,14 +611,16 @@ export class LabStore {
     this.evalSet = "all";
     const better = (res.best.test ?? 0) > (res.original.test ?? 0) + 0.02;
     if (!better) {
-      // nothing beat your plan on the rounds the search didn't use: keep yours
+      // nothing beat your plan on the rounds the search didn't use: keep yours, and its result
       this.search = { ...this.search, phase: "done", originalXY: null };
+      this.playback = { ...this.playback, mode: "done" };
       this.recompute();
       this.emit();
       return;
     }
     this.plans[this.active] = this.makePlan(res.best.route);
-    this.presetId = null;
+    this.showing = "better";
+    this.playback = { ...this.playback, mode: "done" };
     this.retimeSmokes();
     this.recompute();
     this.ceiling = this.progress?.share ?? null;
@@ -609,6 +631,8 @@ export class LabStore {
     const o = this.search.original;
     if (!o) return;
     this.plans[this.active] = this.makePlan(o);
+    this.showing = "mine";
+    this.playback = { ...this.playback, mode: "done" };
     this.recompute();
     this.emit();
   }
@@ -617,6 +641,8 @@ export class LabStore {
     const res = this.search.result;
     if (!res) return;
     this.plans[this.active] = this.makePlan(res.best.route);
+    this.showing = "better";
+    this.playback = { ...this.playback, mode: "done" };
     this.recompute();
     this.emit();
   }

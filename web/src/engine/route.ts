@@ -20,6 +20,8 @@ export class Walker {
   private closed: Uint32Array;
   private gen = 1;
   private cache = new Map<string, Float64Array>();
+  /** fine cells to the nearest non-walkable cell (capped), so paths can keep off walls */
+  private clearance: Uint8Array;
 
   constructor(map: MapData) {
     this.nx = map.grid.nx;
@@ -33,6 +35,15 @@ export class Walker {
     this.prev = new Int32Array(n);
     this.stamp = new Uint32Array(n);
     this.closed = new Uint32Array(n);
+    this.clearance = clearanceMap(this.mask, this.nx, this.ny, 6);
+  }
+
+  /** True if (x, y) is walkable and at least `cells` fine cells from any wall. */
+  roomy(x: number, y: number, cells = 1): boolean {
+    const i = Math.floor((x - this.x0) / this.f);
+    const j = Math.floor((y - this.y0) / this.f);
+    if (i < 0 || j < 0 || i >= this.nx || j >= this.ny) return false;
+    return this.clearance[i * this.ny + j] > cells;
   }
 
   walkable(x: number, y: number): boolean {
@@ -68,6 +79,27 @@ export class Walker {
     return [x, y];
   }
 
+  /** Move a point that hugs a wall up to `maxCells` fine cells into open floor (unchanged if none). */
+  roomySnap(x: number, y: number, maxCells = 2): [number, number] {
+    if (this.roomy(x, y, 1)) return [x, y];
+    const ci = Math.floor((x - this.x0) / this.f);
+    const cj = Math.floor((y - this.y0) / this.f);
+    let best: [number, number] | null = null;
+    let bd = Infinity;
+    for (let di = -maxCells; di <= maxCells; di++)
+      for (let dj = -maxCells; dj <= maxCells; dj++) {
+        const i = ci + di;
+        const j = cj + dj;
+        if (i < 0 || j < 0 || i >= this.nx || j >= this.ny || this.clearance[i * this.ny + j] <= 1) continue;
+        const d = di * di + dj * dj;
+        if (d < bd) {
+          bd = d;
+          best = this.center(i * this.ny + j);
+        }
+      }
+    return best ?? [x, y];
+  }
+
   private inMask(i: number, j: number): boolean {
     return i >= 0 && j >= 0 && i < this.nx && j < this.ny && this.mask[i * this.ny + j] === 1;
   }
@@ -78,13 +110,20 @@ export class Walker {
     return [this.x0 + (i + 0.5) * this.f, this.y0 + (j + 0.5) * this.f];
   }
 
-  /** True if the straight segment stays on walkable ground (sampled every 20 cm). */
+  /**
+   * True if the straight segment stays on walkable ground with room to spare (sampled every 20 cm).
+   * The ends may sit close to a wall; the middle must keep at least one fine cell of clearance,
+   * so a straightened route never cuts a corner the map draws as a wall.
+   */
   clear(ax: number, ay: number, bx: number, by: number): boolean {
     const L = Math.hypot(bx - ax, by - ay);
     const m = Math.max(2, Math.floor(L / 20) + 1);
     for (let k = 0; k < m; k++) {
       const t = k / (m - 1);
-      if (!this.walkable(ax + (bx - ax) * t, ay + (by - ay) * t)) return false;
+      const x = ax + (bx - ax) * t;
+      const y = ay + (by - ay) * t;
+      const nearEnd = t * L < 60 || (1 - t) * L < 60;
+      if (nearEnd ? !this.walkable(x, y) : !this.roomy(x, y, 1)) return false;
     }
     return true;
   }
@@ -170,7 +209,8 @@ export class Walker {
         const nIdx = ni * ny + nj;
         if (!mask[nIdx]) continue;
         if (di && dj && (!mask[(ci + di) * ny + cj] || !mask[ci * ny + cj + dj])) continue;
-        const ng = gc + (di && dj ? SQ2 : 1);
+        const room = this.clearance[nIdx];
+        const ng = gc + (di && dj ? SQ2 : 1) * (room <= 1 ? 2.2 : room === 2 ? 1.4 : 1);
         if (this.stamp[nIdx] !== gen || ng < this.g[nIdx]) {
           this.stamp[nIdx] = gen;
           this.g[nIdx] = ng;
@@ -181,6 +221,33 @@ export class Walker {
     }
     return null;
   }
+}
+
+/** Chamfer distance (in cells, capped) from each walkable cell to the nearest non-walkable one. */
+function clearanceMap(mask: Uint8Array, nx: number, ny: number, cap: number): Uint8Array {
+  const d = new Uint8Array(nx * ny);
+  for (let k = 0; k < d.length; k++) d[k] = mask[k] ? cap : 0;
+  for (let i = 0; i < nx; i++)
+    for (let j = 0; j < ny; j++) {
+      const k = i * ny + j;
+      if (!d[k]) continue;
+      let v = d[k];
+      if (i > 0) v = Math.min(v, d[k - ny] + 1);
+      if (j > 0) v = Math.min(v, d[k - 1] + 1);
+      if (i === 0 || j === 0) v = Math.min(v, 1);
+      d[k] = v;
+    }
+  for (let i = nx - 1; i >= 0; i--)
+    for (let j = ny - 1; j >= 0; j--) {
+      const k = i * ny + j;
+      if (!d[k]) continue;
+      let v = d[k];
+      if (i < nx - 1) v = Math.min(v, d[k + ny] + 1);
+      if (j < ny - 1) v = Math.min(v, d[k + 1] + 1);
+      if (i === nx - 1 || j === ny - 1) v = Math.min(v, 1);
+      d[k] = v;
+    }
+  return d;
 }
 
 const DI = [1, -1, 0, 0, 1, 1, -1, -1];
@@ -248,7 +315,10 @@ export interface BuiltPath {
 }
 
 export function buildPath(w: Walker, route: Route): BuiltPath {
-  const pts = route.points;
+  const pts = route.points.map((p) => {
+    const [x, y] = w.roomySnap(p.x, p.y);
+    return { ...p, x, y };
+  });
   const xy: number[] = [];
   const at: number[] = [];
   let length = 0;

@@ -11,3 +11,8 @@ Short notes on choices made without asking, and why.
 - **Team metric:** "reached the site unseen": no player seen before the first player reaches the end of their route. With five routes nearly every round has some contact eventually, so a clean-round score collapses.
 - **Black Box uses only the opponent's rounds from earlier days**, never the same series or the same day (tested).
 - **PDF fonts:** static TTF instances of Archivo and a TrueType copy of Departure Mono live in `web/src/assets/pdf-fonts` with their OFL licenses.
+- **Lab opening:** the sentence "Attack [map] through [route] against [team]" replaces the question; the header picker is gone. Nothing runs until Launch. Returning visitors get the toolbar, never stale results.
+- **Markers, not planes, on maps:** attacker = dot with a facing wedge; defenders = smaller red dots. Planes stay in the logo and the sky.
+- **"Usually spots you at X"** is shown only when X has at least 3 spots, at least 1.25 times the next place, and at least 20% of all spots. Otherwise "spots you all along this route" (or "rarely" when under 20% of rounds spot you).
+- **Launch vs Improve numbers:** Launch uses every round; Improve compares on the opponent's latest third (rounds the search didn't use) and says so in the sentence ("Against G2's latest 43 rounds...").
+- **Routes keep off walls:** A* costs more next to walls; straight-line shortcuts need one fine cell (50 cm) of clearance; waypoints hugging a wall move up to 1 m into open floor. Checked with `npm run task:walls`: all presets and team presets clear; 1 of 951 library routes touches a wall for about 1% of its length.
