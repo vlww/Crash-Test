@@ -1,0 +1,30 @@
+# Sky's The Limit 2026 hackathon data: licensed, must not be committed
+stl-hackathon-2026-grid-starter/
+*.zst
+*.jsonl
+# Decompressed copies or extracts built from the data (adjust to your project)
+*.parquet
+*.sqlite
+*.duckdb
+
+# Everything the pipeline writes: caches, per-map bundles, round files
+data/
+web/public/data/
+*.bin
+*.npz
+*.npy
+
+# Private brief
+BRIEF.md
+
+# Tooling
+node_modules/
+dist/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+.idea/
+.claude/settings.local.json
+shots/

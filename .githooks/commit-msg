@@ -1,0 +1,11 @@
+#!/bin/sh
+# Remove tool attribution from commit messages:
+# lines starting with Co-Authored-By: or Claude-Session:, and any line containing "Generated with".
+msg_file="$1"
+tmp="$(mktemp)" || exit 1
+grep -v -i -E '^[[:space:]]*(Co-Authored-By:|Claude-Session:)' "$msg_file" \
+  | grep -v 'Generated with' \
+  | sed -e :a -e '/^[[:space:]]*$/{$d;N;ba' -e '}' > "$tmp"
+cat "$tmp" > "$msg_file"
+rm -f "$tmp"
+exit 0
