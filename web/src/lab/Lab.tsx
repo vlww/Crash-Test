@@ -88,7 +88,13 @@ export function Lab({ visible = true }: { visible?: boolean }) {
         setDraw(false);
         setPresetsOpen(false);
       } else if ((e.key === "Delete" || e.key === "Backspace") && lab.selectedSmoke >= 0) lab.removeSmoke(lab.selectedSmoke);
-      else if (e.key === "[") plan && lab.setLeave(plan.route.leave - 0.5);
+      else if ((e.key === "," || e.key === ".") && plan) {
+        const n = plan.route.points.length;
+        const cur = lab.selectedPoint < 0 ? (e.key === "." ? -1 : 0) : lab.selectedPoint;
+        lab.selectedPoint = (cur + (e.key === "." ? 1 : -1) + n) % n;
+        lab.selectedSmoke = -1;
+        lab.emit();
+      } else if (e.key === "[") plan && lab.setLeave(plan.route.leave - 0.5);
       else if (e.key === "]") plan && lab.setLeave(plan.route.leave + 0.5);
       else if (e.key.startsWith("Arrow") && plan && lab.selectedPoint >= 0) {
         e.preventDefault();
@@ -242,7 +248,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
           ) : (
             <p className="note">This is where the attacker starts. Drag the triangle on the timeline to leave later.</p>
           )}
-          <p className="note">Drag to move. Double-click the route to add a point; right-click a point to remove it. Arrow keys nudge it.</p>
+          <p className="note">Drag to move. Double-click the route to add a point; right-click a point to remove it. Keyboard: , and . pick a point, arrows move it, [ and ] change when you leave, Space launches, I improves.</p>
         </div>
       );
     }

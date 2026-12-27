@@ -274,7 +274,7 @@ export class LabScene {
       }
     }
     // the round's square drops out of the formation
-    const slot = this.slot(r);
+    const slot = this.reduced ? null : this.slot(r);
     if (slot) {
       this.fallers.push({
         r, x: slot.x, y: slot.y, vx: (Math.random() - 0.5) * 90, vy: -120 - Math.random() * 60,

@@ -12,7 +12,7 @@ const sizes = (process.env.CT_SIZES ?? "1440x900,1920x1080").split(",").map((s) 
 const times = waits.length ? waits.map(Number) : [2500];
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 for (const [w, h] of sizes) {
-  const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+  const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1, reducedMotion: process.env.CT_REDUCED ? "reduce" : "no-preference" });
   const logs = [];
   page.on("console", (m) => logs.push(`${m.type()}: ${m.text()}`));
   page.on("pageerror", (e) => logs.push(`pageerror: ${e.message}`));
