@@ -2077,3 +2077,12 @@ button.help[aria-pressed="true"] {
     padding-bottom: 32px;
   }
 }
+.habits li > .habit {
+  flex: 1 1 100%;
+}
+.habits li > .try {
+  margin-left: auto;
+}
+.habit-label {
+  text-wrap: balance;
+}
