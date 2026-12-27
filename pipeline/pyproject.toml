@@ -1,0 +1,19 @@
+[project]
+name = "crashtest-pipeline"
+version = "0.1.0"
+description = "Turns GRID VALORANT feeds into compact per-map files for Crash Test"
+requires-python = ">=3.14"
+dependencies = [
+  "numpy>=2.3",
+  "scipy>=1.16",
+  "scikit-image>=0.25",
+]
+
+[dependency-groups]
+dev = [
+    "pillow>=13.0.0",
+    "pytest>=8.4",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,141 @@
+import { cellAt } from "./load";
+import { STEP } from "./route";
+import type { MapData, RoundResult, Smoke, TeamData } from "./types";
+
+/**
+ * The contact rule, identical to pipeline/ct/contact.py:
+ *
+ * For each step k (t = k * STEP) up to the end of the route, for each defender d of a
+ * recorded round, take the defender's track sample s = floor(t / track step). The round
+ * crashes at the first k where the defender is alive and known, the attacker's cell and the
+ * defender's cell share a learned sightline, and no active smoke covers the line between them.
+ * If the recorded round ended before the route finished without contact, it is "short":
+ * there is no data to test the rest, so it is not counted.
+ */
+
+export function visBit(map: MapData, a: number, b: number): boolean {
+  return ((map.vis[a * map.words + (b >> 5)] >>> (b & 31)) & 1) === 1;
+}
+
+/** Attacker cell per step for a timed route. */
+export function attackerCells(map: MapData, pos: Float32Array, steps: number): Int16Array {
+  const out = new Int16Array(steps);
+  for (let k = 0; k < steps; k++) out[k] = cellAt(map, pos[2 * k], pos[2 * k + 1]);
+  return out;
+}
+
+export function segmentHitsCircle(ax: number, ay: number, bx: number, by: number, cx: number, cy: number, r: number): boolean {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const L2 = dx * dx + dy * dy;
+  let t = L2 > 0 ? ((cx - ax) * dx + (cy - ay) * dy) / L2 : 0;
+  if (t < 0) t = 0;
+  else if (t > 1) t = 1;
+  const px = ax + dx * t - cx;
+  const py = ay + dy * t - cy;
+  return px * px + py * py < r * r;
+}
+
+export interface SimRoute {
+  pos: Float32Array;
+  steps: number;
+  cells: Int16Array;
+  /** route end in seconds */
+  end: number;
+}
+
+export function simulateRound(
+  map: MapData,
+  team: TeamData,
+  r: number,
+  routes: SimRoute[],
+  smokes: Smoke[],
+  out: RoundResult,
+): RoundResult {
+  const n = team.n;
+  const ratio = team.step / STEP; // track samples are every 0.5 s, steps every 0.25 s
+  const roundEnd = team.rounds[r].end;
+  let maxSteps = 0;
+  for (const rt of routes) if (rt.steps > maxSteps) maxSteps = rt.steps;
+  const tracks = team.tracks;
+  const x0 = map.grid.x0;
+  const y0 = map.grid.y0;
+  const hasSmoke = smokes.length > 0;
+  for (let k = 0; k < maxSteps; k++) {
+    const t = k * STEP;
+    if (t > roundEnd) break;
+    const s = Math.floor(k / ratio);
+    if (s >= n) break;
+    for (let q = 0; q < routes.length; q++) {
+      const rt = routes[q];
+      if (k >= rt.steps) continue;
+      const ca = rt.cells[k];
+      if (ca < 0) continue;
+      const rowBase = ca * map.words;
+      for (let d = 0; d < 5; d++) {
+        const cd = team.defCells[(r * 5 + d) * n + s];
+        if (cd < 0) continue;
+        if (((map.vis[rowBase + (cd >> 5)] >>> (cd & 31)) & 1) === 0) continue;
+        if (hasSmoke) {
+          const ti = ((r * 10 + d) * n + s) * 2;
+          const dx = x0 + tracks[ti] * 10;
+          const dy = y0 + tracks[ti + 1] * 10;
+          const ax = rt.pos[2 * k];
+          const ay = rt.pos[2 * k + 1];
+          let blocked = false;
+          for (const sm of smokes) {
+            if (t >= sm.t0 && t < sm.t1 && segmentHitsCircle(ax, ay, dx, dy, sm.x, sm.y, sm.r)) {
+              blocked = true;
+              break;
+            }
+          }
+          if (blocked) continue;
+        }
+        out.outcome = "crash";
+        out.step = k;
+        out.defender = d;
+        out.route = q;
+        return out;
+      }
+    }
+  }
+  let routeEnd = 0;
+  for (const rt of routes) routeEnd = Math.max(routeEnd, rt.end);
+  out.outcome = routeEnd > roundEnd ? "short" : "clean";
+  out.step = -1;
+  out.defender = -1;
+  out.route = -1;
+  return out;
+}
+
+export interface Score {
+  clean: number;
+  crashed: number;
+  short: number;
+  tested: number; // clean + crashed
+  rate: number; // clean / tested
+}
+
+export function simulate(
+  map: MapData,
+  team: TeamData,
+  include: Uint8Array,
+  routes: SimRoute[],
+  smokes: Smoke[],
+  results?: RoundResult[],
+): { results: RoundResult[]; score: Score } {
+  const R = team.rounds.length;
+  const res = results ?? Array.from({ length: R }, () => ({ outcome: "clean" as const, step: -1, defender: -1, route: -1 }) as RoundResult);
+  let clean = 0;
+  let crashed = 0;
+  let short = 0;
+  for (let r = 0; r < R; r++) {
+    if (!include[r]) continue;
+    simulateRound(map, team, r, routes, smokes, res[r]);
+    if (res[r].outcome === "crash") crashed++;
+    else if (res[r].outcome === "clean") clean++;
+    else short++;
+  }
+  const tested = clean + crashed;
+  return { results: res, score: { clean, crashed, short, tested, rate: tested ? clean / tested : 0 } };
+}

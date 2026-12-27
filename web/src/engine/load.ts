@@ -1,0 +1,89 @@
+import type { MapData, MapJson, TeamData } from "./types";
+
+export const DATA_ROOT = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL
+  ? `${(import.meta as { env: { BASE_URL: string } }).env.BASE_URL}data`
+  : "/data";
+
+function b64ToBytes(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/** Unpack little-endian-within-byte bits into one byte per cell. */
+export function unpackBits(b64: string, n: number): Uint8Array {
+  const bytes = b64ToBytes(b64);
+  const out = new Uint8Array(n);
+  for (let i = 0; i < n; i++) out[i] = (bytes[i >> 3] >> (i & 7)) & 1;
+  return out;
+}
+
+export function decodeMap(j: MapJson, visBuf: ArrayBuffer): MapData {
+  const { nx, ny, cnx, cny } = j.grid;
+  const nb = b64ToBytes(j.nearest);
+  const nearestCell = new Int16Array(nb.buffer, nb.byteOffset, nb.byteLength / 2).slice();
+  const words = Math.ceil(j.cells / 32);
+  const vis = new Uint32Array(visBuf);
+  if (vis.length !== j.cells * words) throw new Error(`vis size ${vis.length} != ${j.cells * words}`);
+  const { fine, coarse, nearest, ...rest } = j;
+  void nearest;
+  return {
+    ...rest,
+    fineMask: unpackBits(fine, nx * ny),
+    coarseMask: unpackBits(coarse, cnx * cny),
+    nearestCell,
+    words,
+    vis,
+  };
+}
+
+export async function loadMap(name: string, root = DATA_ROOT): Promise<MapData> {
+  const [j, v] = await Promise.all([
+    fetch(`${root}/${name}/map.json`).then((r) => {
+      if (!r.ok) throw new Error(`map ${name}: ${r.status}`);
+      return r.json() as Promise<MapJson>;
+    }),
+    fetch(`${root}/${name}/vis.bin`).then((r) => r.arrayBuffer()),
+  ]);
+  return decodeMap(j, v);
+}
+
+export function decodeTeam(map: MapData, meta: { team: string; rounds: TeamData["rounds"] }, buf: ArrayBuffer): TeamData {
+  const n = map.track.n;
+  const tracks = new Int16Array(buf);
+  const R = meta.rounds.length;
+  if (tracks.length !== R * 10 * n * 2) throw new Error(`team ${meta.team}: track size mismatch`);
+  const defCells = new Int16Array(R * 5 * n).fill(-1);
+  const { x0, y0, cell, cnx, cny } = map.grid;
+  const unknown = map.track.unknown;
+  const dead = map.track.dead;
+  for (let r = 0; r < R; r++) {
+    for (let d = 0; d < 5; d++) {
+      const base = ((r * 10 + d) * n) * 2;
+      const out = (r * 5 + d) * n;
+      for (let s = 0; s < n; s++) {
+        const xv = tracks[base + s * 2];
+        if (xv === unknown || xv === dead) continue;
+        const yv = tracks[base + s * 2 + 1];
+        defCells[out + s] = cellAt(map, x0 + xv * 10, y0 + yv * 10, cell, cnx, cny);
+      }
+    }
+  }
+  return { team: meta.team, rounds: meta.rounds, tracks, n, step: map.track.step, defCells };
+}
+
+export function cellAt(map: MapData, x: number, y: number, cell = map.grid.cell, cnx = map.grid.cnx, cny = map.grid.cny): number {
+  const i = Math.floor((x - map.grid.x0) / cell);
+  const j = Math.floor((y - map.grid.y0) / cell);
+  if (i < 0 || j < 0 || i >= cnx || j >= cny) return -1;
+  return map.nearestCell[i * cny + j];
+}
+
+export async function loadTeam(map: MapData, teamId: string, root = DATA_ROOT): Promise<TeamData> {
+  const [meta, buf] = await Promise.all([
+    fetch(`${root}/${map.map}/teams/${teamId}.json`).then((r) => r.json()),
+    fetch(`${root}/${map.map}/teams/${teamId}.bin`).then((r) => r.arrayBuffer()),
+  ]);
+  return decodeTeam(map, meta, buf);
+}
