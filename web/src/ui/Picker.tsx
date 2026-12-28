@@ -6,7 +6,7 @@ import { copy } from "../copy";
 import { Icon } from "./Icon";
 import { mainList, pickerTeams, shortName } from "./teams";
 
-export const MAPS = ["haven", "lotus", "pearl"];
+export const MAPS = ["haven", "lotus", "pearl", "split", "ascent"];
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** A small drawing of a map's island from its learned outline. */

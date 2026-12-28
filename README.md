@@ -39,11 +39,11 @@ The browser engine (TypeScript) and a Python reference implementation give ident
 
 All learned on older matches and measured on newer ones.
 
-| | Haven | Lotus | Pearl |
-|---|---:|---:|---:|
-| Sightline AUC: a real duel vs another opponent pair at the same moment | 0.930 | 0.932 | 0.924 |
-| Real duels covered by a learned sightline | 97.5% | 96.9% | 97.3% |
-| Later rounds tested | 2,093 | 1,613 | 853 |
+| | Haven | Lotus | Pearl | Split | Ascent |
+|---|---:|---:|---:|---:|---:|
+| Sightline AUC: a real duel vs another opponent pair at the same moment | 0.930 | 0.932 | 0.924 | 0.940 | 0.919 |
+| Real duels covered by a learned sightline | 97.5% | 96.9% | 97.3% | 98.1% | 96.8% |
+| Later rounds tested | 2,093 | 1,613 | 853 | 1,145 | 892 |
 
 - **Improve this attack holds up on rounds it never saw.** 17 real routes against the 30 opponents with the most rounds, 170 searches, scored on 7,096 newer rounds, run exactly as the Lab runs it. The original routes got **36%** of the way on average; the better plans got **74%**, or **60%** with route and timing alone. An average alternative from the same search got 48%. The better plan beat the original in 170 of 170 searches. Against every team in the picker (1,419 searches): 857 have too few rounds to test (under 15 newer or 30 older rounds; 150 of the 251 teams), and the Lab says so. Of the other 562, it finds a better plan in 536 and nothing in 26. (`npm run task:search`)
 - **Find the best way in holds up, but it isn't about the team.** For each of those 30 teams, the route that leads on its older rounds lands in the top 1% of all routes on its newer rounds (75% of the way), and the leading way in stays in the top three for 28 of 30. The route that does best against the other 29 teams does just as well (75%), so the ranking shows what works on the map against anyone; the Lab says so. (`npm run task:ways`)
@@ -59,7 +59,7 @@ All learned on older matches and measured on newer ones.
 - **Small samples.** A team with few rounds gives noisy numbers; the Lab and Scout mark small samples, and Improve won't call a plan better on fewer than 15 newer rounds. Rounds that end early count up to where they ended.
 - **Filters change the sample.** "Last 6 months", "Operator rounds", a Scout habit or a Black Box date all narrow the rounds, and the report lists which were on.
 - **GRID never records the ultimates** of Astra, Jett, Neon, Phoenix and Reyna. Scout says so instead of reporting them as unused. Scout's marks show where the player stood, not where the utility landed.
-- **Three maps:** Haven, Lotus and Pearl.
+- **Five maps:** Haven, Lotus, Pearl, Split and Ascent.
 
 ## Run it
 
@@ -74,12 +74,12 @@ hackathon/
 If the data repository isn't next to this one, run `export STL_DATA_DIR=/path/to/stl-hackathon-2026-grid-starter` (the folder that contains `meta/` and `val/`) in the same shell before the commands below. Everything the pipeline writes goes to `data/`, which git ignores; the app shows no map until `data/build/` exists.
 
 ```bash
-# 1. pipeline: about 2.5 minutes to extract, 4 to build three maps, 1 to evaluate (14-core laptop)
+# 1. pipeline: extract once, build all five maps, and evaluate sightlines on later matches
 cd pipeline
 uv sync
 uv run python run.py extract                              # stream the feeds once -> data/cache/
 uv run python run.py build                                # per-map bundles -> data/build/
-uv run python run.py evaluate --maps haven,lotus,pearl    # sightline tests -> data/build/how.json
+uv run python run.py evaluate --maps haven,lotus,pearl,split,ascent  # sightline tests -> data/build/how.json
 uv run python -m ct.league                                # league-wide Scout rows -> data/build/league.json
 
 # 2. app
@@ -87,7 +87,7 @@ cd ../web
 npm install
 npm run task:blackbox     # every team's attacks, replayed -> data/build/<map>/blackbox/
 npm run task:search       # Improve this attack on unseen rounds -> data/build/search-eval.json
-npm run dev               # http://localhost:5199
+npm run dev -- --port 5299  # http://localhost:5299
 ```
 
 Add `?demo=1` to the URL for a fixed, repeatable 2½-minute sequence for recording: Launch within 4 s, Improve with smokes, a smoke of your own, Find the best way in, then Black Box, Scout and How It Works.
