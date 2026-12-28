@@ -2,7 +2,7 @@
 // trackpad swipes with momentum (soft, hard, back), mouse notches, keys, dots and touch.
 // node scripts/how-steps.mjs   (needs the app running)
 import { chromium } from "playwright";
-const base = process.env.CT_URL ?? "http://localhost:5199";
+const base = process.env.CT_URL ?? "http://localhost:5399";
 const b = await chromium.launch({ channel: "chrome", headless: true });
 const p = await b.newPage({ viewport: { width: 1359, height: 769 }, hasTouch: true });
 p.on("pageerror", (e) => console.log("pageerror", e.message));

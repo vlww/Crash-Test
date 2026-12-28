@@ -76,6 +76,9 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | waysThinShort | too few rounds |
 | waysUnseen | Against {team}'s newest {n} rounds, which the pick never used |
 | report | Get report |
+| copyLink | Copy link |
+| copied | Copied |
+| missingTeam | That team isn't in this demo. |
 | setupLine | Against their {label}, {k} of {n} rounds, as an area. |
 | setupRemove | Remove |
 | beatLine | Around their {label} ({k} of {n} rounds), on {team}'s newest {t} rounds, which the search never used. |

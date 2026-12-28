@@ -91,7 +91,7 @@ cd ../web
 npm install
 npm run task:blackbox     # every team's attacks, replayed -> data/build/<map>/blackbox/
 npm run task:search       # Improve this attack on unseen rounds -> data/build/search-eval.json
-npm run dev               # http://localhost:5199
+npm run dev               # http://localhost:5399
 ```
 
 In WebStorm, the shared run configurations in `.run/` do the same: **Pipeline: build**, **App**, **Checks**, **Unit tests (Vitest)**, **Pipeline: lint and tests**, **Demo build** and **Numbers**. How AI tools were used is in [AI_SHOWCASE.md](AI_SHOWCASE.md).

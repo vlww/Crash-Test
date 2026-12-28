@@ -12,6 +12,7 @@ import { Icon, type IconName } from "../ui/Icon";
 import { Dropdown, keepInside, MapMenu, RouteMenu, TeamMenu, cap, type RouteChoice } from "../ui/Sentence";
 import { pickerTeams, shortName } from "../ui/teams";
 import type { Preset, Route } from "../engine/types";
+import { decodePlan, encodePlan, restorePlan } from "./share";
 
 const DEFAULT_MAP = "haven";
 const DEFAULT_TEAM = "96"; // G2 Esports
@@ -46,8 +47,13 @@ export function Lab({ visible = true }: { visible?: boolean }) {
   const [drawMode, setDrawMode] = useState(false);
   const [smokeMode, setSmokeMode] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [fallbackLink, setFallbackLink] = useState("");
+  const [shareWarning, setShareWarning] = useState(false);
   const [, setWave] = useState(0);
   const [hasTools, setHasTools] = useState(returning());
+  const shareInputRef = useRef<HTMLInputElement>(null);
+  const copiedTimer = useRef<number | null>(null);
   useSyncExternalStore(lab.subscribe, lab.getVersion);
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
@@ -107,12 +113,30 @@ export function Lab({ visible = true }: { visible?: boolean }) {
     window.addEventListener("resize", onResize);
     if (!opened) {
       opened = true;
-      lab.open(DEFAULT_MAP, DEFAULT_TEAM, 0);
+      const shared = decodePlan(window.location.hash);
+      if (shared) {
+        void restorePlan(lab, shared).then((missingTeam) => {
+          if (!lab.map || !lab.team) void lab.open(DEFAULT_MAP, DEFAULT_TEAM, 0);
+          if (missingTeam) setShareWarning(true);
+        });
+      } else {
+        void lab.open(DEFAULT_MAP, DEFAULT_TEAM, 0);
+      }
     }
     return () => {
       window.removeEventListener("resize", onResize);
       stage.destroy();
     };
+  }, []);
+
+  useEffect(() => {
+    if (!fallbackLink) return;
+    shareInputRef.current?.focus();
+    shareInputRef.current?.select();
+  }, [fallbackLink]);
+
+  useEffect(() => () => {
+    if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
   }, []);
 
   useEffect(() => {
@@ -206,22 +230,44 @@ export function Lab({ visible = true }: { visible?: boolean }) {
 
   const finish = (
     <div className="lab-finish">
-      <button
-        className="btn dark report-btn"
-        aria-busy={reporting || undefined}
-        onClick={async () => {
-          setReporting(true);
-          try {
-            const { downloadReport } = await import("../report/report");
-            await downloadReport(lab);
-          } finally {
-            setReporting(false);
-          }
-        }}
-      >
-        <Icon name="report" size={18} />
-        {copy.lab.report}
-      </button>
+      <div className="lab-finish-actions">
+        <button
+          className="btn dark report-btn"
+          aria-busy={reporting || undefined}
+          onClick={async () => {
+            setReporting(true);
+            try {
+              const { downloadReport } = await import("../report/report");
+              await downloadReport(lab);
+            } finally {
+              setReporting(false);
+            }
+          }}
+        >
+          <Icon name="report" size={18} />
+          {copy.lab.report}
+        </button>
+        <button
+          className="btn quiet"
+          onClick={async () => {
+            const link = `${window.location.href.split("#")[0]}#/lab?p=${encodePlan(lab)}`;
+            setFallbackLink("");
+            try {
+              if (!navigator.clipboard?.writeText) throw new Error("clipboard unavailable");
+              await navigator.clipboard.writeText(link);
+              setCopied(true);
+              if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
+              copiedTimer.current = window.setTimeout(() => setCopied(false), 2000);
+            } catch {
+              setCopied(false);
+              setFallbackLink(link);
+            }
+          }}
+        >
+          {copied ? copy.lab.copied : copy.lab.copyLink}
+        </button>
+        {fallbackLink && <input ref={shareInputRef} className="share-link" aria-label={copy.lab.copyLink} value={fallbackLink} readOnly />}
+      </div>
     </div>
   );
 
@@ -462,6 +508,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
       <Header page="lab" />
       {map && team && plan && (
         <section className={`lab-side${L.compact ? " compact" : ""}`} style={{ left: L.side.x, top: L.side.y, width: L.side.w, height: L.side.h }} aria-live="polite">
+          {shareWarning && <p className="share-warning" role="status">{copy.lab.missingTeam}</p>}
           {sentence}
           {lab.setup && !(search.phase === "done" && search.result && isBetter(search.result)) && (
             <p className="setup-line">
