@@ -53,6 +53,9 @@ class Round:
     explode: float | None
     abilities: list[dict]
     flags: dict = field(default_factory=dict)
+    t0: float = 0.0  # feed time of the barrier drop (seconds since the epoch)
+    buy: float | None = None  # buy phase start, relative to t0 (negative)
+    game_number: int = 0  # which game of the series
 
     def side_players(self, side: str) -> list[Player]:
         return [p for p in self.players if p.side == side]
@@ -100,7 +103,8 @@ def _load_one(args) -> list[Round]:
                 attack_team=att[0] if len(att) == 1 else "", defense_team=dfn[0] if len(dfn) == 1 else "",
                 team_names=names, players=players, kills=r["kills"], hits=r["hits"], plant=r["plant"],
                 defuse=r["defuse"], explode=r["explode"], abilities=r["abilities"],
-                flags={"valid": g["valid"]},
+                flags={"valid": g["valid"]}, t0=float(r.get("t0") or 0.0), buy=r.get("buy_start"),
+                game_number=int(g.get("number") or 0),
             ))
     return out
 

@@ -1,15 +1,16 @@
 import { attackerCells, segmentHitsCircle, simulate, type Score, type SimRoute } from "../engine/contact";
 import { loadMap, loadMapCached, loadTeam } from "../engine/load";
 import { buildPath, nearestFloor, STEP, timeRoute, Walker, type BuiltPath, type Timed } from "../engine/route";
-import type { MapData, Preset, Route, RoundResult, Smoke, TeamData, TeamPreset } from "../engine/types";
+import type { MapData, Preset, Route, RoundResult, Smoke, TeamData, TeamPreset, TrapZone } from "../engine/types";
 import { isBetter, SMOKE_EARLIEST, SMOKE_R, SMOKE_S, splitByDate, type SearchResult } from "../engine/search";
 import { waysThin, type WaysResult } from "../engine/ways";
+import { isPicked, loadCoach, NO_PICK, pickRounds, type CoachData, type Pick } from "../coach/model";
 import { distances, progressOf, type Progress } from "../engine/progress";
 import { defenderPos, nearestCallout } from "./danger";
 
 export interface Filters {
-  recentOnly: boolean;
-  operatorOnly: boolean;
+  /** the filter panel: when, players, agents, composition, patch, weapon, ability */
+  pick: Pick;
   /** only these round keys (from a Scout finding) */
   subset: { keys: string[]; label: string } | null;
   /** only rounds strictly before this date (Black Box: what the opponent had shown before the match) */
@@ -112,7 +113,14 @@ export class LabStore {
   team: TeamData | null = null;
   teamId = "";
   mapName = "";
-  filters: Filters = { recentOnly: false, operatorOnly: false, subset: null, before: null };
+  filters: Filters = { pick: NO_PICK, subset: null, before: null };
+  /** the opponent's coach data (filters and the round details) */
+  coach: CoachData | null = null;
+  /** setups treated as areas that spot you (Beat this setup), and what they are */
+  traps: TrapZone[] = [];
+  setup: { label: string; k: number; n: number; place: string } | null = null;
+  /** run Improve as soon as the launch ends (Beat this setup) */
+  private autoImprove = false;
   include = new Uint8Array(0);
   plans: Plan[] = [];
   active = 0; // which plan is being edited (team mode)
@@ -202,6 +210,7 @@ export class LabStore {
       }
       this.team = await loadTeam(this.map, teamId);
       this.teamId = teamId;
+      this.coach = await loadCoach(mapName, teamId);
       this.applyFilters();
       const preset = this.map.presets[presetIndex] ?? this.map.presets[0];
       this.loadPreset(preset, false);
@@ -226,6 +235,10 @@ export class LabStore {
     const teamId = keep ? this.teamId : this.map.teams[0].id;
     this.team = await loadTeam(this.map, teamId);
     this.teamId = teamId;
+    this.coach = await loadCoach(mapName, teamId);
+    this.traps = [];
+    this.setup = null;
+    this.filters = { ...this.filters, pick: NO_PICK };
     this.selectedRound = -1;
     this.applyFilters();
     this.loadPreset(this.map.presets[0], false);
@@ -235,7 +248,9 @@ export class LabStore {
 
   /** Open a map + opponent with a filter, from Scout or Black Box. */
   async send(opts: { map: string; team: string; filters?: Partial<Filters>; route?: Route; launch?: boolean }) {
-    this.filters = { recentOnly: false, operatorOnly: false, subset: null, before: null, ...opts.filters };
+    this.filters = { pick: NO_PICK, subset: null, before: null, ...opts.filters };
+    this.traps = [];
+    this.setup = null;
     if (opts.map !== this.mapName || !this.map) {
       this.loading = true;
       this.emit();
@@ -246,6 +261,7 @@ export class LabStore {
     }
     this.team = await loadTeam(this.map, opts.team);
     this.teamId = opts.team;
+    this.coach = await loadCoach(opts.map, opts.team);
     this.selectedRound = -1;
     this.applyFilters();
     if (opts.route) {
@@ -278,6 +294,10 @@ export class LabStore {
     this.emit();
     this.team = await loadTeam(this.map, teamId);
     this.teamId = teamId;
+    this.coach = await loadCoach(this.mapName, teamId);
+    this.traps = [];
+    this.setup = null;
+    this.filters = { ...this.filters, pick: NO_PICK };
     this.resetRun();
     this.search = { phase: "idle", result: null, original: null, originalXY: null, t: 0, error: null };
     this.evalSet = "all";
@@ -302,13 +322,11 @@ export class LabStore {
     if (!team) return;
     const R = team.rounds.length;
     this.include = new Uint8Array(R);
-    const last = team.rounds.reduce((m, r) => (r.date > m ? r.date : m), "");
-    const cutoff = new Date(new Date(last).getTime() - RECENT_DAYS * 86400e3).toISOString();
     const subset = this.filters.subset ? new Set(this.filters.subset.keys) : null;
+    const picked = this.coach && isPicked(this.filters.pick) ? new Set(pickRounds(this.coach, { ...this.filters.pick, side: "d" }).map((x) => x.k)) : null;
     for (let r = 0; r < R; r++) {
       const m = team.rounds[r];
-      if (this.filters.recentOnly && m.date < cutoff) continue;
-      if (this.filters.operatorOnly && !m.op) continue;
+      if (picked && !picked.has(m.key)) continue;
       if (subset && !subset.has(m.key)) continue;
       if (this.filters.before && !(m.series !== this.filters.before.series && m.date.slice(0, 10) < this.filters.before.date.slice(0, 10))) continue;
       this.include[r] = 1;
@@ -524,7 +542,7 @@ export class LabStore {
     const map = this.map;
     const team = this.team;
     if (map && team && this.plans.length) {
-      const { results } = simulate(map, team, this.incl, this.plans.map((p) => p.sim), []);
+      const { results } = simulate(map, team, this.incl, this.plans.map((p) => p.sim), [], undefined, this.traps);
       const ts: number[] = [];
       results.forEach((res, r) => {
         if (!this.incl[r] || res.outcome !== "crash") return;
@@ -647,7 +665,7 @@ export class LabStore {
   recompute() {
     if (!this.map || !this.team || !this.plans.length) return;
     this.incl = this.computeInclude();
-    const { results, score } = simulate(this.map, this.team, this.incl, this.plans.map((p) => p.sim), this.smokes, this.results);
+    const { results, score } = simulate(this.map, this.team, this.incl, this.plans.map((p) => p.sim), this.smokes, this.results, this.traps);
     this.results = results;
     if (this.evalSet === "unseen") {
       // same rule as the search: rounds that ended before the plan finished count as not clean
@@ -696,7 +714,7 @@ export class LabStore {
     const team = this.team!;
     const R = team.rounds.length;
     const entry = Math.min(...this.plans.map((p) => p.timed.arrive[p.timed.arrive.length - 1] ?? p.timed.end));
-    const per = this.plans.map((p) => simulate(map, team, this.incl, [p.sim], this.smokes).results);
+    const per = this.plans.map((p) => simulate(map, team, this.incl, [p.sim], this.smokes, undefined, this.traps).results);
     const shares = this.plans.map((p, q) => progressOf(per[q], this.incl, p.dist, p.length).share);
     let reached = 0;
     let tested = 0;
@@ -764,7 +782,7 @@ export class LabStore {
     const end = cur?.points[cur.points.length - 1];
     const site = end ? this.map.sites.reduce((b, q) => (Math.hypot(q.center[0] - end.x, q.center[1] - end.y) < Math.hypot(b.center[0] - end.x, b.center[1] - end.y) ? q : b)).letter : "";
     const current = cur ? { ...cur, site } : null;
-    worker.postMessage({ id, kind: "ways", key, map: first ? this.map : undefined, team: first ? this.team : undefined, route: this.plan?.route, others: [], include: this.include, smokes: [], library: [], routes, current, seed: 7 });
+    worker.postMessage({ id, kind: "ways", key, map: first ? this.map : undefined, team: first ? this.team : undefined, route: this.plan?.route, others: [], include: this.include, smokes: [], library: [], routes, current, traps: this.traps, seed: 7 });
     this.emit();
   }
 
@@ -796,6 +814,54 @@ export class LabStore {
     this.emit();
   }
 
+  /** Called by the stage when a launch has played out. */
+  landed() {
+    if (!this.autoImprove) return;
+    this.autoImprove = false;
+    window.setTimeout(() => this.improve(), 900);
+  }
+
+  /**
+   * Beat this setup (from a Scout habit): open the Lab against the team, put their setup on the map
+   * as an area (we only know where the player stood when they placed it), load a real route that
+   * runs into it, launch, then search for a plan that avoids it or gets closer to the site unseen.
+   */
+  async beatSetup(opts: { map: string; team: string; label: string; k: number; n: number; place: string; x: number; y: number; r: number; up: Record<string, number> }) {
+    await this.send({ map: opts.map, team: opts.team, launch: false });
+    const map = this.map;
+    const team = this.team;
+    if (!map || !team) return;
+    const up = new Float32Array(team.rounds.length).fill(NaN);
+    team.rounds.forEach((m, i) => {
+      if (opts.up[m.key] !== undefined) up[i] = opts.up[m.key];
+    });
+    this.traps = [{ id: "setup", label: opts.label, x: opts.x, y: opts.y, r: opts.r, up }];
+    this.setup = { label: opts.label, k: opts.k, n: opts.n, place: opts.place };
+    // the real route that comes closest to the setup, most common first among equals
+    const near = (p: Preset) => {
+      let d = Infinity;
+      const xy = buildPath(this.walker!, p).xy;
+      for (let k = 0; k < xy.length; k += 2) d = Math.min(d, Math.hypot(xy[k] - opts.x, xy[k + 1] - opts.y));
+      return d;
+    };
+    const scored = map.presets.map((p) => ({ p, d: near(p) }));
+    const pick = scored.reduce((a, b) => (b.d < a.d - 200 || (Math.abs(b.d - a.d) <= 200 && b.p.count > a.p.count) ? b : a));
+    this.loadPreset(pick.p, false);
+    this.emit();
+    this.autoImprove = true;
+    window.setTimeout(() => this.launch(), 700);
+  }
+
+  /** Stop treating the setup as an area. */
+  clearSetup() {
+    this.traps = [];
+    this.setup = null;
+    this.resetRun();
+    this.evalSet = "all";
+    this.recompute();
+    this.emit();
+  }
+
   /** Run "Improve this attack" in a worker. */
   improve() {
     if (!this.map || !this.team || !this.plan) return;
@@ -821,6 +887,7 @@ export class LabStore {
       include: this.include,
       smokes: this.smokes,
       library: this.map.library,
+      traps: this.traps,
       seed: 7,
     });
     this.emit();

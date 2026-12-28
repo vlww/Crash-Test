@@ -1,7 +1,7 @@
 import { attackerCells, simulate, type SimRoute } from "./contact";
 import { distances, progressOf } from "./progress";
 import { buildPath, timeRoute, Walker } from "./route";
-import type { LibraryRoute, MapData, Route, RoundResult, Smoke, TeamData } from "./types";
+import type { LibraryRoute, MapData, Route, RoundResult, Smoke, TeamData, TrapZone } from "./types";
 import { STEP } from "./route";
 
 /**
@@ -126,6 +126,9 @@ export class Searcher {
     this.results = Array.from({ length: team.rounds.length }, () => ({ outcome: "clean", step: -1, defender: -1, route: -1 }) as RoundResult);
   }
 
+  /** setup areas that count as being spotted (Beat this setup) */
+  traps: TrapZone[] = [];
+
   get teamData(): TeamData {
     return this.team;
   }
@@ -139,7 +142,7 @@ export class Searcher {
   /** How far the plan gets before being spotted (share of its route, Kaplan–Meier, see progress.ts). */
   score(route: Route, include: Uint8Array, smokes: Smoke[], _others: SimRoute[] = [], folds: Uint8Array[] = []) {
     const s = this.sim(route);
-    const { results } = simulate(this.map, this.team, include, [s], smokes, this.results);
+    const { results } = simulate(this.map, this.team, include, [s], smokes, this.results, this.traps);
     const dist = distances(s.pos, s.steps);
     const L = dist[s.steps - 1];
     const p = progressOf(results, include, dist, L);
@@ -196,12 +199,12 @@ export class Searcher {
    */
   smokeSpots(route: Route, include: Uint8Array, smokes: Smoke[], max = 8): { x: number; y: number; t: number; n: number }[] {
     const s = this.sim(route);
-    const { results } = simulate(this.map, this.team, include, [s], smokes, this.results);
+    const { results } = simulate(this.map, this.team, include, [s], smokes, this.results, this.traps);
     const team = this.team;
     const bins = new Map<string, { x: number; y: number; ts: number[]; n: number }>();
     for (let r = 0; r < results.length; r++) {
       const res = results[r];
-      if (!include[r] || res.outcome !== "crash") continue;
+      if (!include[r] || res.outcome !== "crash" || res.defender < 0) continue;
       const k = res.step;
       const ax = s.pos[2 * k];
       const ay = s.pos[2 * k + 1];

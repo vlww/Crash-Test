@@ -2584,3 +2584,452 @@ a.btn:focus {
   background: var(--ink);
   color: var(--white);
 }
+/* the setup being beaten, under the Lab's sentence */
+.setup-line {
+  margin: -4px 0 0;
+  color: var(--white);
+  font-size: 15px;
+  font-weight: 600;
+}
+.setup-line .linkish {
+  color: var(--white);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+}
+/* ===== Scout: views, filters, Operator profile, rounds to watch ===== */
+.scout-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.seg3 button {
+  padding-left: 14px;
+  padding-right: 14px;
+}
+.fp {
+  position: relative;
+}
+.fp-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: none;
+  border-radius: 999px;
+  padding: 8px 13px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--white);
+  background: rgba(11, 31, 75, 0.28);
+  cursor: pointer;
+}
+.fp-btn.on {
+  background: var(--panel);
+  color: var(--ink);
+}
+.fp-btn .fp-n {
+  font-weight: 600;
+  opacity: 0.8;
+}
+.fp-btn.few .fp-n {
+  color: #ffd27a;
+  opacity: 1;
+}
+.fp-btn.on.few .fp-n {
+  color: #b3401a;
+}
+.fp-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 40;
+  width: min(440px, calc(100vw - 24px));
+  background: var(--panel);
+  color: var(--ink);
+  border-radius: 16px;
+  padding: 14px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: auto;
+}
+.fp-left .fp-panel {
+  left: 0;
+  right: auto;
+}
+.fp-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.fp-head b {
+  font-size: 16px;
+}
+.fp-head b.few {
+  color: #b3401a;
+}
+.fp-warn {
+  font-size: 13px;
+  font-weight: 600;
+  color: #b3401a;
+}
+.fp-head .linkish {
+  margin-left: auto;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.fp-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.fp-k {
+  width: 64px;
+  flex: none;
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(11, 31, 75, 0.6);
+}
+.fchip {
+  border: none;
+  border-radius: 999px;
+  padding: 5px 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  background: rgba(11, 31, 75, 0.07);
+  cursor: pointer;
+}
+.fchip small {
+  font-size: 11px;
+  opacity: 0.6;
+  margin-left: 2px;
+}
+.fchip:hover {
+  background: rgba(11, 31, 75, 0.14);
+}
+.fchip[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--white);
+}
+.tool-panel .fp-row,
+.tool-panel .fp-head {
+  max-width: 420px;
+}
+.map-note {
+  margin: 0;
+  color: var(--white);
+  font-size: 14px;
+  font-weight: 600;
+}
+.scout-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: flex-end;
+}
+.scout-foot .small-tag {
+  margin-right: auto;
+}
+/* the Operator profile */
+.op-prof {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.op-prof .page-h {
+  margin: 0;
+}
+.op-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.op-h {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: var(--white-soft);
+  text-transform: uppercase;
+}
+.op-holders,
+.op-small {
+  margin: 0;
+  color: var(--white);
+  font-size: 15px;
+  font-weight: 600;
+}
+.op-small {
+  font-size: 14px;
+  color: var(--white-soft);
+}
+.op-where {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.op-where button {
+  display: grid;
+  grid-template-columns: 70px 1fr auto;
+  align-items: center;
+  width: 100%;
+  border: none;
+  border-radius: 10px;
+  padding: 7px 12px;
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--white);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.op-where button[aria-pressed="true"] {
+  background: var(--panel);
+  color: var(--ink);
+}
+.op-t {
+  font-weight: 800;
+}
+.op-k {
+  font-size: 14px;
+  opacity: 0.85;
+}
+.fwd {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.fwd-track {
+  position: relative;
+  height: 18px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.16);
+}
+.fwd-track i {
+  position: absolute;
+  top: 5px;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.55);
+}
+.fwd-track i.me {
+  top: 1px;
+  width: 16px;
+  height: 16px;
+  margin-left: -8px;
+  background: var(--gold);
+  box-shadow: 0 0 0 2px var(--ink);
+  z-index: 1;
+}
+.fwd-ends {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--white-soft);
+}
+/* rounds to watch */
+.watch {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.watch .page-h {
+  margin: 0;
+}
+.watch-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.watch-list button {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  border: none;
+  border-radius: 12px;
+  padding: 8px 12px;
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--white);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.watch-list button:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+.watch-list button[aria-pressed="true"] {
+  background: var(--panel);
+  color: var(--ink);
+}
+.w-top {
+  font-size: 15px;
+  font-weight: 800;
+}
+.w-mid {
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.8;
+}
+.w-why {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.w-why.broke {
+  color: #ffd27a;
+}
+.watch-list button[aria-pressed="true"] .w-why.broke {
+  color: #b3401a;
+}
+.replay-clock {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 4px 12px;
+  border-radius: 10px;
+  background: rgba(11, 31, 75, 0.7);
+  color: var(--white);
+  font-size: 22px;
+  pointer-events: none;
+}
+.replay-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(460px, 90%);
+}
+.replay-bar input[type="range"] {
+  flex: 1;
+  accent-color: var(--white);
+}
+.small-tool {
+  width: 38px;
+  height: 38px;
+  min-width: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+.page .op-h {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--white-soft);
+}
+.op-prof .page-h,
+.watch .page-h {
+  font-size: clamp(24px, calc(1.8vw / var(--z)), 32px);
+}
+.op-prof {
+  gap: 10px;
+}
+.op-where button {
+  padding: 5px 12px;
+}
+.play-btn {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--panel);
+  color: var(--ink);
+  cursor: pointer;
+  box-shadow: 0 3px 0 rgba(11, 31, 75, 0.2);
+}
+.range-soft {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 22px;
+  background: none;
+  cursor: pointer;
+}
+.range-soft::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.35);
+}
+.range-soft::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.35);
+}
+.range-soft::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: var(--white);
+  border: 3px solid var(--ink);
+}
+.range-soft::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--white);
+  border: 3px solid var(--ink);
+}
+.range-soft:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.scout-foot .legend-line {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+}
+.scout-foot .small-tag {
+  margin-right: 4px;
+}
+.small-tag {
+  white-space: nowrap;
+}
+.tool-panel.filters {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  white-space: normal;
+  width: min(440px, calc(100vw - 24px));
+  max-height: calc(100vh - 140px);
+  overflow: auto;
+}
+.scout-foot .legend-line {
+  text-wrap: pretty;
+}

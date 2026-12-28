@@ -18,7 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import config, geo, routes, scout, sight, tracks
+from . import coach, config, geo, routes, scout, sight, tracks
 
 TRACK_STEP = 0.5
 TRACK_T = 100.0
@@ -202,6 +202,7 @@ def build_map(mapname: str, out_root: Path = config.BUILD_DIR, log=print) -> dic
                       "events": sorted({r.event.split(" - ")[0] for r in rs}),
                       "op": round(float(np.mean([r.has_operator("defender") for r in rs])), 3)})
     log(f"[{mapname}] wrote {len(teams)} teams")
+    coach.build_coach(mapname, rounds, sites, names, [t["id"] for t in teams], out, grid, fine, log=log)
 
     league = {
         "defenseRounds": len(rounds),

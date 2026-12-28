@@ -33,7 +33,44 @@ const SETS = {
     ["scout-operator", async (p) => { await p.click("text=More"); await p.click("text=Operator"); await p.waitForTimeout(1200); }],
     ["blackbox", async (p) => { await p.goto(base + "/#/blackbox"); await p.waitForTimeout(3500); }],
   ],
+  part2: [
+    ["scout-habits", async (p) => { await p.goto(base + "/#/scout"); await p.waitForTimeout(3500); await pickTeam(p, "G2"); await p.click(".habit >> nth=0"); await p.waitForTimeout(600); }],
+    ["scout-filters", async (p) => { await p.click(".fp-btn"); await p.waitForTimeout(500); }],
+    ["scout-operator", async (p) => {
+      await p.keyboard.press("Escape");
+      await p.mouse.click(5, 300);
+      if (await p.$("[role=tab]")) await p.click("[role=tab] >> nth=1");
+      else await p.click("text=Operator");
+      await p.waitForTimeout(1200);
+    }],
+    ["scout-watch", async (p) => { await p.click("[role=tab] >> nth=2"); await p.waitForTimeout(5000); }],
+    ["lab-filters", async (p) => {
+      await p.goto(base + "/#/lab");
+      await p.waitForTimeout(2500);
+      await p.evaluate(() => window.__lab.launch());
+      await p.waitForFunction(() => window.__lab.playback.mode === "done", null, { timeout: 60000 });
+      await p.click(".toolbar .tool >> nth=4");
+      await p.waitForTimeout(500);
+    }],
+    ["lab-beat-setup", async (p) => {
+      await p.goto(base + "/#/scout");
+      await p.waitForTimeout(3500);
+      await pickTeam(p, "G2");
+      const labels = await p.$$eval(".habit .habit-label", (els) => els.map((e) => e.textContent));
+      await p.click(`.habit >> nth=${Math.max(0, labels.findIndex((l) => l.includes("Razorvine")))}`);
+      await p.click("text=Beat this setup");
+      await p.waitForFunction(() => window.__lab.search.phase === "done", null, { timeout: 120000 });
+      await p.waitForTimeout(3500);
+    }],
+  ],
 };
+
+async function pickTeam(p, q) {
+  await p.click(".split-side .dd-btn >> nth=0");
+  await p.keyboard.type(q);
+  await p.keyboard.press("Enter");
+  await p.waitForTimeout(2500);
+}
 
 const list = SETS[set];
 if (!list) throw new Error(`unknown set ${set}; one of ${Object.keys(SETS).join(", ")}`);

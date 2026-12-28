@@ -5,8 +5,10 @@ import { describeChange } from "./describe";
 import { isBetter, tooThin } from "../engine/search";
 import { copy } from "../copy";
 import { Header } from "../ui/Header";
+import { FilterBody } from "../coach/FilterPanel";
+import { isPicked, NO_PICK } from "../coach/model";
 import { Icon, type IconName } from "../ui/Icon";
-import { Dropdown, MapMenu, RouteMenu, TeamMenu, cap, type RouteChoice } from "../ui/Sentence";
+import { Dropdown, keepInside, MapMenu, RouteMenu, TeamMenu, cap, type RouteChoice } from "../ui/Sentence";
 import { pickerTeams, shortName } from "../ui/teams";
 import type { Preset, Route } from "../engine/types";
 
@@ -304,12 +306,12 @@ export function Lab({ visible = true }: { visible?: boolean }) {
           </>
         );
       }
-      const changes = describeChange(map, search.original, search.originalXY!, res.best.route, res.best.xy!, res.best.smokes).slice(0, 4);
+      const changes = describeChange(map, search.original, search.originalXY!, res.best.route, res.best.xy!, res.best.smokes, lab.setup ? 3 : 4);
       const smoked = res.best.smokes.some((q) => q.id.startsWith("auto"));
       return (
         <>
           <h1 className="lab-h wide">{copy.lab.found}</h1>
-          <p className="lab-line">{copy.lab.latest(name, res.split.testCount)}</p>
+          <p className="lab-line">{lab.setup ? copy.lab.beatLine(lab.setup.label, lab.setup.k, lab.setup.n, name, res.split.testCount) : copy.lab.latest(name, res.split.testCount)}</p>
           <FromTo from={o} to={b} delay={lab.smokeFx ? 1.4 : 0} key={`ft${res.ms}`} />
           <div className="seg2" role="group" aria-label="Which route to show">
             <button aria-pressed={lab.showing === "mine"} onClick={() => lab.useOriginal()}>
@@ -389,7 +391,14 @@ export function Lab({ visible = true }: { visible?: boolean }) {
   const toolbar = showTools && map && plan && (
     <div className="toolbar-wrap" style={{ left: L.tools.x, top: L.tools.y }}>
       {panel && (
-        <div className="tool-panel" role="dialog" aria-label={panel}>
+        <div
+          className={`tool-panel${panel === "filters" ? " filters" : ""}`}
+          role="dialog"
+          aria-label={panel}
+          ref={(el) => {
+            if (el) keepInside(el);
+          }}
+        >
           {panel === "timing" && (
             <div className="tp-row">
               <label htmlFor="leave">{copy.tools.leave}</label>
@@ -398,16 +407,20 @@ export function Lab({ visible = true }: { visible?: boolean }) {
             </div>
           )}
           {panel === "filters" && (
-            <>
-              <label className="tp-check">
-                <input type="checkbox" checked={lab.filters.recentOnly} onChange={(e) => lab.setFilters({ recentOnly: e.target.checked })} />
-                {copy.tools.recent}
-              </label>
-              <label className="tp-check" title={copy.tools.operatorHint}>
-                <input type="checkbox" checked={lab.filters.operatorOnly} onChange={(e) => lab.setFilters({ operatorOnly: e.target.checked })} />
-                {copy.tools.operator}
-              </label>
-            </>
+            <FilterBody
+              coach={lab.coach}
+              side="d"
+              pick={lab.filters.pick}
+              onChange={(pick) => lab.setFilters(pick === NO_PICK || !isPicked(pick) ? { pick: NO_PICK, subset: null, before: null } : { pick })}
+              left={lab.include.reduce((a, b) => a + b, 0)}
+              extra={
+                (lab.filters.subset || lab.filters.before) && (
+                  <button type="button" className="fchip" aria-pressed="true" onClick={() => lab.setFilters({ subset: null, before: null })}>
+                    {copy.filters.only((lab.filters.subset ?? lab.filters.before)!.label)} ✕
+                  </button>
+                )
+              }
+            />
           )}
           {panel === "team" && (
             <>
@@ -449,6 +462,14 @@ export function Lab({ visible = true }: { visible?: boolean }) {
       {map && team && plan && (
         <section className={`lab-side${L.compact ? " compact" : ""}`} style={{ left: L.side.x, top: L.side.y, width: L.side.w, height: L.side.h }} aria-live="polite">
           {sentence}
+          {lab.setup && !(search.phase === "done" && search.result && isBetter(search.result)) && (
+            <p className="setup-line">
+              {copy.lab.setupLine(lab.setup.label, lab.setup.k, lab.setup.n)}{" "}
+              <button type="button" className="linkish" onClick={() => lab.clearSetup()}>
+                {copy.lab.setupRemove}
+              </button>
+            </p>
+          )}
           <div className="lab-result">{result()}</div>
         </section>
       )}

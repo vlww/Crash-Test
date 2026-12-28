@@ -156,6 +156,20 @@ export interface Smoke {
   t1: number;
 }
 
+/**
+ * A defender's setup treated as an area (we only know where the player stood when they placed it):
+ * in a round where it was placed, walking into the circle after it went up counts as being spotted.
+ */
+export interface TrapZone {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  r: number;
+  /** per team round: when it went up (s from the round start, may be before 0), NaN if not placed */
+  up: Float32Array;
+}
+
 export type Outcome = "crash" | "clean" | "short";
 
 export interface RoundResult {
@@ -166,6 +180,8 @@ export interface RoundResult {
   defender: number;
   /** which route (team mode) was caught, -1 if none */
   route: number;
+  /** caught by a setup area (index into the traps) rather than a defender's sightline */
+  trap?: number;
   /** for "short": the last step the round could still be checked (ended or lost track) */
   censor?: number;
 }

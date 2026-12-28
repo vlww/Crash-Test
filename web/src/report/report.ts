@@ -1,4 +1,5 @@
 import fontkit from "@pdf-lib/fontkit";
+import { pickWords } from "../coach/model";
 import { degrees, PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import blackUrl from "../assets/pdf-fonts/Archivo-ExpandedBlack.ttf?url";
 import boldUrl from "../assets/pdf-fonts/Archivo-Bold.ttf?url";
@@ -18,17 +19,17 @@ import { calloutLabel } from "../render/labels";
 
 export type { Box };
 
-const INK = rgb(11 / 255, 31 / 255, 77 / 255);
-const INK_SOFT = rgb(0.34, 0.4, 0.53);
-const PAPER = rgb(251 / 255, 248 / 255, 241 / 255);
-const SKY = rgb(46 / 255, 155 / 255, 1);
-const CRASH = rgb(1, 75 / 255, 43 / 255);
-const ORANGE = rgb(1, 106 / 255, 31 / 255);
-const GOLD = rgb(0.85, 0.55, 0.02);
+export const INK = rgb(11 / 255, 31 / 255, 77 / 255);
+export const INK_SOFT = rgb(0.34, 0.4, 0.53);
+export const PAPER = rgb(251 / 255, 248 / 255, 241 / 255);
+export const SKY = rgb(46 / 255, 155 / 255, 1);
+export const CRASH = rgb(1, 75 / 255, 43 / 255);
+export const ORANGE = rgb(1, 106 / 255, 31 / 255);
+export const GOLD = rgb(0.85, 0.55, 0.02);
 const SMOKE = rgb(0.5, 0.54, 0.65);
 
 /** The Crash Test mark, dark version (src/assets/brand/crash-test-mark-dark.svg), centered at (cx, top+size/2). */
-function drawMark(page: PDFPage, cx: number, cyTop: number, size: number) {
+export function drawMark(page: PDFPage, cx: number, cyTop: number, size: number) {
   const L: [number, number][] = [[0, -48], [-5, -44], [-8, -36], [-8, -14], [-45, 15], [-45, 25], [-8, 14], [-6.2, 31], [-20, 41], [-20, 47.5], [-4, 43.5], [0, 49]];
   const R = L.map(([x, y]) => [-x, y] as [number, number]);
   const k = size / 108;
@@ -45,20 +46,20 @@ function drawMark(page: PDFPage, cx: number, cyTop: number, size: number) {
     page.drawSvgPath(d, { x: 0, y: H, color });
   }
 }
-const BLOCK = rgb(0.79, 0.85, 0.93);
-const CW = W - 2 * M;
+export const BLOCK = rgb(0.79, 0.85, 0.93);
+export const CW = W - 2 * M;
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
-interface Fonts {
+export interface Fonts {
   black: PDFFont;
   xbold: PDFFont;
   bold: PDFFont;
   reg: PDFFont;
 }
 
-class Sheet {
+export class Sheet {
   boxes: Box[] = [];
   constructor(
     public page: PDFPage,
@@ -88,7 +89,7 @@ class Sheet {
 }
 
 /** Wrap text to a width; returns the lines. */
-function wrap(s: string, font: PDFFont, size: number, width: number): string[] {
+export function wrap(s: string, font: PDFFont, size: number, width: number): string[] {
   const words = s.split(/\s+/);
   const lines: string[] = [];
   let cur = "";
@@ -114,7 +115,7 @@ function wrap(s: string, font: PDFFont, size: number, width: number): string[] {
 }
 
 /** Maps world cm into a rectangle on the page (top-left based, y down), and back. */
-function projector(map: MapData, box: { x: number; y: number; w: number; h: number }) {
+export function projector(map: MapData, box: { x: number; y: number; w: number; h: number }) {
   const t = map.transform;
   let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
   for (const ring of map.outline)
@@ -133,11 +134,11 @@ function projector(map: MapData, box: { x: number; y: number; w: number; h: numb
   return { P, back, k };
 }
 
-function ringPath(pts: [number, number][]): string {
+export function ringPath(pts: [number, number][]): string {
   return pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(2)} ${y.toFixed(2)}`).join(" ") + " Z";
 }
 
-function linePath(pts: [number, number][]): string {
+export function linePath(pts: [number, number][]): string {
   return pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(2)} ${y.toFixed(2)}`).join(" ");
 }
 
@@ -150,7 +151,7 @@ function otherPlan(lab: LabStore): { label: "Original" | "Improved"; plan: Plan;
   const route = showingBetter ? lab.search.original : sr.best.route;
   const smokes = showingBetter ? lab.originalSmokes : sr.best.smokes;
   const plan = lab.makePlan(route);
-  const { results } = simulate(lab.map!, lab.team!, lab.incl, [plan.sim], smokes);
+  const { results } = simulate(lab.map!, lab.team!, lab.incl, [plan.sim], smokes, undefined, lab.traps);
   return { label: showingBetter ? "Original" : "Improved", plan, smokes, results: results.map((r) => ({ ...r })) };
 }
 
@@ -166,14 +167,7 @@ export async function buildReport(lab: LabStore): Promise<BuiltReport> {
   const teamInfo = map.teams.find((t) => t.id === lab.teamId)!;
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
-  const load = (u: string) => fetch(u).then((r) => r.arrayBuffer());
-  const [b, xb, bo, re] = await Promise.all([load(blackUrl), load(xboldUrl), load(boldUrl), load(regUrl)]);
-  const f: Fonts = {
-    black: await doc.embedFont(b, { subset: true }),
-    xbold: await doc.embedFont(xb, { subset: true }),
-    bold: await doc.embedFont(bo, { subset: true }),
-    reg: await doc.embedFont(re, { subset: true }),
-  };
+  const f = await embedFonts(doc);
   doc.setTitle(`Crash Report: ${teamInfo.name.replace(/\s*\(\d+\)\s*$/, "")} on ${cap(map.map)}`);
   doc.setProducer("Crash Test");
   doc.setCreator("Crash Test");
@@ -271,7 +265,7 @@ export async function buildReport(lab: LabStore): Promise<BuiltReport> {
   for (const s of [...lab.smokes].sort((a, b) => a.t0 - b.t0)) chips.push(`Smoke ${nearestCallout(map, s.x, s.y).name}, ${Math.round(s.t0)} to ${Math.round(s.t1)} s in`);
   // the rounds: filters go with the sample line at the bottom
   const fl = lab.filters;
-  const filters = [fl.recentOnly && "their last 6 months", fl.operatorOnly && "only rounds with an Operator", fl.subset && fl.subset.label, fl.before && fl.before.label].filter(Boolean) as string[];
+  const filters = [...pickWords(fl.pick), fl.subset && fl.subset.label, fl.before && fl.before.label, lab.setup && `against their ${lab.setup.label}`].filter(Boolean) as string[];
   sh.text("The plan", M, y, 9, f.bold, INK_SOFT);
   const chipX = M + f.bold.widthOfTextAtSize("The plan", 9) + 10;
   let cx = chipX;
@@ -311,6 +305,11 @@ export async function buildReport(lab: LabStore): Promise<BuiltReport> {
     const lw = f.black.widthOfTextAtSize(s.letter, 18);
     page.drawText(s.letter, { x: cx0 - lw / 2, y: H - cy0 - 7, size: 18, font: f.black, color: CRASH, opacity: 0.85 });
     sh.reserve(cx0 - lw / 2, cy0 - 7, lw, 16, `site ${s.letter}`);
+  }
+  // their setup as an area (Beat this setup): we only know where the player stood
+  for (const tz of lab.traps) {
+    const [tx, ty] = P(tz.x, tz.y);
+    page.drawCircle({ x: tx, y: H - ty, size: tz.r * ppc, color: CRASH, opacity: 0.14, borderColor: CRASH, borderOpacity: 0.85, borderWidth: 1, borderDashArray: [3, 2] });
   }
   // smokes
   for (const s of lab.smokes) {
@@ -519,7 +518,7 @@ export async function buildReport(lab: LabStore): Promise<BuiltReport> {
     const P = lab.plans.length;
     const ds: number[] = [];
     for (const pl of lab.plans) {
-      const { results } = simulate(map, team, lab.incl, [pl.sim], lab.smokes);
+      const { results } = simulate(map, team, lab.incl, [pl.sim], lab.smokes, undefined, lab.traps);
       results.forEach((res, r) => {
         if (lab.incl[r] && res.outcome === "crash") ds.push(pl.dist[Math.min(pl.dist.length - 1, res.step)] / Math.max(1, pl.length));
       });
@@ -595,6 +594,19 @@ export async function buildReport(lab: LabStore): Promise<BuiltReport> {
   return { bytes, boxes: sh.boxes, problems: overlaps(sh.boxes.filter((b2) => !b2.s.startsWith("site ") && b2.s !== "smoke")) };
 }
 
+/** The report fonts: Archivo in four weights, subset into the PDF. */
+export async function embedFonts(doc: PDFDocument): Promise<Fonts> {
+  doc.registerFontkit(fontkit);
+  const load = (u: string) => fetch(u).then((r) => r.arrayBuffer());
+  const [b, xb, bo, re] = await Promise.all([load(blackUrl), load(xboldUrl), load(boldUrl), load(regUrl)]);
+  return {
+    black: await doc.embedFont(b, { subset: true }),
+    xbold: await doc.embedFont(xb, { subset: true }),
+    bold: await doc.embedFont(bo, { subset: true }),
+    reg: await doc.embedFont(re, { subset: true }),
+  };
+}
+
 function siteOf(map: MapData, p: Plan): string {
   const xy = p.path.xy;
   const x = xy[xy.length - 2];
@@ -623,7 +635,7 @@ export function eventName(e: string): string {
   return b.startsWith(a.split(" ").slice(-1)[0]) ? b : `${a} ${b}`;
 }
 
-function cap(s: string) {
+export function cap(s: string) {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 

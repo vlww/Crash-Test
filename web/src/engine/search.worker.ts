@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 import { Searcher } from "./search";
 import { bestWays } from "./ways";
-import type { LibraryRoute, MapData, Route, Smoke, TeamData } from "./types";
+import type { LibraryRoute, MapData, Route, Smoke, TeamData, TrapZone } from "./types";
 
 let searcher: Searcher | null = null;
 let map: MapData | null = null;
@@ -21,6 +21,8 @@ export interface SearchRequest {
   /** for "ways": every route to try, with its site, and the route you have now */
   routes?: (Route & { site: string })[];
   current?: (Route & { site: string }) | null;
+  /** setup areas to avoid (Beat this setup) */
+  traps?: TrapZone[];
   seed: number;
 }
 
@@ -35,6 +37,7 @@ self.onmessage = (e: MessageEvent<SearchRequest>) => {
     (self as unknown as Worker).postMessage({ id: req.id, error: "no data" });
     return;
   }
+  searcher.traps = req.traps ?? [];
   if (req.kind === "ways") {
     const res = bestWays(searcher, map, req.routes ?? [], req.include, req.current ?? null);
     (self as unknown as Worker).postMessage({ id: req.id, ways: res });

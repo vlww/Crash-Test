@@ -1,58 +1,43 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { DATA_ROOT, loadMapCached } from "../engine/load";
+import { DATA_ROOT, loadMapCached, loadTeam } from "../engine/load";
 import { onFloor as snapFloor, Walker } from "../engine/route";
 import { drawLabels, placeLabels, type LabelBox } from "../render/labels";
-import type { MapData } from "../engine/types";
+import type { MapData, TeamData } from "../engine/types";
 import { lab } from "../lab/store";
 import { DEF, SPOT } from "../lab/stage";
 import { copy } from "../copy";
 import { Header } from "../ui/Header";
+import { Icon } from "../ui/Icon";
 import { IslandCanvas } from "../ui/IslandCanvas";
 import { SkyBackdrop } from "../ui/SkyBackdrop";
 import { Dropdown, keepInside, MapMenu, TeamMenu, cap } from "../ui/Sentence";
 import { shortName } from "../ui/teams";
 import type { View } from "../render/view";
 import { fz } from "../ui/scale";
+import { FilterPanel } from "../coach/FilterPanel";
+import {
+  abilityLabel,
+  agentName,
+  cleanTeam,
+  habits as findHabits,
+  loadCoach,
+  NO_PICK,
+  OP_TIMES,
+  opProfile,
+  pickRounds,
+  roundClock,
+  roundsToWatch,
+  timeSaved,
+  type Cast,
+  type Cat,
+  type CoachData,
+  type Habit,
+  type Pick,
+  type Watch,
+  whyText,
+} from "../coach/model";
+import { drawReplay, type Replay } from "../coach/replay";
 
-type Cat = "trap" | "recon" | "smoke" | "stall" | "flash";
-interface Cast {
-  r: string;
-  side: "d" | "a";
-  date: string;
-  patch: string;
-  player: string;
-  agent: string;
-  ab: string;
-  cat: Cat;
-  t: number;
-  x: number;
-  y: number;
-  at: string;
-}
-interface Finding {
-  kind: string;
-  text: string;
-  k: number;
-  n: number;
-  rate: number;
-  league: number | null;
-  older: [number, number];
-  newer: [number, number];
-  held: boolean | null;
-  small: boolean;
-  score: number;
-  send: { label: string; operatorOnly?: boolean } | null;
-  keys: string[];
-  detail?: { agent?: string; ability?: string; at?: string; holder?: string };
-}
-interface ScoutData {
-  team: string;
-  name: string;
-  abilities: Cast[];
-  findings: Finding[];
-  operator: { r: string; player: string | null; "5": [string, number] | null; "15": [string, number] | null; "30": [string, number] | null; "45": [string, number] | null }[];
-  defenseRounds: number;
-}
 interface League {
   maps: Record<
     string,
@@ -64,26 +49,10 @@ interface League {
   >;
 }
 let leagueCache: Promise<League | null> | null = null;
-const loadLeague = () =>
+export const loadLeague = () =>
   (leagueCache ??= fetch(`${DATA_ROOT}/league.json`)
     .then((r) => (r.ok ? r.json() : null))
     .catch(() => null));
-
-interface Habit {
-  id: string;
-  cat: Cat | "site" | "op";
-  label: string;
-  k: number;
-  n: number;
-  /** the same habit in the team's newest games: k of n, when there are enough */
-  newer: [number, number] | null;
-  ability?: string;
-  small: boolean;
-  match: (c: Cast) => boolean;
-  keys: string[];
-  sites?: { letter: string; rate: number; league: number }[];
-  operatorOnly?: boolean;
-}
 
 const CATS: { id: Cat; label: string; color: string }[] = [
   { id: "trap", label: "Traps", color: "#FF4B2B" },
@@ -92,17 +61,8 @@ const CATS: { id: Cat; label: string; color: string }[] = [
   { id: "stall", label: "Stalls", color: "#D99100" },
   { id: "flash", label: "Flashes", color: "#0B1F4B" },
 ];
-const color = (c: string) => CATS.find((x) => x.id === c)?.color ?? SPOT;
+export const color = (c: string) => CATS.find((x) => x.id === c)?.color ?? SPOT;
 const INK_TEXT = "#0B1F4B";
-const ABILITY: Record<string, string> = {
-  trapwire: "Trapwire", alarmbot: "Alarmbot", turret: "Turret", nanoswarm: "Nanoswarm", shear: "Shear", razorvine: "Razorvine",
-  trademark: "Trademark", "sonic-sensor": "Sonic Sensor", "recon-bolt": "Recon Bolt", "owl-drone": "Owl Drone", spycam: "Spycam",
-  haunt: "Haunt", prowler: "Prowler", "dark-cover": "Dark Cover", "cyber-cage": "Cyber Cage", "poison-cloud": "Poison Cloud",
-  "toxic-screen": "Toxic Screen", "nebula-dissipate": "Nebula", "snake-bite": "Snake Bite", "fault-line": "Fault Line",
-  aftershock: "Aftershock", flashpoint: "Flashpoint", paranoia: "Paranoia", blindside: "Blindside", "guiding-light": "Guiding Light",
-};
-const abName = (a: string) => ABILITY[a] ?? a.replace(/-/g, " ");
-const agentName = (a: string) => (a === "kay/o" ? "KAY/O" : cap(a));
 
 export function glyph(ctx: CanvasRenderingContext2D, cat: string, x: number, y: number, s: number, fill: string) {
   ctx.fillStyle = fill;
@@ -154,22 +114,40 @@ function GlyphIcon({ cat }: { cat: string }) {
   );
 }
 
+type ViewName = "habits" | "op" | "watch";
+const teamFiles = new Map<string, Promise<TeamData | null>>();
+const teamFile = (map: MapData, id: string) => {
+  const k = `${map.map}/${id}`;
+  if (!teamFiles.has(k)) teamFiles.set(k, loadTeam(map, id).catch(() => null));
+  return teamFiles.get(k)!;
+};
+const fmtDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+const shortEvent = (e: string) => e.replace(/^Champions Tour 2025: /, "").replace(/ 20\d\d$/, "");
+
 export function Scout() {
   const [mapName, setMapName] = useState("haven");
   const [teamId, setTeamId] = useState("3429"); // Cloud9 GC
   const [map, setMap] = useState<MapData | null>(null);
-  const [data, setData] = useState<ScoutData | null>(null);
+  const [casts, setCasts] = useState<Cast[] | null>(null);
+  const [coach, setCoach] = useState<CoachData | null>(null);
+  const [pick, setPick] = useState<Pick>(NO_PICK);
   const [hover, setHover] = useState<string | null>(null);
-  const [view, setView] = useState<"utility" | "op">("utility");
-  const [opT, setOpT] = useState<"5" | "15" | "30" | "45">("15");
+  const [view, setView] = useState<ViewName>("habits");
+  const [opT, setOpT] = useState(1);
   const [sel, setSel] = useState<string | null>(null);
+  const [abSel, setAbSel] = useState<string | null>(null);
   const [more, setMore] = useState(false);
-  // ability chips that fit on one line; the rest go under "More"
-  const chipsRef = useRef<HTMLDivElement>(null);
-  const [fit, setFit] = useState(99);
-  const [side, setSide] = useState<"d" | "a">("d");
   const [league, setLeague] = useState<League | null>(null);
+  const [watchSel, setWatchSel] = useState(-1);
+  const [replay, setReplay] = useState<Replay | null>(null);
+  const [replayOff, setReplayOff] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const clock = useRef<{ from: number; at: number; t: number }>({ from: 0, at: 0, t: 0 });
+  const clockEl = useRef<HTMLSpanElement>(null);
+  const scrubEl = useRef<HTMLInputElement>(null);
   const every = teamId === "all";
+  const side = pick.side;
   useEffect(() => {
     loadLeague().then(setLeague);
   }, []);
@@ -181,125 +159,63 @@ export function Scout() {
     });
   }, [mapName]);
   useEffect(() => {
-    setData(null);
+    setCasts(null);
+    setCoach(null);
     setSel(null);
+    setAbSel(null);
+    setWatchSel(-1);
+    setReplay(null);
+    setPick((p) => ({ ...NO_PICK, side: p.side }));
     if (teamId === "all") return;
+    let alive = true;
     fetch(`${DATA_ROOT}/${mapName}/teams/${teamId}.scout.json`)
       .then((r) => (r.ok ? r.json() : null))
-      .then(setData)
-      .catch(() => setData(null));
+      .then((d) => alive && setCasts(d?.abilities ?? []))
+      .catch(() => alive && setCasts([]));
+    loadCoach(mapName, teamId).then((c) => alive && setCoach(c));
+    return () => {
+      alive = false;
+    };
   }, [mapName, teamId]);
+
+  // the rounds the filters leave, and everything read off them
+  const rs = useMemo(() => (coach ? pickRounds(coach, pick) : []), [coach, pick]);
+  const keys = useMemo(() => new Set(rs.map((r) => r.k)), [rs]);
+  const leagueSites = league?.maps[mapName]?.sites ?? [];
+  const habits = useMemo<Habit[]>(() => (coach && casts ? findHabits(coach, casts, rs, leagueSites, 5) : []), [coach, casts, rs, leagueSites]);
+  const op = useMemo(() => (coach ? opProfile(coach, rs) : null), [coach, rs]);
+  const watch = useMemo<Watch[]>(() => (coach && casts && op ? roundsToWatch(coach, casts, rs, habits, op) : []), [coach, casts, rs, habits, op]);
+  const saved = useMemo(() => (coach ? timeSaved(coach, rs, watch) : null), [coach, rs, watch]);
 
   // where the player stood: on the drawn floor, or moved onto it from within 2 m; farther is dropped
   const placed = useMemo(() => {
-    if (!data || !map) return [];
+    if (!casts || !map) return [];
     const out: (Cast & { fx: number; fy: number })[] = [];
-    for (const c of data.abilities) {
+    for (const c of casts) {
+      if (c.side !== side || !keys.has(c.r)) continue;
       const p = snapFloor(map, c.x, c.y);
       if (p) out.push({ ...c, fx: p[0], fy: p[1] });
     }
     return out;
-  }, [data, map]);
-  // the team's newest defense rounds (the newest third, as the findings use)
-  const newest = useMemo(() => {
-    if (!data) return { set: new Set<string>(), n: 0 };
-    const n = data.findings.find((f) => f.newer?.[1])?.newer[1] ?? Math.round(data.defenseRounds / 3);
-    const rounds = [...new Map(data.abilities.filter((c) => c.side === "d").map((c) => [c.r, c.date])).entries()].sort((a, b) => (a[1] < b[1] ? 1 : a[1] > b[1] ? -1 : 0));
-    return { set: new Set(rounds.slice(0, n).map((r) => r[0])), n };
-  }, [data]);
+  }, [casts, map, side, keys]);
 
-  // the ranked habits
-  const habits = useMemo<Habit[]>(() => {
-    if (!data) return [];
-    const out: Habit[] = [];
-    const byAbility = new Map<string, Finding>();
-    for (const f of data.findings) {
-      if (f.kind !== "trap" || !f.detail?.agent) continue;
-      const key = `${f.detail.agent}:${f.detail.ability}`;
-      if (!byAbility.has(key)) byAbility.set(key, f);
+  // the abilities they used most, for one-at-a-time chips under the map
+  const abilities = useMemo(() => {
+    const by = new Map<string, { id: string; cat: Cat; label: string; rounds: Set<string> }>();
+    for (const c of placed) {
+      const id = `${c.agent}:${c.ab}`;
+      const e = by.get(id) ?? { id, cat: c.cat, label: abilityLabel(id), rounds: new Set<string>() };
+      e.rounds.add(c.r);
+      by.set(id, e);
     }
-    for (const f of byAbility.values()) {
-      const d = f.detail!;
-      out.push({
-        id: `trap:${d.agent}:${d.ability}:${d.at}`,
-        cat: "trap",
-        label: `${agentName(d.agent!)} ${abName(d.ability!)} at ${d.at}`,
-        k: f.k,
-        n: f.n,
-        newer: f.newer && f.newer[1] >= 5 ? f.newer : null,
-        ability: `${d.agent}:${d.ability}`,
-        small: f.n < 40,
-        keys: f.keys,
-        match: (c) => c.agent === d.agent && c.ab === d.ability && c.at === d.at,
-      });
-    }
-    // recon, smokes, stalls and flashes: the most repeated spot per ability
-    const rounds = data.defenseRounds;
-    const groups = new Map<string, Set<string>>();
-    for (const c of data.abilities) {
-      if (c.side !== "d" || c.cat === "trap" || c.t > 40) continue;
-      const k = `${c.cat}|${c.agent}|${c.ab}|${c.at}`;
-      const g = groups.get(k) ?? new Set<string>();
-      g.add(c.r);
-      groups.set(k, g);
-    }
-    const seenAbility = new Set<string>();
-    [...groups.entries()]
-      .sort((a, b) => b[1].size - a[1].size)
-      .forEach(([k, rs]) => {
-        const [cat, agent, ab, at] = k.split("|");
-        if (seenAbility.has(`${agent}:${ab}`) || rs.size < 8) return;
-        seenAbility.add(`${agent}:${ab}`);
-        out.push({
-          id: `u:${k}`,
-          cat: cat as Cat,
-          label: `${agentName(agent)} ${abName(ab)} at ${at}`,
-          k: rs.size,
-          n: rounds,
-          newer: newest.n >= 5 ? [[...rs].filter((r) => newest.set.has(r)).length, newest.n] : null,
-          ability: `${agent}:${ab}`,
-          small: rounds < 40,
-          keys: [...rs],
-          match: (c) => c.agent === agent && c.ab === ab && c.at === at,
-        });
-      });
-    const empties = data.findings.filter((f) => f.kind === "empty");
-    if (empties.length) {
-      out.push({
-        id: "sites",
-        cat: "site",
-        label: copy.scout.sites,
-        k: 0,
-        n: empties[0].n,
-        newer: null,
-        small: empties[0].n < 40,
-        keys: [],
-        match: () => false,
-        sites: empties.map((f) => ({ letter: f.text.match(/left (\w) site/)?.[1] ?? "?", rate: f.rate, league: f.league ?? 0 })).sort((a, b) => a.letter.localeCompare(b.letter)),
-      });
-    }
-    return out.sort((a, b) => (a.cat === "site" ? 1 : b.cat === "site" ? -1 : 0) || Number(b.cat === "trap") - Number(a.cat === "trap") || b.k / b.n - a.k / a.n).slice(0, 7);
-  }, [data, newest]);
-  // every team: the most common trap spots across the league
-  const leagueHabits = useMemo(() => {
-    const traps = league?.maps[mapName]?.traps ?? [];
-    const seen = new Set<string>();
-    const out: { id: string; label: string; k: number; n: number; agent: string; at: string }[] = [];
-    for (const t of traps) {
-      const key = `${t.agent}:${t.ability}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push({ id: `L:${key}:${t.at}`, label: `${agentName(t.agent)} ${abName(t.ability)} at ${t.at}`, k: t.rounds, n: t.agentRounds, agent: agentName(t.agent), at: t.at });
-      if (out.length >= 7) break;
-    }
-    return out;
-  }, [league, mapName]);
+    return [...by.values()].sort((a, b) => b.rounds.size - a.rounds.size).slice(0, 8);
+  }, [placed]);
   const selected = habits.find((h) => h.id === sel) ?? null;
   const lit = habits.find((h) => h.id === hover) ?? selected;
-  // one ability at a time: the one in focus, else the team's strongest habit
-  const strongest = habits.find((h) => h.ability);
-  const ability = (lit?.ability ?? (sel?.startsWith("ab:") ? sel.slice(3) : strongest?.ability)) || null;
-  const shown = useMemo(() => placed.filter((c) => c.side === side && `${c.agent}:${c.ab}` === ability), [placed, side, ability]);
+  const strongest = habits.find((h) => h.agent);
+  const ability = (lit?.agent ? `${lit.agent}:${lit.ability}` : abSel ?? (strongest ? `${strongest.agent}:${strongest.ability}` : abilities[0]?.id)) || null;
+  const shown = useMemo(() => placed.filter((c) => `${c.agent}:${c.ab}` === ability), [placed, ability]);
+  const litMatch = (c: Cast) => !!lit?.agent && c.agent === lit.agent && c.ab === lit.ability && c.at === lit.at;
   // crisp 2 m squares, stronger where it happens more
   const squares = useMemo(() => {
     if (!map) return [];
@@ -311,7 +227,7 @@ export function Scout() {
       const k = `${gx},${gy}`;
       const e = by.get(k) ?? { x: map.grid.x0 + gx * S, y: map.grid.y0 + gy * S, n: 0, lit: 0 };
       e.n++;
-      if (lit?.match(c)) e.lit++;
+      if (litMatch(c)) e.lit++;
       by.set(k, e);
     }
     return [...by.values()];
@@ -338,6 +254,56 @@ export function Scout() {
       .filter((t) => t.k >= 2);
   }, [shown, map]);
 
+  // ability chips that fit on one line; the rest go under "More"
+  const chipsRef = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState(99);
+  useLayoutEffect(() => {
+    const el = chipsRef.current;
+    if (!el) return;
+    const measure = () => {
+      const kids = [...el.children] as HTMLElement[];
+      if (!kids.length) return;
+      const top = kids[0].offsetTop;
+      const n = kids.findIndex((k) => k.offsetTop > top + 2);
+      setFit(n < 0 ? kids.length : n);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [abilities, view, every]);
+
+  // a round to watch: load whichever file holds its tracks and play the moment
+  const playRound = async (i: number) => {
+    const w = watch[i];
+    if (!w || !map || !casts || !coach) return;
+    setWatchSel(i);
+    setReplay(null);
+    setReplayOff(false);
+    const holder = w.round.s === "d" ? teamId : w.game.oppId;
+    const file = map.teams.some((t) => t.id === holder) ? await teamFile(map, holder) : null;
+    const r = file ? file.rounds.findIndex((m) => m.key === w.round.k) : -1;
+    if (!file || r < 0) {
+      setReplayOff(true);
+      return;
+    }
+    const rc = casts.filter((c) => c.r === w.round.k && c.side === w.round.s).map((c) => {
+      const p = snapFloor(map, c.x, c.y);
+      return p ? { ...c, x: p[0], y: p[1] } : c;
+    });
+    const moment = Math.max(0, w.t);
+    clock.current = { from: Math.max(0, moment - 10), at: performance.now(), t: Math.max(0, moment - 10) };
+    setReplay({ team: file, r, ours: w.round.s === "d" ? 0 : 5, casts: rc, moment, end: file.rounds[r].end });
+    setPlaying(true);
+  };
+  useEffect(() => {
+    if (view !== "watch") {
+      setPlaying(false);
+      return;
+    }
+    if (watchSel < 0 && watch.length) playRound(0);
+  }, [view, watch]);
+
   const walker = useMemo(() => (map ? new Walker(map) : null), [map]);
   const labelsRef = useRef<{ key: string; boxes: LabelBox[] }>({ key: "", boxes: [] });
   /** Place names on open floor, clear of the site letters and of `avoid`. */
@@ -354,11 +320,27 @@ export function Scout() {
     }
     drawLabels(ctx, labelsRef.current.boxes);
   };
+
+  // every team: the most common trap spots across the league
+  const leagueHabits = useMemo(() => {
+    const traps = league?.maps[mapName]?.traps ?? [];
+    const seen = new Set<string>();
+    const out: { id: string; label: string; k: number; n: number; agent: string; at: string }[] = [];
+    for (const t of traps) {
+      const key = `${t.agent}:${t.ability}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ id: `L:${key}:${t.at}`, label: `${abilityLabel(key)} at ${t.at}`, k: t.rounds, n: t.agentRounds, agent: abilityLabel(key).split(" ")[0], at: t.at });
+      if (out.length >= 7) break;
+    }
+    return out;
+  }, [league, mapName]);
+
   const draw = (ctx: CanvasRenderingContext2D, v: View) => {
+    const z = fz(1);
     if (every && map) {
       names(ctx, v, "every", []);
       const max = Math.max(...leagueHabits.map((h) => h.k / h.n), 0.01);
-      const z = fz(1);
       leagueHabits.forEach((h) => {
         const c = map.callouts.find((q) => q.name === h.at);
         if (!c) return;
@@ -383,12 +365,26 @@ export function Scout() {
       });
       return;
     }
-    if (!data || !map) return;
+    if (!coach || !map) return;
+    if (view === "watch") {
+      names(ctx, v, "watch", []);
+      if (!replay) return;
+      const c = clock.current;
+      const stop = Math.min(replay.end, replay.moment + 8);
+      if (playing) {
+        c.t = Math.min(stop, c.from + ((performance.now() - c.at) / 1000) * 2);
+        if (c.t >= stop) setPlaying(false);
+      }
+      if (clockEl.current) clockEl.current.textContent = roundClock(c.t);
+      if (scrubEl.current && document.activeElement !== scrubEl.current) scrubEl.current.value = String(c.t);
+      drawReplay(ctx, v, map, replay, c.t, z, glyph, color);
+      return;
+    }
     if (view === "op") {
       const counts = new Map<string, number>();
-      for (const o of data.operator) {
-        const s = o[opT];
-        if (s) counts.set(s[0], (counts.get(s[0]) ?? 0) + 1);
+      for (const r of rs) {
+        const a = r.op?.at[opT];
+        if (a) counts.set(a[0], (counts.get(a[0]) ?? 0) + 1);
       }
       const max = Math.max(1, ...counts.values());
       const marks: { x: number; y: number; r: number; n: number }[] = [];
@@ -397,10 +393,10 @@ export function Scout() {
         if (!c) continue;
         const [fx, fy] = snapFloor(map, c.x, c.y) ?? [c.x, c.y];
         const [x, y] = v.toScreen(fx, fy);
-        marks.push({ x, y, r: 5 + Math.sqrt(n / max) * 16, n });
+        marks.push({ x, y, r: (5 + Math.sqrt(n / max) * 16) * z, n });
       }
       // names first, kept clear of the circles
-      names(ctx, v, `op:${opT}`, marks.map((m) => ({ x: m.x, y: m.y, w: m.r * 2 + 6, h: m.r * 2 + 6 })));
+      names(ctx, v, `op:${opT}:${rs.length}`, marks.map((m) => ({ x: m.x, y: m.y, w: m.r * 2 + 6, h: m.r * 2 + 6 })));
       for (const m of marks) {
         ctx.beginPath();
         ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
@@ -417,14 +413,13 @@ export function Scout() {
       }
       return;
     }
-    const z0 = fz(1);
     names(
       ctx,
       v,
-      `u:${ability}`,
+      `u:${ability}:${rs.length}`,
       tops.map((t) => {
         const [x, y] = v.toScreen(t.x, t.y);
-        return { x: x + 28 * z0, y: y - 18 * z0, w: 50 * z0, h: 28 * z0 };
+        return { x: x + 28 * z, y: y - 18 * z, w: 50 * z, h: 28 * z };
       }),
     );
     // one ability: crisp squares on the floor, one color, stronger where it happens more
@@ -446,7 +441,6 @@ export function Scout() {
         ctx.strokeRect(x + 0.75, y + 0.75, w - 1.5, h - 1.5);
       }
     }
-    const z = fz(1);
     for (const t of tops) {
       const [x, y] = v.toScreen(t.x, t.y);
       const label = String(t.k);
@@ -478,38 +472,182 @@ export function Scout() {
   };
 
   const info = map?.teams.find((t) => t.id === teamId);
-  // the abilities this team uses most on defense, for the picker under the map
-  const abilities = useMemo(() => {
-    const by = new Map<string, { id: string; cat: Cat; label: string; rounds: Set<string> }>();
-    for (const c of placed) {
-      if (c.side !== side) continue;
-      const id = `${c.agent}:${c.ab}`;
-      const e = by.get(id) ?? { id, cat: c.cat, label: `${agentName(c.agent)} ${abName(c.ab)}`, rounds: new Set<string>() };
-      e.rounds.add(c.r);
-      by.set(id, e);
-    }
-    return [...by.values()].sort((a, b) => b.rounds.size - a.rounds.size).slice(0, 5);
-  }, [placed, side]);
-  const pickAbility = (id: string) => {
-    const h = habits.find((x) => x.ability === id);
-    setSel(h ? h.id : `ab:${id}`);
+  const name = info ? shortName(info) : "";
+  const small = rs.length < 40;
+
+  /** Beat this setup: their setup as an area in the Lab, then a search around it. */
+  const beat = (h: Habit) => {
+    const mine = placed.filter((c) => c.agent === h.agent && c.ab === h.ability && c.at === h.at);
+    if (!mine.length) return;
+    const xs = mine.map((c) => c.fx).sort((a, b) => a - b);
+    const ys = mine.map((c) => c.fy).sort((a, b) => a - b);
+    const cx = xs[Math.floor(xs.length / 2)];
+    const cy = ys[Math.floor(ys.length / 2)];
+    // the area: where 80% of the placements were, plus 4 m, between 4 and 12 m across
+    const d = mine.map((c) => Math.hypot(c.fx - cx, c.fy - cy)).sort((a, b) => a - b);
+    const r = Math.max(400, Math.min(1200, d[Math.floor(d.length * 0.8)] + 400));
+    const up: Record<string, number> = {};
+    for (const c of mine) up[c.r] = Math.min(up[c.r] ?? Infinity, c.t);
+    const [px, py] = snapFloor(map!, cx, cy) ?? [cx, cy];
+    lab.beatSetup({ map: mapName, team: teamId, label: `${abilityLabel(`${h.agent}:${h.ability}`)} at ${h.at}`, k: h.k, n: h.n, place: h.at!, x: px, y: py, r, up });
   };
-  const abilityShown = ability ?? abilities[0]?.id ?? null;
-  useLayoutEffect(() => {
-    const el = chipsRef.current;
-    if (!el) return;
-    const measure = () => {
-      const kids = [...el.children] as HTMLElement[];
-      if (!kids.length) return;
-      const top = kids[0].offsetTop;
-      const n = kids.findIndex((k) => k.offsetTop > top + 2);
-      setFit(n < 0 ? kids.length : n);
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [abilities, view, every]);
+
+  const report = async () => {
+    if (!coach || !casts || !map || !op) return;
+    setReporting(true);
+    try {
+      const { downloadScoutReport } = await import("../report/scoutReport");
+      await downloadScoutReport({ map, mapName, teamId, teamName: info?.name ?? name, coach, casts, rs, pick, habits, op, watch, saved: saved!, league: league?.maps[mapName] ?? null });
+    } finally {
+      setReporting(false);
+    }
+  };
+
+  const viewTabs = !every && (
+    <div className="scout-bar">
+      <div className="seg2 seg3" role="tablist" aria-label="View">
+        {(["habits", "op", "watch"] as ViewName[]).map((k) => (
+          <button key={k} role="tab" aria-selected={view === k} aria-pressed={view === k} onClick={() => setView(k)}>
+            {copy.coach.views[k]}
+          </button>
+        ))}
+      </div>
+      <FilterPanel coach={coach} side={side} pick={pick} onChange={setPick} left={rs.length} />
+    </div>
+  );
+
+  const habitsView = coach && casts && (
+    <>
+      <ol className="habits">
+        {habits.map((h) => (
+          <li key={h.id}>
+            <button
+              className="habit"
+              aria-pressed={sel === h.id}
+              onClick={() => {
+                setSel(sel === h.id ? null : h.id);
+                if (h.agent) setAbSel(`${h.agent}:${h.ability}`);
+              }}
+              onMouseEnter={() => h.cat !== "site" && setHover(h.id)}
+              onMouseLeave={() => setHover(null)}
+              onFocus={() => h.cat !== "site" && setHover(h.id)}
+              onBlur={() => setHover(null)}
+            >
+              <GlyphIcon cat={h.cat} />
+              <span className="habit-label">{h.label}</span>
+              {h.sites ? (
+                <span className="sites-mini" aria-label={h.sites.map((s) => `${s.letter} ${s.k} of ${s.n}${s.league !== null ? `, league ${Math.round(s.league * 100)}%` : ""}`).join("; ")}>
+                  {h.sites.map((s) => (
+                    <span key={s.letter} className="site-mini">
+                      <b>{s.letter}</b>
+                      <span className="bar2">
+                        <i style={{ width: `${(s.k / Math.max(1, s.n)) * 100}%` }} />
+                        {s.league !== null && <em style={{ left: `${s.league * 100}%` }} />}
+                      </span>
+                      <span>{Math.round((s.k / Math.max(1, s.n)) * 100)}%</span>
+                    </span>
+                  ))}
+                </span>
+              ) : (
+                <>
+                  <span className="bar2" aria-hidden="true">
+                    <i style={{ width: `${(h.k / Math.max(1, h.n)) * 100}%`, background: h.cat === "trap" ? color("trap") : undefined }} />
+                  </span>
+                  <span className="habit-n">
+                    {copy.scout.rounds(h.k, h.n)}
+                    {h.newer[1] >= 5 && <small>{copy.scout.newest(h.newer[0], h.newer[1])}</small>}
+                  </span>
+                </>
+              )}
+            </button>
+            {sel === h.id && h.agent && (
+              <button className="btn primary try" onClick={() => beat(h)}>
+                {copy.coach.beat}
+              </button>
+            )}
+          </li>
+        ))}
+      </ol>
+      {habits.length === 0 && <p className="lab-line">{copy.coach.noHabits}</p>}
+    </>
+  );
+
+  const opView = coach && op && (
+    <div className="op-prof">
+      <h1 className="page-h wide">{copy.coach.opHead(op.op, op.rounds)}</h1>
+      <p className="lab-line">
+        {copy.coach.opSub(Math.round((op.op / Math.max(1, op.rounds)) * 100), side === "d" && league?.maps[mapName]?.operator ? Math.round(league.maps[mapName].operator!.rate * 100) : null)} {copy.coach.odin(op.odin, op.rounds)}
+      </p>
+      {op.op >= 3 ? (
+        <>
+          <div className="op-block">
+            <p className="op-h">{copy.coach.holders}</p>
+            <p className="op-holders">{op.holders.slice(0, 3).map((h) => `${h.name} (${agentName(h.agent)}) ${h.n}`).join(" · ")}</p>
+            {op.picked > 0 && <p className="op-small">{copy.coach.changed(op.picked, op.op)}</p>}
+          </div>
+          <div className="op-block">
+            <p className="op-h">{copy.coach.where}</p>
+            <ol className="op-where">
+              {op.where.map((w, i) => (
+                <li key={w.t}>
+                  <button aria-pressed={opT === i} onClick={() => setOpT(i)}>
+                    <span className="op-t">{copy.coach.secIn(w.t)}</span>
+                    <span className="op-p">{w.places[0] ? w.places[0][0] : "–"}</span>
+                    <span className="op-k">{w.places[0] ? copy.coach.whereRow(w.places[0][1], w.n) : ""}</span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </div>
+          {op.forward && (
+            <div className="op-block">
+              <p className="op-h">{copy.coach.forward}</p>
+              <div className="fwd" aria-label={copy.coach.forwardLine(op.forward.rank, op.forward.of)}>
+                <span className="fwd-track">
+                  {(coach.opLeague["15"] ?? []).map(([id, m]) => {
+                    const all = (coach.opLeague["15"] ?? []).map((x) => x[1]);
+                    const lo = Math.min(...all);
+                    const hi = Math.max(...all);
+                    const u = hi > lo ? (hi - m) / (hi - lo) : 0.5;
+                    return <i key={id} className={id === teamId ? "me" : undefined} style={{ left: `${u * 100}%` }} />;
+                  })}
+                </span>
+                <span className="fwd-ends">
+                  <span>{copy.coach.back}</span>
+                  <span>{copy.coach.up}</span>
+                </span>
+              </div>
+              <p className="op-small">{copy.coach.forwardLine(op.forward.rank, op.forward.of)}</p>
+            </div>
+          )}
+        </>
+      ) : (
+        <p className="lab-line">{copy.coach.noOp}</p>
+      )}
+    </div>
+  );
+
+  const watchView = coach && saved && (
+    <div className="watch">
+      <h1 className="page-h wide">{watch.length ? copy.coach.watchHead(watch.length) : copy.coach.noWatch}</h1>
+      {watch.length > 0 && <p className="lab-line">{copy.coach.watchSaved(Math.max(1, Math.round(saved.watch / 60)), fmtHours(saved.all), saved.games)}</p>}
+      <ol className="watch-list">
+        {watch.map((w, i) => (
+          <li key={w.round.k}>
+            <button aria-pressed={watchSel === i} onClick={() => playRound(i)}>
+              <span className="w-top">
+                {copy.coach.watchRow(w.round.n, w.game.num, cleanTeam(w.game.opp), roundClock(w.t))}
+              </span>
+              <span className="w-mid">
+                {shortEvent(w.game.event)} · {fmtDate(w.game.date)}
+              </span>
+              <span className={`w-why${w.broke ? " broke" : ""}`}>{whyText(w)}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
 
   return (
     <div className="page fixed">
@@ -518,77 +656,127 @@ export function Scout() {
       <main className="split">
         <section className={`split-map${every ? "" : " with-filters"}`}>
           {map && <IslandCanvas map={map} draw={draw} labels="sites" className="split-canvas" ariaLabel="Where this team uses utility" />}
-          {!every && <div className="map-filters">
-            <div className="seg2" role="group" aria-label="View">
-              <button aria-pressed={view === "utility"} onClick={() => setView("utility")}>
-                {copy.scout.utility}
-              </button>
-              <button aria-pressed={view === "op"} onClick={() => setView("op")}>
-                {copy.scout.operator}
-              </button>
+          {!every && view === "watch" && replay && (
+            <div className="replay-clock" aria-live="off">
+              <span ref={clockEl} className="wide" />
             </div>
-            {view === "utility" ? (
-              <div className="chips-line" role="group" aria-label="Ability shown">
-                <div className="chips one-row" ref={chipsRef}>
-                  {abilities.map((c, i) => (
-                    <button key={c.id} className="chip2" aria-pressed={abilityShown === c.id} onClick={() => pickAbility(c.id)} tabIndex={i < fit ? undefined : -1} aria-hidden={i < fit ? undefined : true}>
-                      <GlyphIcon cat={c.cat} />
-                      {c.label}
-                    </button>
-                  ))}
-                </div>
-                <span className="more">
-                  <button className="chip2" aria-expanded={more} onClick={() => setMore(!more)}>
-                    {copy.scout.more}
-                  </button>
-                  {more && (
-                    <span className="more-panel" ref={(el) => { if (el) keepInside(el); }}>
-                      {abilities.slice(fit).map((c) => (
-                        <button key={c.id} className="chip2 light" aria-pressed={abilityShown === c.id} onClick={() => pickAbility(c.id)}>
-                          <GlyphIcon cat={c.cat} />
-                          {c.label}
-                        </button>
-                      ))}
-                      <label className="tp-check">
-                        <input type="checkbox" checked={side === "a"} onChange={(e) => setSide(e.target.checked ? "a" : "d")} />
-                        {copy.scout.attackSide}
-                      </label>
-                      <span className="dim">{copy.scout.castFrom}</span>
-                      <span className="dim">{copy.scout.ults}</span>
+          )}
+          {!every && (
+            <div className="map-filters">
+              {view === "habits" && (
+                <div className="chips-line" role="group" aria-label="Ability shown">
+                  <div className="chips one-row" ref={chipsRef}>
+                    {abilities.map((c, i) => (
+                      <button key={c.id} className="chip2" aria-pressed={ability === c.id} onClick={() => (setAbSel(c.id), setSel(null))} tabIndex={i < fit ? undefined : -1} aria-hidden={i < fit ? undefined : true}>
+                        <GlyphIcon cat={c.cat} />
+                        {c.label}
+                      </button>
+                    ))}
+                  </div>
+                  {abilities.length > fit && (
+                    <span className="more">
+                      <button className="chip2" aria-expanded={more} onClick={() => setMore(!more)}>
+                        {copy.scout.more}
+                      </button>
+                      {more && (
+                        <span
+                          className="more-panel"
+                          ref={(el) => {
+                            if (el) keepInside(el);
+                          }}
+                        >
+                          {abilities.slice(fit).map((c) => (
+                            <button key={c.id} className="chip2 light" aria-pressed={ability === c.id} onClick={() => (setAbSel(c.id), setSel(null), setMore(false))}>
+                              <GlyphIcon cat={c.cat} />
+                              {c.label}
+                            </button>
+                          ))}
+                        </span>
+                      )}
                     </span>
                   )}
-                </span>
-              </div>
-            ) : (
-              <label className="op-slider">
-                <span>{opT} s in</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={3}
-                  step={1}
-                  value={["5", "15", "30", "45"].indexOf(opT)}
-                  onChange={(e) => setOpT((["5", "15", "30", "45"] as const)[Number(e.target.value)])}
-                  aria-label="Time in the round"
-                />
-              </label>
-            )}
-          </div>}
+                </div>
+              )}
+              {view === "op" && <p className="map-note">{copy.coach.opMapNote(OP_TIMES[opT])}</p>}
+              {view === "watch" && replay && (
+                <div className="replay-bar">
+                  <button
+                    className="play-btn"
+                    aria-label={playing ? copy.coach.pause : copy.coach.play}
+                    onClick={() => {
+                      const c = clock.current;
+                      if (!playing && c.t >= Math.min(replay.end, replay.moment + 8) - 0.05) c.t = Math.max(0, replay.moment - 10);
+                      c.from = c.t;
+                      c.at = performance.now();
+                      setPlaying(!playing);
+                    }}
+                  >
+                    <Icon name={playing ? "pause" : "play"} size={18} />
+                  </button>
+                  <input
+                    className="range-soft"
+                    ref={scrubEl}
+                    type="range"
+                    min={0}
+                    max={Math.round(replay.end)}
+                    step={0.5}
+                    defaultValue={clock.current.t}
+                    aria-label="Time in the round"
+                    onChange={(e) => {
+                      const c = clock.current;
+                      c.t = Number(e.target.value);
+                      c.from = c.t;
+                      c.at = performance.now();
+                    }}
+                  />
+                </div>
+              )}
+              {view === "watch" && replayOff && <p className="map-note">{copy.coach.replayOff}</p>}
+            </div>
+          )}
         </section>
         <section className="split-side">
           {map && (
             <div className="sentence sentence-small">
               <span className="sw">{copy.scout.how}</span>{" "}
-              <Dropdown label="Team" size="small" value={every ? copy.scout.allTeams : info ? shortName(info) : ""}>
+              <Dropdown label="Team" size="small" value={every ? copy.scout.allTeams : name}>
                 {(close) => <TeamMenu map={map} current={teamId} close={close} onPick={setTeamId} extra={{ id: "all", label: copy.scout.everyTeam, rounds: map.league.defenseRounds }} />}
               </Dropdown>{" "}
-              <span className="sw">{copy.scout.defend}</span>{" "}
+              {every ? (
+                <span className="sw">{copy.scout.defend}</span>
+              ) : (
+                <Dropdown label="Side" size="small" value={side === "d" ? copy.coach.defend : copy.coach.attack}>
+                  {(close) => (
+                    <span className="dd-list" role="listbox" aria-label="Side">
+                      {(["d", "a"] as const).map((s) => (
+                        <li
+                          key={s}
+                          role="option"
+                          aria-selected={side === s}
+                          className={side === s ? "current" : undefined}
+                          onClick={() => {
+                            close();
+                            setPick({ ...NO_PICK, side: s });
+                            setSel(null);
+                            setAbSel(null);
+                            setWatchSel(-1);
+                            setReplay(null);
+                          }}
+                        >
+                          <span>{s === "d" ? copy.coach.defend : copy.coach.attack}</span>
+                        </li>
+                      ))}
+                    </span>
+                  )}
+                </Dropdown>
+              )}{" "}
               <Dropdown label="Map" size="small" value={cap(mapName)}>
                 {(close) => <MapMenu current={mapName} close={close} onPick={setMapName} />}
               </Dropdown>
               <span className="sw">{copy.scout.q}</span>
             </div>
           )}
+          {viewTabs}
           {every && (
             <>
               <ol className="habits">
@@ -646,70 +834,28 @@ export function Scout() {
               {map && <p className="legend-line">{copy.scout.leagueNote(map.league.defenseRounds, map.league.games)}</p>}
             </>
           )}
-          {data && !every && view === "utility" && (
-            <>
-              <ol className="habits">
-                {habits.map((h) => (
-                  <li key={h.id}>
-                    <button className="habit" aria-pressed={sel === h.id} onClick={() => setSel(sel === h.id ? null : h.id)} onMouseEnter={() => h.cat !== "site" && setHover(h.id)} onMouseLeave={() => setHover(null)} onFocus={() => h.cat !== "site" && setHover(h.id)} onBlur={() => setHover(null)}>
-                      <GlyphIcon cat={h.cat} />
-                      <span className="habit-label">{h.label}</span>
-                      {h.sites ? (
-                        <span className="sites-mini" aria-label={h.sites.map((s) => `${s.letter} ${Math.round(s.rate * 100)}%, league ${Math.round(s.league * 100)}%`).join("; ")}>
-                          {h.sites.map((s) => (
-                            <span key={s.letter} className="site-mini">
-                              <b>{s.letter}</b>
-                              <span className="bar2">
-                                <i style={{ width: `${s.rate * 100}%` }} />
-                                <em style={{ left: `${s.league * 100}%` }} />
-                              </span>
-                              <span>{Math.round(s.rate * 100)}%</span>
-                            </span>
-                          ))}
-                        </span>
-                      ) : (
-                        <>
-                          <span className="bar2" aria-hidden="true">
-                            <i style={{ width: `${(h.k / Math.max(1, h.n)) * 100}%`, background: h.cat === "trap" ? color("trap") : undefined }} />
-                          </span>
-                          <span className="habit-n">
-                            {copy.scout.rounds(h.k, h.n)}
-                            {h.newer && <small>{copy.scout.newest(h.newer[0], h.newer[1])}</small>}
-                          </span>
-                        </>
-                      )}
-                    </button>
-                    {sel === h.id && h.keys.length > 0 && (
-                      <button className="btn primary try" onClick={() => lab.send({ map: mapName, team: teamId, launch: false, filters: { subset: { keys: h.keys, label: h.label } } })}>
-                        {copy.scout.try}
-                      </button>
-                    )}
-                    {h.small && (data?.defenseRounds ?? 0) >= 40 && <span className="small-tag">{copy.scout.small}</span>}
-                  </li>
-                ))}
-              </ol>
+          {!every && view === "habits" && habitsView}
+          {!every && view === "op" && opView}
+          {!every && view === "watch" && watchView}
+          {!every && coach && (
+            <div className="scout-foot">
               <p className="legend-line">
-                {copy.scout.squares}
-                {data.defenseRounds < 40 && (
-                  <>
-                    {" "}
-                    <b className="small-tag">{copy.scout.smallTeam(data.defenseRounds)}</b>
-                  </>
-                )}
+                {small && <span className="small-tag">{copy.scout.smallTeam(rs.length)}</span>} {view === "habits" ? copy.scout.squares : ""}
               </p>
-            </>
-          )}
-          {data && !every && view === "op" && (
-            <div>
-              <h1 className="page-h wide">{copy.scout.opShare(data.operator.length, data.defenseRounds)}</h1>
-              <p className="lab-line">{copy.scout.opLeague(Math.round((map?.league.opRate ?? 0) * 100))}</p>
-              <p className="lab-small">
-                {copy.scout.opWhere(opT)}
-              </p>
+              <button className="btn dark report-btn" aria-busy={reporting || undefined} onClick={report}>
+                <Icon name="report" size={18} />
+                {copy.coach.report}
+              </button>
             </div>
           )}
+          {!every && !coach && casts && <p className="lab-line">{copy.coach.noData}</p>}
         </section>
       </main>
     </div>
   );
+}
+
+function fmtHours(s: number): string {
+  const h = s / 3600;
+  return h >= 1.5 ? `${Math.round(h)} hours` : `${Math.round(s / 60)} minutes`;
 }

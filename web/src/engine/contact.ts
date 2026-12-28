@@ -1,6 +1,6 @@
 import { cellAt } from "./load";
 import { STEP } from "./route";
-import type { MapData, RoundResult, Smoke, TeamData } from "./types";
+import type { MapData, RoundResult, Smoke, TeamData, TrapZone } from "./types";
 
 /**
  * The contact rule, identical to pipeline/ct/contact.py:
@@ -11,6 +11,9 @@ import type { MapData, RoundResult, Smoke, TeamData } from "./types";
  * defender's cell share a learned sightline, and no active smoke covers the line between them.
  * If the recorded round ended, or lost track of a defender, before the route finished, it is
  * "short" (censored): we only know they hadn't spotted you up to there.
+ *
+ * Setup areas (traps): in a round where the setup was placed, an attacker inside its circle after
+ * it went up is spotted too (defender -1, `trap` set). Smokes don't hide you from a trap.
  */
 
 export function visBit(map: MapData, a: number, b: number): boolean {
@@ -51,6 +54,7 @@ export function simulateRound(
   routes: SimRoute[],
   smokes: Smoke[],
   out: RoundResult,
+  traps: TrapZone[] = [],
 ): RoundResult {
   const n = team.n;
   const ratio = team.step / STEP; // track samples are every 0.5 s, steps every 0.25 s
@@ -61,6 +65,8 @@ export function simulateRound(
   const x0 = map.grid.x0;
   const y0 = map.grid.y0;
   const hasSmoke = smokes.length > 0;
+  let live: TrapZone[] | null = null;
+  for (const tz of traps) if (tz.up[r] === tz.up[r]) (live ??= []).push(tz);
   for (let k = 0; k < maxSteps; k++) {
     const t = k * STEP;
     if (t > roundEnd) break;
@@ -69,6 +75,24 @@ export function simulateRound(
     for (let q = 0; q < routes.length; q++) {
       const rt = routes[q];
       if (k >= rt.steps) continue;
+      if (live) {
+        const ax = rt.pos[2 * k];
+        const ay = rt.pos[2 * k + 1];
+        for (const tz of live) {
+          if (t < tz.up[r]) continue;
+          const dx = ax - tz.x;
+          const dy = ay - tz.y;
+          if (dx * dx + dy * dy < tz.r * tz.r) {
+            out.outcome = "crash";
+            out.censor = -1;
+            out.step = k;
+            out.defender = -1;
+            out.route = q;
+            out.trap = traps.indexOf(tz);
+            return out;
+          }
+        }
+      }
       const ca = rt.cells[k];
       if (ca < 0) continue;
       const rowBase = ca * map.words;
@@ -96,6 +120,7 @@ export function simulateRound(
         out.step = k;
         out.defender = d;
         out.route = q;
+        out.trap = undefined;
         return out;
       }
     }
@@ -107,6 +132,7 @@ export function simulateRound(
   out.step = -1;
   out.defender = -1;
   out.route = -1;
+  out.trap = undefined;
   return out;
 }
 
@@ -125,6 +151,7 @@ export function simulate(
   routes: SimRoute[],
   smokes: Smoke[],
   results?: RoundResult[],
+  traps: TrapZone[] = [],
 ): { results: RoundResult[]; score: Score } {
   const R = team.rounds.length;
   const res = results ?? Array.from({ length: R }, () => ({ outcome: "clean" as const, step: -1, defender: -1, route: -1 }) as RoundResult);
@@ -133,7 +160,7 @@ export function simulate(
   let short = 0;
   for (let r = 0; r < R; r++) {
     if (!include[r]) continue;
-    simulateRound(map, team, r, routes, smokes, res[r]);
+    simulateRound(map, team, r, routes, smokes, res[r], traps);
     if (res[r].outcome === "crash") crashed++;
     else if (res[r].outcome === "clean") clean++;
     else short++;

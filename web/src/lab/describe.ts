@@ -43,12 +43,14 @@ function segDist(px: number, py: number, ax: number, ay: number, bx: number, by:
 }
 
 /** What changed between two plans, in plain words. */
-export function describeChange(map: MapData, a: Route, axy: Float64Array, b: Route, bxy: Float64Array, smokes: Smoke[] = []): string[] {
+export function describeChange(map: MapData, a: Route, axy: Float64Array, b: Route, bxy: Float64Array, smokes: Smoke[] = [], max = 4): string[] {
   const out: string[] = [];
-  const added = smokes
+  // smokes in time order; two at the same place and second read as one line
+  const lines = smokes
     .filter((q) => q.id.startsWith("auto"))
     .sort((p, q) => p.t0 - q.t0)
-    .map((q) => `Smoke ${nearestCallout(map, q.x, q.y).name} ${Math.round(q.t0)} s in`);
+    .map((q) => `${nearestCallout(map, q.x, q.y).name} ${Math.round(q.t0)} s in`);
+  const added = [...new Set(lines)].map((l) => (lines.filter((x) => x === l).length > 1 ? `Two smokes ${l}` : `Smoke ${l}`));
   const dl = Math.round((b.leave - a.leave) * 2) / 2;
   if (Math.abs(dl) >= 2) out.push(dl > 0 ? `Leave ${fmt(dl)} later` : `Leave ${fmt(-dl)} sooner`);
   const ra = regionsAlong(map, axy);
@@ -78,7 +80,7 @@ export function describeChange(map: MapData, a: Route, axy: Float64Array, b: Rou
     if (!still) out.push(`Don't stop at ${nearestCallout(map, p.x, p.y).name}`);
   });
   if (!out.length && !added.length) out.push("No change: your plan was already the best variation found");
-  return [...out.slice(0, 4 - Math.min(2, added.length)), ...added.slice(0, 2)];
+  return [...out.slice(0, max - Math.min(2, added.length)), ...added.slice(0, 2)];
 }
 
 /** Seconds into the round as 0:12. */

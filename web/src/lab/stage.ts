@@ -250,6 +250,7 @@ export class Stage {
         pb.mode = "done";
         this.onSettle?.();
         s.emit();
+        s.landed();
       }
     }
     for (let r = 0; r < R; r++) {
@@ -357,6 +358,7 @@ export class Stage {
       this.drawCallouts(ctx);
       return;
     }
+    this.drawTraps(ctx);
     this.drawSmokes(ctx);
     if (searching) {
       this.drawRoute(ctx, s.active, true, 0.3);
@@ -669,6 +671,39 @@ export class Stage {
 
   private fxStart = 0;
   private fxId = -1;
+
+  /** Their setup as an area: a hatched circle, because we only know where the player stood. */
+  private drawTraps(ctx: CanvasRenderingContext2D) {
+    const s = this.store;
+    const view = this.view!;
+    for (const tz of s.traps) {
+      const [x, y] = view.toScreen(tz.x, tz.y);
+      const r = tz.r * view.scale;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(255, 75, 43, 0.14)";
+      ctx.fill();
+      ctx.clip();
+      ctx.strokeStyle = "rgba(255, 75, 43, 0.45)";
+      ctx.lineWidth = 1.5;
+      for (let d = -r * 2; d < r * 2; d += 7) {
+        ctx.beginPath();
+        ctx.moveTo(x + d - r, y - r);
+        ctx.lineTo(x + d + r, y + r);
+        ctx.stroke();
+      }
+      ctx.restore();
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.setLineDash([6, 5]);
+      ctx.strokeStyle = "rgba(226, 60, 30, 0.9)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      this.placeTag(ctx, `${tz.label} area`, x, y - r, "#E23C1E");
+    }
+  }
 
   private drawSmokes(ctx: CanvasRenderingContext2D) {
     const s = this.store;

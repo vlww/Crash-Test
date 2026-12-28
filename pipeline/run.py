@@ -3,6 +3,7 @@
     uv run python run.py extract [--maps haven,lotus,pearl] [--series 2748745,...] [--jobs 12] [--force]
     uv run python run.py build   [--maps haven,lotus,pearl]
     uv run python run.py evaluate [--maps haven]
+    uv run python run.py coach   [--maps haven,lotus,pearl]   (coach data only; `build` also writes it)
 """
 
 from __future__ import annotations
@@ -72,6 +73,8 @@ def main(argv=None) -> None:
     b.add_argument("--maps", default=",".join(config.MAPS))
     v = sub.add_parser("evaluate")
     v.add_argument("--maps", default="haven")
+    c = sub.add_parser("coach")
+    c.add_argument("--maps", default=",".join(config.MAPS))
     args = ap.parse_args(argv)
     if args.cmd == "extract" and not (config.DATA_DIR / "meta" / "games.csv").exists():
         sys.exit(
@@ -86,6 +89,11 @@ def main(argv=None) -> None:
 
         for m in args.maps.split(","):
             build_map(m)
+    elif args.cmd == "coach":
+        from ct.coach import coach_map
+
+        for m in args.maps.split(","):
+            coach_map(m, config.BUILD_DIR)
     elif args.cmd == "evaluate":
         from ct.evaluate import evaluate_maps
 

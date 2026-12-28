@@ -49,10 +49,24 @@ const states = [
   ["blackbox-place", async (p) => { await p.click(".places button >> nth=2"); await p.waitForTimeout(1500); }],
   ["scout", async (p) => { await p.goto(base + "/#/scout"); await p.waitForTimeout(3500); await p.click(".habit >> nth=0"); await p.waitForTimeout(600); }],
   ["scout-menu-team", async (p) => { await p.click(".split-side .dd-btn >> nth=0"); await p.waitForTimeout(400); }, async (p) => { await p.keyboard.press("Escape"); await p.mouse.click(5, 300); await p.waitForTimeout(200); }],
-  ["scout-menu-map", async (p) => { await p.click(".split-side .dd-btn >> nth=1"); await p.waitForTimeout(400); }, async (p) => { await p.keyboard.press("Escape"); await p.mouse.click(5, 300); await p.waitForTimeout(200); }],
-  ["scout-more", async (p) => { await p.click(".more .chip2"); await p.waitForTimeout(400); }, async (p) => { await p.click(".more .chip2"); await p.waitForTimeout(200); }],
-  ["scout-op", async (p) => { await p.click("text=Operator"); await p.waitForTimeout(800); }],
-  ["scout-every", async (p) => { await p.click("text=Utility"); await p.click(".split-side .dd-btn >> nth=0"); await p.waitForTimeout(300); await p.click("text=Every team"); await p.waitForTimeout(1200); }],
+  ["scout-menu-side", async (p) => { await p.click(".split-side .dd-btn >> nth=1"); await p.waitForTimeout(400); }, async (p) => { await p.keyboard.press("Escape"); await p.mouse.click(5, 300); await p.waitForTimeout(200); }],
+  ["scout-menu-map", async (p) => { await p.click(".split-side .dd-btn >> nth=2"); await p.waitForTimeout(400); }, async (p) => { await p.keyboard.press("Escape"); await p.mouse.click(5, 300); await p.waitForTimeout(200); }],
+  ["scout-filters", async (p) => { await p.click(".fp-btn"); await p.waitForTimeout(400); }, async (p) => { await p.keyboard.press("Escape"); await p.mouse.click(5, 300); await p.waitForTimeout(200); }],
+  ["scout-more", async (p) => { if (await p.$(".more .chip2")) { await p.click(".more .chip2"); await p.waitForTimeout(400); } }, async (p) => { if (await p.$(".more-panel")) await p.click(".more .chip2"); await p.waitForTimeout(200); }],
+  ["scout-op", async (p) => { await p.click("[role=tab] >> nth=1"); await p.waitForTimeout(800); }],
+  ["scout-watch", async (p) => { await p.click("[role=tab] >> nth=2"); await p.waitForTimeout(2500); }],
+  ["scout-attack", async (p) => { await p.click(".split-side .dd-btn >> nth=1"); await p.waitForTimeout(300); await p.click(".dd-menu li >> nth=1"); await p.click("[role=tab] >> nth=0"); await p.waitForTimeout(1200); }],
+  ["scout-every", async (p) => { await p.click(".split-side .dd-btn >> nth=0"); await p.waitForTimeout(300); await p.click("text=Every team"); await p.waitForTimeout(1200); }],
+  ["lab-beat", async (p) => {
+    await p.goto(base + "/#/lab");
+    await p.waitForTimeout(300);
+    await p.goto(base + "/#/scout");
+    await p.waitForTimeout(3500);
+    await p.click(".habit >> nth=0");
+    await p.click("text=Beat this setup");
+    await p.waitForFunction(() => window.__lab?.search.phase === "done", null, { timeout: 120000 });
+    await p.waitForTimeout(3500);
+  }],
   ...[0, 1, 6, 9, 10].map((n) => [`how-${n}`, async (p) => {
     if (n === 0) await p.goto(base + "/#/how");
     await p.waitForTimeout(n === 0 ? 3500 : 300);

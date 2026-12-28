@@ -31,6 +31,7 @@ export function nearestCallout(map: MapData, x: number, y: number): Callout {
 }
 
 export function defenderPos(map: MapData, team: TeamData, r: number, d: number, t: number): [number, number] | null {
+  if (d < 0) return null;
   const n = team.n;
   const s = Math.min(n - 1, Math.floor(t / team.step));
   const i = ((r * 10 + d) * n + s) * 2;

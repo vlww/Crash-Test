@@ -1,4 +1,4 @@
-export type IconName = "draw" | "smoke" | "timing" | "team" | "filters" | "report" | "help" | "search" | "chevron";
+export type IconName = "draw" | "smoke" | "timing" | "team" | "filters" | "report" | "help" | "search" | "chevron" | "play" | "pause";
 
 /** Simple line icons drawn for this app (24 px grid, 2 px strokes). */
 export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
@@ -34,6 +34,8 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
         </>
       )}
       {name === "chevron" && <path {...p} d="M6 9l6 6 6-6" />}
+      {name === "play" && <path {...p} fill="currentColor" d="M8 5l11 7-11 7z" />}
+      {name === "pause" && <path {...p} d="M9 5v14M15 5v14" />}
     </svg>
   );
 }
