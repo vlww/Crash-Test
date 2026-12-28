@@ -107,7 +107,7 @@ export const SMOKE_R = 410; // cm: Omen's Dark Cover and Brimstone's Sky Smoke a
 export const SMOKE_S = 15; // s: Dark Cover lasts 15 s (Sky Smoke 19.25 s, Nebula 14.25 s)
 export const SMOKE_EARLIEST = 3; // s: a smoke can't be up before it has been thrown
 
-export type Pick = "max" | "steady";
+export type PickRule = "max" | "steady";
 
 export class Searcher {
   private walker: Walker;
@@ -234,7 +234,7 @@ export class Searcher {
     include: Uint8Array,
     smokes: Smoke[],
     library: LibraryRoute[],
-    opts: { seed?: number; gens?: number; perGen?: number; keep?: number; others?: Route[]; smokes?: number; pick?: Pick; onlyRoutes?: boolean; jitter?: number } = {},
+    opts: { seed?: number; gens?: number; perGen?: number; keep?: number; others?: Route[]; smokes?: number; pick?: PickRule; onlyRoutes?: boolean; jitter?: number } = {},
   ): SearchResult {
     const t0 = performance.now();
     const rand = rng(opts.seed ?? 7);
@@ -373,6 +373,16 @@ export class Searcher {
   }
 }
 
+/** Too few rounds to tell a better plan from luck: under 15 newer rounds, or under 30 older ones. */
+export function tooThin(res: Pick<SearchResult, "split">): boolean {
+  return res.split.testCount < 15 || res.split.trainCount < 30;
+}
+
+/** The Lab's rule: better by 2 points or more on the newer rounds the search never used, with enough of them. */
+export function isBetter(res: Pick<SearchResult, "split" | "best" | "original">): boolean {
+  return !tooThin(res) && (res.best.test ?? 0) > (res.original.test ?? 0) + 0.02;
+}
+
 /** Split the included rounds into k chronological slices on game boundaries. */
 export function chronoFolds(team: TeamData, include: Uint8Array, k: number): Uint8Array[] {
   const idx: number[] = [];
@@ -393,7 +403,7 @@ export function chronoFolds(team: TeamData, include: Uint8Array, k: number): Uin
  * in every chronological slice of the older rounds and ranks by the smallest of those gains, so a
  * change has to keep working over time, not just on average.
  */
-export function choose(list: Candidate[], original: Candidate, pick: Pick): Candidate {
+export function choose(list: Candidate[], original: Candidate, pick: PickRule): Candidate {
   const rank = (a: Candidate, b: Candidate) => b.train - a.train || a.route.leave - b.route.leave;
   if (pick === "max") return [...list].filter((c) => c.folds).sort(rank)[0] ?? original;
   const o = original.folds ?? [];

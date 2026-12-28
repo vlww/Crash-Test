@@ -12,6 +12,10 @@ import { spotsByPlace, defenderPos, nearestCallout } from "../lab/danger";
 import { clock, describeChange } from "../lab/describe";
 import type { LabStore, Plan } from "../lab/store";
 import { wayName } from "../engine/ways";
+import { isBetter } from "../engine/search";
+import { H, M, overlaps, W, type Box } from "./boxes";
+
+export type { Box };
 
 const INK = rgb(11 / 255, 31 / 255, 77 / 255);
 const INK_SOFT = rgb(0.34, 0.4, 0.53);
@@ -41,10 +45,6 @@ function drawMark(page: PDFPage, cx: number, cyTop: number, size: number) {
   }
 }
 const BLOCK = rgb(0.79, 0.85, 0.93);
-/** US Letter. Margins of 40 pt keep everything inside A4's printable area when scaled to fit (97%). */
-const W = 612;
-const H = 792;
-const M = 40;
 const CW = W - 2 * M;
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
@@ -54,15 +54,6 @@ interface Fonts {
   xbold: PDFFont;
   bold: PDFFont;
   reg: PDFFont;
-}
-
-/** A piece of text on the page, top-left based, for the overlap check. */
-export interface Box {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  s: string;
 }
 
 class Sheet {
@@ -92,22 +83,6 @@ class Sheet {
     lines.forEach((l, i) => this.text(l, x, yTop + i * size * lead, size, font, color));
     return yTop + lines.length * size * lead;
   }
-}
-
-/** Every pair of text boxes that overlap, and every box outside the margins. */
-export function overlaps(boxes: Box[]): string[] {
-  const out: string[] = [];
-  for (let i = 0; i < boxes.length; i++) {
-    const a = boxes[i];
-    if (a.x < M - 0.5 || a.x + a.w > W - M + 0.5 || a.y < 8 || a.y + a.h > H - 8) out.push(`"${a.s}" outside the margins`);
-    for (let j = i + 1; j < boxes.length; j++) {
-      const b = boxes[j];
-      const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
-      const oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
-      if (ox > 0.4 && oy > 0.4) out.push(`"${a.s}" overlaps "${b.s}"`);
-    }
-  }
-  return out;
 }
 
 /** Wrap text to a width; returns the lines. */
@@ -168,7 +143,7 @@ function linePath(pts: [number, number][]): string {
 function otherPlan(lab: LabStore): { label: "Original" | "Improved"; plan: Plan; smokes: Smoke[]; results: RoundResult[] } | null {
   const sr = lab.search.result;
   if (lab.search.phase !== "done" || !sr || !lab.search.original || !lab.search.originalXY) return null;
-  if (!((sr.best.test ?? 0) > (sr.original.test ?? 0) + 0.02)) return null;
+  if (!isBetter(sr)) return null;
   const showingBetter = lab.showing === "better";
   const route = showingBetter ? lab.search.original : sr.best.route;
   const smokes = showingBetter ? lab.originalSmokes : sr.best.smokes;

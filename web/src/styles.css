@@ -2359,3 +2359,12 @@ a.btn:hover,
 a.btn:focus {
   text-decoration: none;
 }
+.lab-changes {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lab-changes li {
+  padding: 8px 12px;
+  font-size: 15px;
+}

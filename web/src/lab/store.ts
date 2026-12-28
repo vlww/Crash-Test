@@ -1,8 +1,8 @@
-import { attackerCells, simulate, type Score, type SimRoute } from "../engine/contact";
+import { attackerCells, segmentHitsCircle, simulate, type Score, type SimRoute } from "../engine/contact";
 import { loadMap, loadMapCached, loadTeam } from "../engine/load";
 import { buildPath, nearestFloor, STEP, timeRoute, Walker, type BuiltPath, type Timed } from "../engine/route";
 import type { MapData, Preset, Route, RoundResult, Smoke, TeamData, TeamPreset } from "../engine/types";
-import { SMOKE_R, SMOKE_S, type SearchResult } from "../engine/search";
+import { isBetter, SMOKE_EARLIEST, SMOKE_R, SMOKE_S, type SearchResult } from "../engine/search";
 import type { WaysResult } from "../engine/ways";
 import { distances, progressOf, type Progress } from "../engine/progress";
 import { defenderPos, nearestCallout } from "./danger";
@@ -501,8 +501,30 @@ export class LabStore {
     this.emit();
   }
 
-  /** A smoke is up from shortly before the attacker passes it, for SMOKE_DURATION seconds. */
+  /**
+   * When a smoke goes up: just before the first sightlines through it would spot you (checked on the
+   * plan without smokes), for SMOKE_DURATION seconds. If no sightline crosses it, shortly before
+   * the attacker passes closest to it.
+   */
   private smokeTiming(x: number, y: number): [number, number] {
+    const map = this.map;
+    const team = this.team;
+    if (map && team && this.plans.length) {
+      const { results } = simulate(map, team, this.incl, this.plans.map((p) => p.sim), []);
+      const ts: number[] = [];
+      results.forEach((res, r) => {
+        if (!this.incl[r] || res.outcome !== "crash") return;
+        const p = this.plans[Math.max(0, res.route)];
+        const k = Math.min(p.timed.steps - 1, res.step);
+        const dp = defenderPos(map, team, r, res.defender, res.step * STEP);
+        if (dp && segmentHitsCircle(p.timed.pos[2 * k], p.timed.pos[2 * k + 1], dp[0], dp[1], x, y, SMOKE_RADIUS)) ts.push(res.step * STEP);
+      });
+      if (ts.length) {
+        ts.sort((a, b) => a - b);
+        const t0 = Math.max(SMOKE_EARLIEST, ts[Math.floor(ts.length * 0.1)] - 2);
+        return [t0, t0 + SMOKE_DURATION];
+      }
+    }
     let best = Infinity;
     let bestK = 0;
     for (const plan of this.plans) {
@@ -515,8 +537,7 @@ export class LabStore {
         }
       }
     }
-    const tPass = bestK * STEP;
-    const t0 = Math.max(0, tPass - 6);
+    const t0 = Math.max(SMOKE_EARLIEST, bestK * STEP - 6);
     return [t0, t0 + SMOKE_DURATION];
   }
 
@@ -709,7 +730,8 @@ export class LabStore {
     const id = ++this.reqId;
     this.presetId = "ways";
     this.ways = { phase: "running", result: null, hover: -1 };
-    const routes = [...this.map.presets.map((p) => ({ leave: p.leave, points: p.points, site: p.site })), ...this.map.library.map((l) => ({ leave: l.leave, points: l.points, site: l.site }))];
+    // real routes with their loops taken out, as presets are
+    const routes = [...this.map.presets.map((p) => ({ ...straighten(p), site: p.site })), ...this.map.library.map((l) => ({ ...straighten(l), site: l.site }))];
     worker.postMessage({ id, kind: "ways", key, map: first ? this.map : undefined, team: first ? this.team : undefined, route: this.plan?.route, others: [], include: this.include, smokes: [], library: [], routes, seed: 7 });
     this.emit();
   }
@@ -785,7 +807,7 @@ export class LabStore {
     if (!res) return;
     this.search = { ...this.search, phase: "done" };
     this.evalSet = "all";
-    const better = (res.best.test ?? 0) > (res.original.test ?? 0) + 0.02;
+    const better = isBetter(res);
     if (!better) {
       // nothing beat your plan on the rounds the search didn't use: keep yours, and its result
       this.search = { ...this.search, phase: "done", originalXY: null };

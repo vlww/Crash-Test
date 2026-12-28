@@ -6,7 +6,7 @@
  *   CT_TASK=1 npx vitest run scripts/tasks/search-eval.task.test.ts
  */
 import { describe, expect, it } from "vitest";
-import { Searcher } from "../../src/engine/search";
+import { isBetter, Searcher } from "../../src/engine/search";
 import { straighten } from "../../src/lab/store";
 import { BUILD, hasBuild, loadMapNode, loadTeamNode, writeJson } from "./common";
 import fs from "node:fs";
@@ -77,7 +77,7 @@ describe.skipIf(!process.env.CT_TASK || !hasBuild())("search holdout", () => {
             avg: res.averageTest,
             tested: res.best.testTested ?? 0,
             smokes: res.best.smokes.length,
-            found: b > o + 0.02, // the Lab's rule for showing a better plan
+            found: isBetter(res), // the Lab's rule for showing a better plan
             headline: headline.has(t.id),
           });
         }

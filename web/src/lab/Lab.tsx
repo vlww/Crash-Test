@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { lab } from "./store";
 import { Stage, stageLayout } from "./stage";
 import { describeChange } from "./describe";
+import { isBetter, tooThin } from "../engine/search";
 import { copy } from "../copy";
 import { Header } from "../ui/Header";
 import { Icon, type IconName } from "../ui/Icon";
@@ -275,9 +276,9 @@ export function Lab({ visible = true }: { visible?: boolean }) {
       const res = search.result;
       const o = res.original.test ?? 0;
       const b = res.best.test ?? 0;
-      const better = b > o + 0.02;
+      const better = isBetter(res);
       if (!better) {
-        const thin = res.split.testCount < 15 || res.split.trainCount < 30;
+        const thin = tooThin(res);
         return (
           <>
             <h1 className="lab-h wide">{thin ? copy.lab.thin : copy.lab.noBetter}</h1>

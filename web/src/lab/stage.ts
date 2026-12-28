@@ -504,6 +504,11 @@ export class Stage {
       let bad = 0;
       for (const [px, py] of route) if (Math.abs(px - cx) < w / 2 + 4 && Math.abs(py - cy) < h / 2 + 4) bad++;
       for (const l of this.labels) if (Math.abs(l.x - cx) < (l.w + w) / 2 && Math.abs(l.y - cy) < (l.h + h) / 2) bad += 3;
+      for (const c of this.siteCenters) {
+        const [lx, ly] = view.toScreen(c.x, c.y);
+        const size = Math.max(20, view.scale * 1000);
+        if (Math.abs(lx - cx) < (size + w) / 2 && Math.abs(ly - cy) < (size + h) / 2) bad += 6;
+      }
       if (cx - w / 2 < this.layout.map.x || cx + w / 2 > this.layout.map.x + this.layout.map.w) bad += 50;
       if (bad < bestBad) {
         bestBad = bad;

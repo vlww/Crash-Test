@@ -7,7 +7,6 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | Key | Text |
 |---|---|
 | brand | CRASH TEST |
-| minimap | Official minimap |
 
 ## Navigation
 
@@ -30,7 +29,11 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | stillUnseen | of {total} rounds, you're still unseen |
 | spotsThere | They spot you there in {n} of {total} rounds. |
 | allAlong | {team} spots you all along this route. |
-| latest | Against {team}'s latest {n} rounds, you get {to}% of the way, up from {from}%. |
+| latest | Against {team}'s latest {n} rounds |
+| fromTo | to |
+| ofTheWay | of the way |
+| afterChange | After your change |
+| smokesModeled | Smokes are modeled. The recorded players never saw them. |
 | mine | Your route |
 | better | Better route |
 | launch | Launch |
@@ -57,7 +60,19 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | twice | You get twice as far. |
 | further | You get {times} as far. |
 | furtherPct | You get {to}% of the way instead of {from}%. |
-| noBetter | No better route found. |
+| noBetter | Your plan is already strong. |
+| noBetterLine | Nothing we tried beat it on {team}'s latest {n} rounds. |
+| thin | Too few rounds to test a change. |
+| thinLine | {team} has {n} rounds here, not enough to tell a better plan from luck. |
+| addSmoke | Add a smoke |
+| bestWay | Find the best way in |
+| bestWayValue | the best way in |
+| waysRunning | Trying {n} real routes |
+| waysTitle | The best ways in against {team} |
+| wayGets | gets |
+| waysNote | {routes} real pro routes, run against their {rounds} rounds. Click one to load it. |
+| waysSame | The order is about the same against every team, so this shows what works on {map}. |
+| report | Get report |
 | recentNote | Tested on {team}'s {n} most recent rounds, which the search didn't use. |
 | keepNew | Keep this route |
 | backToMine | Back to mine |
@@ -71,18 +86,12 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | where | Where does |
 | getSpotted | get spotted on |
 | q | ? |
-| keeps | {team} keeps getting spotted at {place}. |
+| most | {team} gets spotted most at {place}. |
 | spread | {team} gets spotted in many places. |
 | howOften | {n} of {total} attacks |
-| chart | Every dot is a real attack |
-| early | In a fight in the first 20 seconds |
-| far | No fight in the first 20 seconds |
-| leftAxis | Expected to be spotted early |
-| rightAxis | Expected to get far |
-| rounds | Rounds |
-| roundTip | {date} vs {opp}, round {n}, won |
+| chart | Where their attacks get spotted |
+| newest | Newest there: {date} vs {opp} |
 | open | Try it in the Lab |
-| stripCap | Each bar is one round, oldest to newest. Click one to replay it. |
 | none | Not enough attacks with earlier rounds to compare against. |
 
 ## Scout
@@ -106,7 +115,7 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | league | League {pct}% |
 | small | Small sample |
 | smallTeam | Small sample: {n} rounds |
-| heldLegend | Filled dot: still true in their newest rounds |
+| newest | {k} of the newest {n} |
 | sites | Sites left empty at 0:20 |
 | opShare | They had the Operator in {k} of {n} rounds. |
 | opLeague | Every team on this map: {pct}%. |
@@ -119,25 +128,22 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 
 | Key | Text |
 |---|---|
-| steps 1 | We never gave this app a map. |
-| steps 2 | One real fight. These two spots can see each other. |
-| steps 3 | Thousands of fights later, the corridors start to glow. |
-| steps 4 | That glow becomes the map. |
-| steps 5 | Now draw an attack. |
-| steps 6 | Play it against one round G2 really defended. One of them spots you. |
-| steps 7 | Then against every round they played. The orange marks are where they spot you. |
-| steps 8 | Hundreds of other routes look for a better way through. |
-| cantReact | The recorded players can't react to you, so each round stops at the first sighting. |
-| proofLine | On rounds it had never seen, the pros' routes got {from}% of the way to the site. The better routes got {to}%. |
-| proofPros | Pros' routes |
-| proofBetter | Better routes |
+| title | How It Works |
+| steps 2 | We never gave this app a map. |
+| steps 3 | One real fight: these two spots can see each other. |
+| steps 4 | Thousands of fights later, the corridors start to glow. |
+| steps 5 | That glow becomes the map. |
+| steps 6 | Now draw an attack. |
+| steps 7 | Against one round G2 really played, a defender spots you. |
+| steps 8 | Against all their rounds, orange marks show where they spot you. |
+| steps 9 | Hundreds of other plans look for a better way through. |
+| cantReact | Recorded players can't react, so each round stops there. |
+| proofLine | On rounds it never saw: {from}% of the way before, {to}% after. |
+| proofBefore | Before |
+| proofAfter | After |
 | intro | Crash Test rehearses VALORANT attacks against rounds pro teams really played. |
-| proofSmall | {rounds} newer rounds from {teams} teams, none used to pick the routes. |
+| proofSmall | {rounds} newer rounds from {teams} teams. Smokes are modeled. |
 | try | Try it in the Lab |
-| credits | Credits |
-| creditsText 1 | Match data provided by GRID. |
-| creditsText 2 | Place names and the optional minimap come from valorant-api.com, a community API. |
-| creditsText 3 | Not endorsed by Riot Games, Cloud9 or JetBrains. VALORANT is a trademark of Riot Games, Inc. |
 | scroll | Scroll |
 
 ## Lab toolbar
@@ -149,12 +155,12 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | timing | Timing |
 | team | Teammates |
 | filters | Filters |
-| report | Report |
 | leave | Leave |
 | recent | Last 6 months |
 | operator | Operator rounds |
 | operatorHint | Rounds where they had the Operator, the long-range sniper rifle |
 | smokeNote | Recorded players never saw this smoke. |
+| smokeHint | Click the map to place a smoke |
 | drawHint | Drag from your start to a site |
 | addTeammate | Add a teammate |
 

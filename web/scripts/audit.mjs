@@ -12,25 +12,42 @@ const out = path.resolve(import.meta.dirname, "..", "..", "shots", "audit");
 fs.mkdirSync(out, { recursive: true });
 const sizes = (process.argv[2] ?? "1440x760,1395x760,1512x827,1920x970,2560x1300").split(",").map((s) => s.split("x").map(Number));
 
+const idle = (p) => p.waitForFunction(() => window.__lab && window.__lab.playback.mode !== "flying" && !["running", "animating"].includes(window.__lab.search.phase), null, { timeout: 90000 });
 const states = [
   ["lab-first", async (p) => { await p.goto(base + "/#/lab"); await p.waitForTimeout(1800); }],
   ["lab-flying", async (p) => { await p.evaluate(() => window.__lab.launch()); await p.waitForTimeout(3000); }],
-  ["lab-result", async (p) => { await p.waitForTimeout(8000); }],
+  ["lab-result", async (p) => { await idle(p); await p.waitForTimeout(600); }],
   ["lab-improved", async (p) => {
-    // a route where the search usually finds something
-    await p.evaluate(() => { const L = window.__lab; const c = L.map.presets.find((x) => x.site === "C") ?? L.map.presets[1]; L.loadPreset(c); L.launch(); });
-    await p.waitForTimeout(10000);
     await p.evaluate(() => window.__lab.improve());
-    await p.waitForTimeout(14000);
+    await p.waitForTimeout(500);
+    await idle(p);
+    await p.waitForTimeout(3200);
+  }],
+  ["lab-smoke-change", async (p) => {
+    await p.evaluate(() => { const L = window.__lab; const sm = L.search.result?.best.smokes.find((q) => q.id.startsWith("auto")); L.useOriginal(); if (sm) L.addSmoke(sm.x, sm.y); });
+    await p.waitForTimeout(3200);
+  }],
+  ["lab-ways", async (p) => { await p.evaluate(() => window.__lab.findWays()); await p.waitForFunction(() => window.__lab.ways?.phase === "done", null, { timeout: 60000 }); await p.waitForTimeout(600); }],
+  ["lab-thin", async (p) => {
+    await p.evaluate(async () => { const L = window.__lab; const t = [...L.map.teams].sort((a, b) => a.rounds - b.rounds)[0]; await L.send({ map: "haven", team: t.id, launch: false }); L.launch(); });
+    await p.waitForTimeout(800);
+    await idle(p);
+    await p.evaluate(() => window.__lab.improve());
+    await p.waitForTimeout(500);
+    await idle(p);
+    await p.waitForTimeout(800);
   }],
   ["blackbox", async (p) => { await p.goto(base + "/#/blackbox"); await p.waitForTimeout(3500); }],
-  ["blackbox-round", async (p) => { await p.click(".strip-bar >> nth=10"); await p.waitForTimeout(1500); }],
+  ["blackbox-place", async (p) => { await p.click(".places button >> nth=2"); await p.waitForTimeout(1500); }],
   ["scout", async (p) => { await p.goto(base + "/#/scout"); await p.waitForTimeout(3500); await p.click(".habit >> nth=0"); await p.waitForTimeout(600); }],
   ["scout-op", async (p) => { await p.click("text=Operator"); await p.waitForTimeout(800); }],
   ["scout-every", async (p) => { await p.click("text=Utility"); await p.click(".split-side .dd-btn >> nth=0"); await p.waitForTimeout(300); await p.click("text=Every team"); await p.waitForTimeout(1200); }],
-  ["how-0", async (p) => { await p.goto(base + "/#/how"); await p.waitForTimeout(3500); }],
-  ["how-5", async (p) => { await p.evaluate(() => { const el = document.querySelector(".how2-scroll"); el.scrollTo(0, el.clientHeight * 5); }); await p.waitForTimeout(1800); }],
-  ["how-8", async (p) => { await p.evaluate(() => { const el = document.querySelector(".how2-scroll"); el.scrollTo(0, el.clientHeight * 8); }); await p.waitForTimeout(1800); }],
+  ...[0, 1, 6, 9, 10].map((n) => [`how-${n}`, async (p) => {
+    if (n === 0) await p.goto(base + "/#/how");
+    await p.waitForTimeout(n === 0 ? 3500 : 300);
+    await p.evaluate((k) => { const el = document.querySelector(".how2-scroll"); el.scrollTo(0, el.clientHeight * k); }, n);
+    await p.waitForTimeout(1800);
+  }]),
 ];
 
 const check = () => {

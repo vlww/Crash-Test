@@ -49,5 +49,14 @@ Short factual notes. Tool: Claude Code (Claude Opus 5.5) unless noted.
 - Second fresh-eyes pass (Lab, Black Box, Scout, How It Works, PDF): fixed the double negative in the live count, "Try it" without a destination, unlabeled proof bars, the PDF naming one place twice with counts that differed from the Lab, and the PDF's unexplained ruler.
 - `docs/copy.md` is now generated from `copy.ts` (`node scripts/copy-doc.mjs`).
 
+## Second pass (Dec 27)
+
+- **Improve on the default route.** Reproduced "No better route" on Haven, A Long, G2. The search kept the best of about 640 candidates on 88 older rounds; on the newer rounds that pick lost 2 points. The published test used raw presets and another seed, so it never ran the Lab's search. Tried four ways of picking on teams ranked 11 to 22 (held out from the published 30): the top score, a gain in every chronological slice, and both with timing jitter. Picked "a gain in every slice, judged with the timing 1.5 s early and late". With smokes it found a better plan for all 150 tuning runs.
+- **Smokes** made the biggest difference: on the 30 biggest opponents, route and timing alone take plans from 36% to 60% of the way; smokes take them to 74%. The model can't let defenders react, so the docs say so plainly.
+- **Find the best way in** tested on the same 30 teams: picks hold up, but a ranking from the other 29 teams does as well, so the panel says the order is about the map.
+- **Walls.** 7% of recorded defender positions sat off the drawn floor. A pipeline check showed the floor already holds every cell real samples call walkable; the off-floor positions were the tracks' straight lines cutting corners. Fixed on load, plus marks moved onto the floor and a metre of room for routes. The walls task now checks routes, plans, positions and marks with no tolerance.
+- **Crash Report** rebuilt on US Letter with an automatic text-overlap check over 18 reports, each rendered to PNG with `sips` and looked at.
+- **Black Box, Scout and How It Works** reworked as listed in `docs/decisions.md`. The layout audit covers 17 states at five sizes; the only issue it found (the improved Lab panel past 760 px) was fixed by wrapping the change chips.
+
 ## Notes on Air and Junie
 

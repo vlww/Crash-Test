@@ -52,9 +52,25 @@ Then
 - [x] Black Box, Scout, How It Works rebuilt
 - [x] PDF and ?demo=1 rebuilt to match
 - [x] Scout: insights across all teams
-- [ ] Polish rounds x3 at 1440x760, 1395x760, 1512x827, 1920x970, 2560x1300, incl. mid-animation
+- [x] Polish rounds x3 at 1440x760, 1395x760, 1512x827, 1920x970, 2560x1300, incl. mid-animation
 - [x] Fresh-eyes test on every page
 - [x] Break it: every map, thin teams, odd routes, odd smokes, resizing, keyboard, reduced motion
 - [x] Recheck numbers and claims
 - [x] README, docs/copy.md, fresh-clone x3, demo build (lazy load, more matchups, picker only offers included teams)
 - [x] Junie tasks updated
+
+## Second pass (Dec 27)
+
+- [x] Improve on Haven, A Long, G2: cause found (an overfit pick, and a test that ran a different search), fixed; every route against every team in the picker recorded
+- [x] No dead end when nothing is better: "already strong" or "too few rounds", with a next step
+- [x] Smokes in Improve, with real sizes and durations; measured against route and timing alone
+- [x] Find the best way in, validated against the best route against all teams
+- [x] Lab: every edit updates at once with before and after; smoke where you click; defenders only when they spot you; one bar dot per round; Get report apart; minimap removed
+- [x] Sky: soft fade before the text on every page, no tiny clouds, recognizable planes, no stray dashes
+- [x] Crash Report: everything in the plan, no overlapping text (checked on 18 reports), stamp agrees with the number, one chart of rounds still unseen, both routes when improved, one line on the sample, examples per spot, aligned margins, US Letter that fits A4
+- [x] Walls: cause found, positions fixed or dropped, marks on the floor, checked on all three maps
+- [x] Scout: crisp squares, one ability at a time, top spots marked, evidence in words, sites A, B, C
+- [x] Black Box: opens on Sentinels, neutral wording, one chart, place names
+- [x] How It Works: title screen, new second step, brighter fights, short steps, Before and After, no Credits
+- [x] Design pass, first minute as a new visitor x5, ?demo=1, README, copy, tests, fresh eyes, Junie task for Copy link
+

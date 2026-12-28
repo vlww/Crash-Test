@@ -20,7 +20,7 @@ describe.skipIf(!process.env.CT_TASK || !hasBuild())("best way in", () => {
     const rows: Record<string, number | string | boolean>[] = [];
     for (const m of MAPS.filter((x) => fs.existsSync(path.join(BUILD, x, "map.json")))) {
       const map = loadMapNode(m);
-      const routes = [...map.presets.map((p) => ({ ...straighten(p), site: p.site })), ...map.library];
+      const routes = [...map.presets.map((p) => ({ ...straighten(p), site: p.site })), ...map.library.map((l) => ({ ...straighten(l), site: l.site }))];
       const teams = map.teams.filter((t) => t.rounds >= 70).slice(0, 10);
       // share of every route on every team: train, test, all
       const per = teams.map((t) => {

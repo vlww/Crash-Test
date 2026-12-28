@@ -1,7 +1,7 @@
 import { lab } from "./lab/store";
 
 /**
- * ?demo=1 plays a fixed, repeatable sequence for recording the video (about 2 minutes 30).
+ * ?demo=1 plays a fixed, repeatable sequence for recording the video (about 2 minutes 36).
  * Effects that use randomness are seeded so every take looks the same.
  */
 export function isDemo(): boolean {
@@ -34,7 +34,7 @@ function scrollHow(step: number) {
 export async function runDemo(caption: (text: string) => void) {
   seedRandom();
   await waitFor(() => !!lab.map && !!lab.team && !lab.loading);
-  const presets = () => lab.map!.presets;
+  const best = () => lab.search.result?.best.smokes.find((q) => q.id.startsWith("auto")) ?? null;
   const steps: Step[] = [
     [0, () => caption("Pick a map, a route and an opponent.")],
     [3500, () => {
@@ -42,42 +42,50 @@ export async function runDemo(caption: (text: string) => void) {
       lab.launch();
     }],
     [14000, () => caption("Where they usually spot you, and how far you get.")],
-    [20000, () => {
-      caption("Now try a route to C.");
-      const p = presets().find((x) => x.site === "C") ?? presets()[1];
-      lab.loadPreset(p);
-    }],
-    [22500, () => lab.launch()],
-    [33000, () => {
-      caption("Improve this attack: hundreds of routes, tested on rounds the search didn't use.");
+    [19000, () => {
+      caption("Improve this attack tries hundreds of plans, smokes included, on G2's older rounds.");
       lab.improve();
     }],
-    [48000, () => caption("Switch between your route and the better one.")],
-    [51000, () => lab.search.phase === "done" && lab.showing === "better" && lab.useOriginal()],
-    [54000, () => lab.search.phase === "done" && lab.useBest()],
-    [58000, () => {
-      caption("Five players at once.");
-      const tp = lab.map?.teamPresets?.[0];
-      if (tp) lab.loadTeamPreset(tp);
+    [30500, () => caption("The better plan adds two smokes. The sightlines through them are cut.")],
+    [37000, () => caption("Scored on G2's latest rounds, which the search never used.")],
+    [41000, () => lab.search.phase === "done" && lab.showing === "better" && lab.useOriginal()],
+    [43500, () => lab.search.phase === "done" && lab.useBest()],
+    [47000, () => {
+      caption("Place your own smoke and the result updates at once.");
+      const sm = best();
+      lab.useOriginal();
+      if (sm) window.setTimeout(() => lab.addSmoke(sm.x, sm.y), 1200);
     }],
-    [60000, () => lab.launch()],
-    [72000, () => {
-      caption("Black Box: where a team keeps getting spotted, from its real matches.");
+    [56000, () => {
+      caption("Or find the best way in: every real pro route we have, against G2.");
+      lab.findWays();
+    }],
+    [62000, () => {
+      if (lab.ways) {
+        lab.ways.hover = 1;
+        lab.emit();
+      }
+    }],
+    [65000, () => lab.ways?.result && lab.pickWay(0)],
+    [66500, () => lab.launch()],
+    [77000, () => {
+      caption("Black Box: where a team gets spotted, from its real matches.");
       window.location.hash = "#/blackbox";
     }],
-    [80000, () => (document.querySelectorAll(".strip-bar")[24] as HTMLElement | undefined)?.click()],
-    [88000, () => {
+    [83000, () => (document.querySelectorAll(".places button")[1] as HTMLElement | undefined)?.click()],
+    [90000, () => {
       caption("Scout: a team's habits, with the evidence.");
       window.location.hash = "#/scout";
     }],
-    [93000, () => (document.querySelector(".habit") as HTMLElement | null)?.click()],
-    [100000, () => {
+    [95000, () => (document.querySelectorAll(".habit")[1] as HTMLElement | undefined)?.click()],
+    [101000, () => {
       caption("");
       window.location.hash = "#/how";
     }],
-    ...Array.from({ length: 9 }, (_, i): Step => [104000 + i * 5000, () => scrollHow(i + 1)]),
-    [152000, () => caption("")],
+    ...Array.from({ length: 10 }, (_, i): Step => [104000 + i * 4800, () => scrollHow(i + 1)]),
+    [156000, () => caption("")],
   ];
+
   const t0 = performance.now();
   for (const [at, fn] of steps) {
     const wait = at - (performance.now() - t0);
