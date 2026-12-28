@@ -1,4 +1,5 @@
 import { lab } from "./lab/store";
+import { DATA_ROOT } from "./engine/load";
 
 /**
  * ?demo=1 plays the video's story (docs/submission/video-script.md), about 2 minutes 32, on one
@@ -31,6 +32,35 @@ function waitFor(cond: () => boolean, ms = 20000): Promise<void> {
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string, i = 0) => document.querySelectorAll<T>(sel)[i] as T | undefined;
 const click = (sel: string, i = 0) => $(sel, i)?.click();
+/** Pick a team (and a map) in a page's sentence the way a person does: open the menu, type, press Enter. */
+async function pickTeam(q: string) {
+  click(".split-side .dd-btn");
+  await waitFor(() => !!$(".dd-team input"), 3000);
+  const input = $<HTMLInputElement>(".dd-team input");
+  if (!input) return;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, q);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  await new Promise((r) => setTimeout(r, 500));
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+}
+async function pickMap(name: string) {
+  click(".split-side .dd-btn", 1);
+  await waitFor(() => !!$(".map-choice"), 3000);
+  [...document.querySelectorAll<HTMLElement>(".map-choice")].find((b) => b.textContent?.includes(name))?.click();
+}
+
+/** The last card of the video: the name, the line and the overall result, read from the test results. */
+async function endCard() {
+  const se = await fetch(`${DATA_ROOT}/search-eval.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const s = se?.summary;
+  const card = document.createElement("div");
+  card.className = "demo-end";
+  card.innerHTML = `<div><h1 class="wide">CRASH TEST</h1><p>Try the plan before the match.</p>${
+    s ? `<p class="demo-end-n">On rounds it never saw: <b>${Math.round(s.original * 100)}%</b> to <b>${Math.round(s.best * 100)}%</b> of the way, across ${s.tests} attacks.</p>` : ""
+  }</div>`;
+  document.body.appendChild(card);
+}
+
 const habitButton = (text: string) => [...document.querySelectorAll<HTMLElement>(".habit")].find((b) => b.textContent?.includes(text));
 
 let started = false;
@@ -91,17 +121,22 @@ export async function runDemo(caption: (text: string) => void) {
       click(".report-btn");
     }],
     [107000, () => {
-      caption("Black Box: where a team's own attacks get spotted, from its real matches.");
+      caption("Black Box: where G2's own attacks get spotted, from their real matches.");
       window.location.hash = "#/blackbox";
     }],
-    [113000, () => click(".places button", 1)],
+    [109000, () => pickMap("Haven")],
+    [111000, () => pickTeam("G2")],
+    [115000, () => click(".places button", 1)],
     [119000, () => {
       caption("");
       window.location.hash = "#/how";
     }],
     ...[1, 2, 3, 4, 9].map((k, i): Step => [121000 + i * 4200, () => click(".how2-dots button", k)]),
-    [146000, () => caption("Crash Test: try the plan before the match.")],
-    [152000, () => caption("")],
+    [144000, () => {
+      caption("");
+      return endCard();
+    }],
+    [152000, () => undefined],
   ];
 
   const t0 = performance.now();

@@ -39,6 +39,8 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | afterChange.team | After your teammate change |
 | smokesModeled | Smokes are modeled: the real defenders never saw them. |
 | shareLine | of the way to the site, on average, before they spot you |
+| shareLineEnd | of the way to your end point, on average, before they spot you |
+| endPoint | Your end point |
 | shareTeam | of the way, on average, before they spot each player |
 | flyingKey | Faint dots are their players. A line: one spots you. |
 | mine | Your route |
@@ -61,9 +63,10 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | stripEnd | Site |
 | changed | What changed |
 | reached | Reached the site unseen in {n} of {total} rounds. |
+| reachedEnd | Reached your end point unseen in {n} of {total} rounds. It isn't on a site. |
 | improve | Improve this attack |
 | trying | Trying {n} routes |
-| fewer | {n} left |
+| fewer | {n} plans left |
 | found | Found a better way |
 | noBetter | Your plan is already strong. |
 | noBetterLine | Nothing we tried beat it on {team}'s latest {n} rounds. |
@@ -75,6 +78,7 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | waysRunning | Trying {n} real routes |
 | waysTitle | The best ways into {map} |
 | wayGets | gets |
+| wayReach | reaches the site unseen in {k} of {n} |
 | waysNote | Each place's route is the best of {routes} pro routes on {team}'s older rounds, scored on their newest {n}. |
 | yours | yours {pct}% |
 | waysThinShort | too few rounds |
@@ -166,9 +170,14 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | button | Filters |
 | all | {n} rounds |
 | left | {k} of {n} rounds |
+| leftShort | {k} of {n} |
 | few | Few rounds: treat these as hints. |
 | clear | Clear |
 | when | When |
+| buy | Buy |
+| buys.pistol | Pistol rounds |
+| buys.full | Full buys |
+| buys.eco | Ecos |
 | recent | Their last 6 months |
 | players | Players |
 | agents | Agents |
@@ -239,4 +248,5 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | label | Change map or team |
 | search | Search teams |
 | rounds | {n} rounds |
+| gcRounds | Game Changers · {n} rounds |
 | none | No team by that name |

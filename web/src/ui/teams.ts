@@ -19,6 +19,8 @@ const REGION: Record<string, string> = {
 export interface PickerTeam extends TeamInfo {
   label: string;
   top: boolean;
+  /** plays in Game Changers */
+  gc: boolean;
 }
 
 /** Clean display names: drop "(2)"-style suffixes, and tell real duplicates apart by league. */
@@ -33,14 +35,16 @@ export function pickerTeams(teams: TeamInfo[]): PickerTeam[] {
       const league = t.events.map((e) => REGION[e]).find(Boolean);
       if (league) label = `${label}, ${league}`;
     }
-    return { ...t, label, top };
+    return { ...t, label, top, gc: t.events.some((e) => e.startsWith("Game Changers")) };
   });
   return out.sort((a, b) => Number(b.top) - Number(a.top) || b.rounds - a.rounds);
 }
 
-/** The main list: tier-one teams and teams with plenty of rounds. The rest are behind the search. */
+/** The main list: tier-one teams, then the Game Changers teams with the most rounds. The rest are behind the search. */
 export function mainList(teams: PickerTeam[]): PickerTeam[] {
-  return teams.filter((t) => t.top || t.rounds >= 120).slice(0, 14);
+  const top = teams.filter((t) => t.top || (!t.gc && t.rounds >= 120)).slice(0, 10);
+  const gc = teams.filter((t) => t.gc && !top.includes(t)).sort((a, b) => b.rounds - a.rounds).slice(0, 6);
+  return [...top, ...gc];
 }
 
 export function shortName(t: { name: string }): string {

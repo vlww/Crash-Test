@@ -385,7 +385,7 @@ export function Scout() {
       names(ctx, v, "watch", []);
       if (!replay) return;
       const c = clock.current;
-      const stop = Math.min(replay.end, replay.moment + 8);
+      const stop = Math.min(replay.end, Math.max(replay.moment + 8, 20));
       if (playing) {
         c.t = Math.min(stop, c.from + ((performance.now() - c.at) / 1000) * 2);
         if (c.t >= stop) setPlaying(false);
@@ -517,7 +517,7 @@ export function Scout() {
     setReporting(true);
     try {
       const { downloadScoutReport } = await import("../report/scoutReport");
-      await downloadScoutReport({ map, mapName, teamId, teamName: info?.name ?? name, coach, casts, rs, pick, habits, op, watch, saved: saved!, league: league?.maps[mapName] ?? null });
+      await downloadScoutReport({ map, mapName, teamId, teamName: info?.name ?? name, coach, casts, rs, pick, habits, op, watch, saved: saved!, league: league?.maps[mapName] ?? null, setup: selected });
     } finally {
       setReporting(false);
     }
@@ -722,7 +722,7 @@ export function Scout() {
                     aria-label={playing ? copy.coach.pause : copy.coach.play}
                     onClick={() => {
                       const c = clock.current;
-                      if (!playing && c.t >= Math.min(replay.end, replay.moment + 8) - 0.05) c.t = Math.max(0, replay.moment - 10);
+                      if (!playing && c.t >= Math.min(replay.end, Math.max(replay.moment + 8, 20)) - 0.05) c.t = Math.max(0, replay.moment - 10);
                       c.from = c.t;
                       c.at = performance.now();
                       setPlaying(!playing);

@@ -289,6 +289,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
                   <span className="way-site">{g.site}</span>
                   <span className="way-name">
                     <b>{wayLabel(g)}</b> {copy.lab.wayGets} {Math.round(g.share * 100)}% {copy.lab.ofTheWay}
+                    <small className="way-reach">{copy.lab.wayReach(g.reached, g.tested)}</small>
                   </span>
                   {res.yours && res.yours.site === g.site && res.yours.name === g.name && <span className="way-yours">{copy.lab.yours(Math.round(res.yours.share * 100))}</span>}
                 </button>
@@ -391,7 +392,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
         <h1 className="lab-h wide">{rare ? copy.lab.rarelySpots(name) : top ? copy.lab.usuallySpots(name, top.place) : copy.lab.allAlong(name)}</h1>
         {top && !rare && <p className="lab-line">{copy.lab.spotsThere(top.count, total, mostFrom(top))}</p>}
         {changeLine || <BigShare share={share / 100} team={!!ts} title={info ? `${info.rounds} rounds on ${info.games} maps, ${fmtMonth(info.first)} to ${fmtMonth(info.last)}` : undefined} />}
-        {pr && <p className="lab-line soft">{copy.lab.reached(pr.reached, pr.rounds)}{lab.opFirst >= 3 ? ` ${copy.lab.opFirst(lab.opFirst)}` : ""}</p>}
+        {pr && <p className="lab-line soft">{lab.endsOnSite ? copy.lab.reached(pr.reached, pr.rounds) : copy.lab.reachedEnd(pr.reached, pr.rounds)}{lab.opFirst >= 3 ? ` ${copy.lab.opFirst(lab.opFirst)}` : ""}</p>}
         {lab.evalSet === "unseen" && lab.unseenBy === "way" && <p className="lab-line soft">{copy.lab.waysUnseen(name, lab.unseenCount)}</p>}
         {lab.smokes.length > 0 && <p className="lab-line soft">{copy.lab.smokesModeled}</p>}
         <div className="lab-actions">
@@ -495,7 +496,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
       )}
       {toolbar}
       {(drawMode || smokeMode) && (
-        <div className="draw-hint" style={{ left: L.map.x + L.map.w / 2, top: L.map.y + 8 }}>
+        <div className="draw-hint" style={{ left: L.map.x + L.map.w / 2, top: L.tools.y - 46 }}>
           {drawMode ? copy.tools.drawHint : copy.tools.smokeHint}
         </div>
       )}
@@ -523,39 +524,16 @@ function wayLabel(g: { name: string; site: string }) {
 function BigShare({ share, team, title }: { share: number; team: boolean; title?: string }) {
   return (
     <p className="big-share" title={title}>
-      <b>{Math.round(share * 100)}%</b> <span>{team ? copy.lab.shareTeam : copy.lab.shareLine}</span>
+      <b>{Math.round(share * 100)}%</b> <span>{team ? copy.lab.shareTeam : lab.endsOnSite ? copy.lab.shareLine : copy.lab.shareLineEnd}</span>
     </p>
   );
 }
 
 /** "43% to 52% of the way", counting up so the change is felt. */
-function FromTo({ from, to, delay = 0 }: { from: number; to: number; delay?: number }) {
+function FromTo({ from, to }: { from: number; to: number; delay?: number }) {
+  // the result is known at once, so it shows at once: no count-up, no placeholder
   const a = Math.round(from * 100);
   const b = Math.round(to * 100);
-  // the new number counts up once the change has landed; until then it isn't shown, so it never
-  // reads "42% to 42%"
-  const [v, setV] = useState<number | null>(delay > 0 ? null : a);
-  useEffect(() => {
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (reduced || a === b) {
-      setV(b);
-      return;
-    }
-    setV(delay > 0 ? null : a);
-    let raf = 0;
-    const t0 = performance.now() + delay * 1000;
-    const tick = (now: number) => {
-      if (now < t0) {
-        raf = requestAnimationFrame(tick);
-        return;
-      }
-      const u = Math.max(0, Math.min(1, (now - t0) / 900));
-      setV(Math.round(a + (b - a) * (1 - Math.pow(1 - u, 3))));
-      if (u < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [a, b, delay]);
   if (a === b)
     return (
       <p className="from-to">
@@ -564,13 +542,15 @@ function FromTo({ from, to, delay = 0 }: { from: number; to: number; delay?: num
     );
   return (
     <p className="from-to" aria-label={`${a}% ${copy.lab.fromTo} ${b}% ${copy.lab.ofTheWay}`}>
-      <span className="ft-from">{a}%</span> <span className="ft-to-word">{copy.lab.fromTo}</span> <b className={b >= a ? "ft-up" : "ft-down"}>{v === null ? "…" : `${v}%`}</b>{" "}
+      <span className="ft-from">{a}%</span> <span className="ft-to-word">{copy.lab.fromTo}</span>{" "}
+      <b className={`${b >= a ? "ft-up" : "ft-down"} ft-new`} key={`${a}-${b}`}>
+        {b}%
+      </b>{" "}
       <span className="ft-way">{copy.lab.ofTheWay}</span>
     </p>
   );
 }
 
-/** Where the players who spot you there mostly stood, when one place has at least half of them. */
 function mostFrom(top: { place: string; count: number; from?: Map<string, number> }): string | null {
   const best = [...(top.from ?? new Map<string, number>()).entries()].sort((a, b) => b[1] - a[1])[0];
   return best && best[1] >= top.count / 2 && best[0] !== top.place ? best[0] : null;
@@ -584,6 +564,10 @@ function fmtMonth(iso?: string) {
 function sketchToRoute(pts: [number, number][]): Route | null {
   const w = lab.walker;
   if (!w || pts.length < 2) return null;
+  // a stroke shorter than 8 m is a slip, not a new route
+  let len = 0;
+  for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  if (len < 800) return null;
   const keep = simplify(pts, 220);
   const points = keep.map(([x, y]) => {
     const [sx, sy] = w.snap(x, y);

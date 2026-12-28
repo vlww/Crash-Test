@@ -55,7 +55,7 @@ export function FilterPanel({
       <button type="button" className={`fp-btn${on ? " on" : ""}${few ? " few" : ""}`} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}>
         <Icon name="filters" size={16} />
         {copy.filters.button}
-        <span className="fp-n">{on ? copy.filters.left(left, total) : copy.filters.all(total)}</span>
+        <span className="fp-n">{on ? copy.filters.leftShort(left, total) : copy.filters.all(total)}</span>
       </button>
       {open && opts && (
         <div className="fp-panel" role="dialog" aria-label={copy.filters.button} ref={panel}>
@@ -101,6 +101,14 @@ export function FilterBody({ coach, side, pick, onChange, left, extra }: { coach
         <button type="button" className="fchip" aria-pressed={pick.recent} onClick={() => onChange({ ...pick, recent: !pick.recent })}>
           {copy.filters.recent}
         </button>
+      </div>
+      <div className="fp-row">
+        <span className="fp-k">{copy.filters.buy}</span>
+        {opts.buys.map(([b, n]) => (
+          <button key={b} type="button" className="fchip" aria-pressed={pick.buy === b} onClick={() => onChange({ ...pick, buy: pick.buy === b ? null : b })}>
+            {copy.filters.buys[b]} <small>{n}</small>
+          </button>
+        ))}
       </div>
       <div className="fp-row">
         <span className="fp-k">{copy.filters.players}</span>

@@ -24,6 +24,9 @@ export interface WayGroup {
   best: number;
   /** that route on the newest rounds, which the pick never used */
   share: number;
+  /** of those rounds, how many it reaches the site unseen in, and how many count */
+  reached: number;
+  tested: number;
   older: number;
   count: number;
 }
@@ -111,8 +114,8 @@ export function bestWays(
     if (idx.length < minGroup) continue;
     const best = idx.reduce((a, b) => (out[b].older > out[a].older ? b : a));
     const [site, name] = k.split("|");
-    const share = searcher.score(out[best].route, split.test, []).rate;
-    groups.push({ name, site, best, share, older: out[best].older, count: idx.length });
+    const t = searcher.score(out[best].route, split.test, []);
+    groups.push({ name, site, best, share: t.rate, reached: t.reached, tested: t.tested, older: out[best].older, count: idx.length });
   }
   // listed by how they did on the newest rounds; each group's route was picked on the older ones
   groups.sort((a, b) => b.share - a.share);

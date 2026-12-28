@@ -2,7 +2,7 @@ import { attackerCells, segmentHitsCircle, simulate, type Score, type SimRoute }
 import { loadMap, loadMapCached, loadTeam } from "../engine/load";
 import { buildPath, nearestFloor, STEP, timeRoute, Walker, type BuiltPath, type Timed } from "../engine/route";
 import type { MapData, Preset, Route, RoundResult, Smoke, TeamData, TeamPreset, TrapZone } from "../engine/types";
-import { isBetter, SMOKE_EARLIEST, SMOKE_R, SMOKE_S, splitByDate, type SearchResult } from "../engine/search";
+import { isBetter, SMOKE_EARLIEST, SMOKE_R, SMOKE_S, splitByDate, tooThin, type SearchResult } from "../engine/search";
 import { waysThin, type WaysResult } from "../engine/ways";
 import { isPicked, loadCoach, NO_PICK, pickRounds, type CoachData, type Pick } from "../coach/model";
 import { distances, progressOf, type Progress } from "../engine/progress";
@@ -207,6 +207,8 @@ export class LabStore {
 
   retry() {
     this.map = null;
+    this.error = null;
+    this.failure = null;
     this.open(this.want.map, this.want.team, this.want.preset);
   }
 
@@ -230,6 +232,7 @@ export class LabStore {
         this.walker = new Walker(this.map);
         this.mapName = mapName;
       }
+      if (!this.map.teams.some((t) => t.id === teamId)) teamId = [...this.map.teams].sort((a, b) => b.rounds - a.rounds)[0].id;
       this.team = await loadTeam(this.map, teamId);
       this.teamId = teamId;
       this.coach = await loadCoach(mapName, teamId);
@@ -286,6 +289,8 @@ export class LabStore {
   }
 
   private async sendInner(opts: { map: string; team: string; filters?: Partial<Filters>; route?: Route; launch?: boolean }) {
+    this.error = null;
+    this.failure = null;
     this.filters = { pick: NO_PICK, subset: null, before: null, ...opts.filters };
     this.traps = [];
     this.setup = null;
@@ -297,6 +302,8 @@ export class LabStore {
       this.walker = new Walker(this.map);
       this.mapName = opts.map;
     }
+    // a team that never played this map: the map's team with the most rounds instead
+    if (!this.map.teams.some((t) => t.id === opts.team)) opts = { ...opts, team: [...this.map.teams].sort((a, b) => b.rounds - a.rounds)[0].id };
     this.team = await loadTeam(this.map, opts.team);
     this.teamId = opts.team;
     this.coach = await loadCoach(opts.map, opts.team);
@@ -484,6 +491,14 @@ export class LabStore {
     this.active = i;
     this.selectedPoint = -1;
     this.emit();
+  }
+
+  /** Does the active route end on a bomb site (within 8 m of its plants)? Else the words say "your end point". */
+  get endsOnSite(): boolean {
+    const p = this.plan;
+    if (!p || !this.map) return true;
+    const e = p.route.points[p.route.points.length - 1];
+    return this.map.sites.some((s) => Math.hypot(s.center[0] - e.x, s.center[1] - e.y) < 1500 || pointInHull(s.hull, e.x, e.y));
   }
 
   /** The headline number right now: how far you get, or the team's average. */
@@ -958,6 +973,11 @@ export class LabStore {
       return;
     }
     this.search = { ...this.search, phase: "animating", result: msg.result, t: 0 };
+    // too few rounds to test a better plan: say so at once instead of playing the search
+    if (tooThin(msg.result)) {
+      this.finishSearch();
+      return;
+    }
     this.emit();
   }
 
@@ -1054,6 +1074,16 @@ export class LabStore {
     for (const p of this.plans) e = Math.max(e, p.timed.end);
     return e;
   }
+}
+
+function pointInHull(hull: [number, number][], x: number, y: number): boolean {
+  let inside = false;
+  for (let i = 0, j = hull.length - 1; i < hull.length; j = i++) {
+    const [xi, yi] = hull[i];
+    const [xj, yj] = hull[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
 }
 
 export const lab = new LabStore();

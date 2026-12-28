@@ -32,6 +32,8 @@ export interface ScoutInput {
   watch: Watch[];
   saved: { watch: number; all: number; games: number };
   league: { operator?: { rate: number; rounds: number } | null } | null;
+  /** the habit selected in Scout, if any: it becomes the setup to beat */
+  setup?: Habit | null;
   /** for tests: skip the ways ranking (it runs the search engine in a worker) */
   ways?: WaysResult | null;
 }
@@ -104,7 +106,7 @@ export async function buildScoutReport(input: ScoutInput): Promise<{ bytes: Uint
 
   // ---- the map: the setup to beat where the player stood, and the Operator at 15 s
   // the setup to beat: a trap they still use, else their strongest current habit
-  const setup = habits.find((h) => h.cat === "trap" && h.k / h.n >= 0.3 && !isStale(h)) ?? habits.find((h) => h.agent && !isStale(h));
+  const setup = (input.setup?.agent ? input.setup : null) ?? habits.find((h) => h.cat === "trap" && h.k / h.n >= 0.3 && !isStale(h)) ?? habits.find((h) => h.agent && !isStale(h));
   const mapBox = { x: M, y, w: 288, h: 262 };
   const { P, back, k: ppc } = projector(map, { x: mapBox.x + 6, y: mapBox.y + 6, w: mapBox.w - 12, h: mapBox.h - 12 });
   page.drawRectangle({ x: mapBox.x, y: H - mapBox.y - mapBox.h, width: mapBox.w, height: mapBox.h, color: rgb(0.86, 0.93, 1) });

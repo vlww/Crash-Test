@@ -493,7 +493,7 @@ export class Stage {
     const [sx, sy] = view.toScreen(xy[0], xy[1]);
     const [ex, ey] = view.toScreen(xy[xy.length - 2], xy[xy.length - 1]);
     this.placeTag(ctx, copy.lab.start, sx, sy, INK);
-    this.placeTag(ctx, copy.lab.goal, ex, ey, INK);
+    this.placeTag(ctx, s.endsOnSite ? copy.lab.goal : copy.lab.endPoint, ex, ey, INK);
   }
 
   /** Put a tag near (x, y) where it covers neither the route nor a place name. */

@@ -17,10 +17,10 @@ One thread from start to end: an attack into C against G2 Esports on Haven.
 | 1:10 | Improve starts by itself: candidate routes pulled through the map, weak ones dropping out, smokes landing and cutting sightlines. | "Improve this attack tries hundreds of plans, routes, timing and smokes, on G2's older rounds only." |
 | 1:24 | "Found a better way": 27% to 83% of the way, on G2's newest 42 rounds, which the search never used. Your route, then the better route, then the list of changes. | "Then it's scored on their newest rounds, which it never saw: 27% to 83% of the way. Leave sooner, go through C Lobby and C Long, two smokes at C." |
 | 1:37 | Get report: the one-page Crash Report fills the screen. | "One page, with the evidence, to take into the meeting." |
-| 1:47 | Black Box: where Sentinels' own attacks on Lotus get spotted, from their real matches; a place is picked. | "Black Box does the same for any team's own attacks: where they really got spotted." |
+| 1:47 | Black Box switches to G2 on Haven: where G2's own attacks get spotted, from their real matches; a place is picked. | "Black Box turns it around: where G2's own attacks really get spotted." |
 | 1:59 | How It Works: "We never gave this app a map." Kill lines appear, then thousands glow into Haven, and the glow becomes the map. | "We never gave it a map. It learned who can see whom from thousands of real fights, and from the moments players stood in sight of each other and nothing happened." |
 | 2:18 | "Before and After": 36% to 74% of the way on 7,096 rounds from 30 teams the search never saw. | "Across the thirty teams with the most rounds, it took plans from 36% to 74% of the way, on rounds it never saw." |
-| 2:26 | Caption: "Crash Test: try the plan before the match." | "Crash Test. Try the plan before the match." |
+| 2:24 | End card, full screen: CRASH TEST, "Try the plan before the match.", and the overall result read from the test results. | "Crash Test. Try the plan before the match." |
 | 2:32 | End. | |
 
 Things to keep true when re-recording: say "spots you" and "of the way", never "wins"; smokes are modeled (the recorded defenders never saw them), which the Lab says on screen; don't name a player beyond what's on screen.

@@ -54,11 +54,13 @@ export function keepInside(m: HTMLElement, pad = 12) {
   const r = m.getBoundingClientRect();
   const W = document.documentElement.clientWidth;
   const H = document.documentElement.clientHeight;
+  // on big screens the interface is zoomed: the box is measured in screen pixels, styles are in CSS pixels
+  const zoom = m.offsetHeight ? r.height / m.offsetHeight : 1;
   let dx = 0;
   if (r.right > W - pad) dx = W - pad - r.right;
   if (r.left + dx < pad) dx = pad - r.left;
-  if (dx) m.style.transform = `translateX(${Math.round(dx)}px)`;
-  if (r.bottom > H - pad) m.style.maxHeight = `${Math.max(160, H - pad - r.top)}px`;
+  if (dx) m.style.transform = `translateX(${Math.round(dx / zoom)}px)`;
+  if (r.bottom > H - pad) m.style.maxHeight = `${Math.max(160, (H - pad - r.top) / zoom)}px`;
 }
 
 /** Keyboard-friendly list: arrows move, Enter picks. */
@@ -193,7 +195,7 @@ export function TeamMenu({
             }}
           >
             <span>{t.label}</span>
-            <span className="dim">{copy.picker.rounds(t.rounds)}</span>
+            <span className="dim">{"gc" in t && t.gc ? copy.picker.gcRounds(t.rounds) : copy.picker.rounds(t.rounds)}</span>
           </li>
         ))}
       </ul>

@@ -82,9 +82,13 @@ export function loadCoach(map: string, team: string): Promise<CoachData | null> 
 
 /* ---------------- filters ---------------- */
 
+export type Buy = "pistol" | "full" | "eco";
+
 export interface Pick {
   side: Side;
   recent: boolean;
+  /** pistol rounds, full buys or ecos, by the guns they had */
+  buy: Buy | null;
   players: string[];
   agents: string[];
   comp: string | null;
@@ -93,12 +97,20 @@ export interface Pick {
   abilities: string[];
 }
 
-export const NO_PICK: Pick = { side: "d", recent: false, players: [], agents: [], comp: null, patches: [], weapons: [], abilities: [] };
+export const NO_PICK: Pick = { side: "d", recent: false, buy: null, players: [], agents: [], comp: null, patches: [], weapons: [], abilities: [] };
+
+const SIDEARMS = new Set(["classic", "shorty", "frenzy", "ghost", "sheriff"]);
+/** Pistol round (the first of each half), full buy (four or more with a main gun) or eco (one at most). */
+export function buyOf(r: CoachRound): Buy | null {
+  if (r.n === 1 || r.n === 13) return "pistol";
+  const armed = r.pl.filter((p) => p[2].some((g) => !SIDEARMS.has(g))).length;
+  return armed >= 4 ? "full" : armed <= 1 ? "eco" : null;
+}
 
 export const compOf = (r: CoachRound) => r.pl.map((p) => p[1]).sort().join(",");
 
 export function isPicked(p: Pick): boolean {
-  return p.recent || !!(p.players.length || p.agents.length || p.comp || p.patches.length || p.weapons.length || p.abilities.length);
+  return p.recent || !!p.buy || !!(p.players.length || p.agents.length || p.comp || p.patches.length || p.weapons.length || p.abilities.length);
 }
 
 /** The rounds the filters leave, oldest first. */
@@ -108,6 +120,7 @@ export function pickRounds(c: CoachData, pick: Pick, sideOnly = true): CoachRoun
   return c.rounds.filter((r) => {
     if (sideOnly && r.s !== pick.side) return false;
     if (pick.recent && c.games[r.g].date < cutoff) return false;
+    if (pick.buy && buyOf(r) !== pick.buy) return false;
     if (pick.players.length && !pick.players.every((n) => r.pl.some((p) => p[0] === n))) return false;
     if (pick.agents.length && !pick.agents.every((a) => r.pl.some((p) => p[1] === a))) return false;
     if (pick.comp && compOf(r) !== pick.comp) return false;
@@ -128,6 +141,7 @@ export function filterOptions(c: CoachData, side: Side) {
   };
   return {
     rounds: rs.length,
+    buys: (["pistol", "full", "eco"] as Buy[]).map((b) => [b, rs.filter((r) => buyOf(r) === b).length] as [Buy, number]),
     players: count((r) => r.pl.map((p) => p[0])),
     agents: count((r) => r.pl.map((p) => p[1])),
     comps: count((r) => [compOf(r)]).filter(([, n]) => n >= 3),
@@ -141,6 +155,7 @@ export function filterOptions(c: CoachData, side: Side) {
 export function pickWords(p: Pick): string[] {
   const out: string[] = [];
   if (p.recent) out.push("their last 6 months");
+  if (p.buy) out.push({ pistol: "pistol rounds", full: "full buys", eco: "ecos" }[p.buy]);
   if (p.players.length) out.push(`with ${p.players.join(" and ")}`);
   if (p.agents.length) out.push(`with ${p.agents.map(agentName).join(" and ")}`);
   if (p.comp) out.push(`line-up ${p.comp.split(",").map(agentName).join(", ")}`);

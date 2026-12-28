@@ -44,7 +44,7 @@ const scenarios = [
   ["haven-half", { map: "haven", team: "96", share: 0.496 }],
   ["haven-five", { map: "haven", team: "96", five: true }],
   ["haven-two-smokes", { map: "haven", team: "96", smokes: 2 }],
-  ["haven-filters", { map: "haven", team: "96", filters: { pick: { side: "d", recent: true, players: [], agents: [], comp: null, patches: [], weapons: ["operator"], abilities: [] } } }],
+  ["haven-filters", { map: "haven", team: "96", filters: { pick: { side: "d", recent: true, buy: "full", players: [], agents: [], comp: null, patches: [], weapons: ["operator"], abilities: [] } } }],
   ["haven-setup-improved", { map: "haven", team: "96", setup: true, improve: true }],
   ["haven-thin", { map: "haven", team: X.haven.thin }],
   ["lotus-improved", { map: "lotus", team: "79", improve: true }],

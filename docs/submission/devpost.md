@@ -49,3 +49,4 @@ TypeScript, React and Canvas 2D in the browser (the whole engine runs there, in 
 - More maps (Split and Ascent are next by volume).
 - Sharing a plan as a link, so a coach can send it to the players.
 - Defenders who react: today the recorded rounds can't respond to a smoke or a new route, which flatters smokes.
+- Show how much of a better plan is about the opponent, by comparing it with a plan tuned on every other team.

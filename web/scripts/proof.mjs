@@ -108,6 +108,27 @@ const SETS = {
       await p.waitForTimeout(1200);
     }],
   ],
+  review2: [
+    ["lab-ways", async (p) => {
+      await p.goto(base + "/#/lab");
+      await p.waitForTimeout(2500);
+      await p.evaluate(() => window.__lab.findWays());
+      await p.waitForFunction(() => window.__lab.ways?.phase === "done", null, { timeout: 60000 });
+      await p.waitForTimeout(800);
+    }],
+    ["scout-filtered", async (p) => {
+      await p.goto(base + "/#/scout");
+      await p.waitForTimeout(3500);
+      await pickTeam(p, "G2");
+      await p.click(".fp-btn");
+      await p.waitForTimeout(300);
+      await p.click('.fchip:has-text("Operator")');
+      await p.keyboard.press("Escape");
+      await p.mouse.click(5, 300);
+      await p.click(".habit >> nth=0");
+      await p.waitForTimeout(800);
+    }],
+  ],
 };
 
 async function pickTeam(p, q) {

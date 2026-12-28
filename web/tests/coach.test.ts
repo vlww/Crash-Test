@@ -34,6 +34,11 @@ describe("filters", () => {
     // the last 6 months, counted back from their newest game (April), still holds January
     expect(pickRounds(coach, { ...NO_PICK, recent: true }).length).toBe(48);
   });
+  it("tell pistol rounds, full buys and ecos apart by the guns they had", () => {
+    expect(pickRounds(coach, { ...NO_PICK, buy: "pistol" })).toHaveLength(12);
+    expect(pickRounds(coach, { ...NO_PICK, buy: "full" })).toHaveLength(36);
+    expect(pickRounds(coach, { ...NO_PICK, buy: "eco" })).toHaveLength(0);
+  });
   it("read as words in the report", () => {
     expect(pickWords({ ...NO_PICK, recent: true, weapons: ["operator"], players: ["ace"] })).toEqual(["their last 6 months", "with ace", "rounds with an Operator"]);
   });

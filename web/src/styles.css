@@ -3239,3 +3239,98 @@ a.btn:focus {
 .habit.stale:hover .habit-n small {
   color: #b3401a;
 }
+/* a problem screen leaves the header and its nav usable */
+.problem {
+  top: calc(64px * var(--z, 1));
+}
+.ft-new {
+  animation: ft-pop 0.5s ease-out;
+}
+@keyframes ft-pop {
+  from {
+    opacity: 0.2;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ft-new {
+    animation: none;
+  }
+}
+/* Black Box: hovering the selected row keeps it white */
+.places button[aria-pressed="true"]:hover {
+  background: var(--panel);
+}
+/* Scout's footer: the note on one row, the buttons on the next, never overlapping */
+.scout-foot {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.scout-foot .legend-line {
+  flex: 1 1 100%;
+}
+/* the header stays above the Lab's dark band */
+.app > .header {
+  z-index: 4;
+}
+.way-reach {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+.way {
+  padding-top: 7px;
+  padding-bottom: 7px;
+}
+/* ?demo=1 only: the last card of the video */
+.demo-end {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  color: var(--white);
+  background: linear-gradient(#0b1f4b, #2270d8);
+  animation: demo-end-in 0.8s ease both;
+}
+.demo-end h1 {
+  margin: 0 0 12px;
+  font-size: clamp(56px, 7vw, 110px);
+  line-height: 1;
+}
+.demo-end p {
+  margin: 0 0 10px;
+  font-size: 26px;
+  font-weight: 700;
+}
+.demo-end .demo-end-n {
+  font-size: 20px;
+  font-weight: 600;
+  opacity: 0.92;
+}
+.demo-end b {
+  color: var(--gold);
+}
+@keyframes demo-end-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+/* the filter panel never reaches past the window, at any interface scale */
+.fp-panel {
+  max-height: min(68vh, 680px);
+}
+.fp-panel,
+.dd-menu,
+.tool-panel.filters {
+  box-sizing: border-box;
+}

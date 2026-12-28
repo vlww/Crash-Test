@@ -13,7 +13,17 @@ For a coach, in three lines:
 
 Built for Sky's The Limit 2026, the Cloud9 x JetBrains hackathon (Category 1, VALORANT scouting).
 
-![The Lab after Beat this setup: an attack into C around G2's Razorvine, 27% to 83% of the way on their newest rounds](docs/submission/img/5-lab-beat-setup.jpg)
+![One example: an attack into C around G2's Razorvine, from 27% to 83% of the way on their newest 42 rounds](docs/submission/img/5-lab-beat-setup.jpg)
+
+*One example (above): around G2's Razorvine at C Window, the attack goes from 27% to 83% of the way on G2's newest 42 rounds. The 36% to 74% above is the average over 170 attacks.*
+
+| Category 1 asks for | Where it is |
+|---|---|
+| Tactical scouting | **Scout**: habits with their evidence, filters, the rounds worth watching, a scouting report |
+| Utility placement | **Scout**: one ability at a time on the map, where the player stood; **Beat this setup** tests an attack around it |
+| Operator profiler | **Scout, Operator**: how often, who holds it, where it stands as the round goes on, how far forward |
+
+The full table, with every goal, is in [docs/submission/requirements.md](docs/submission/requirements.md).
 
 ## What's in it
 
@@ -49,7 +59,7 @@ The short version is below; [docs/methodology.md](docs/methodology.md) has the m
 
 ## Results
 
-All learned or chosen on older matches and measured on newer ones. Reproduce them all with `npm run numbers`.
+In plain words: the app learns who can see whom on older matches and gets it right on newer ones; the better plans it suggests hold up on rounds they were never chosen on; and it says so when something didn't hold up. Everything is learned or chosen on older matches and measured on newer ones, and `npm run numbers` reproduces it all.
 
 | | Haven | Lotus | Pearl |
 |---|---:|---:|---:|

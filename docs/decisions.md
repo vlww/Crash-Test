@@ -119,3 +119,21 @@ Not changed, and why:
 - **The best way in is about the map** and **smokes are perfect** against recorded defenders: both are stated where the numbers appear.
 - **Utility shows where the player stood**: GRID records the caster's position and aim, not where the ability lands, so the app says "where the player stood" and treats setups as areas.
 - **Teams split under two names** (for example a Game Changers roster under two GRID team IDs): merging them would be a guess about the data, so they stay as GRID lists them.
+
+### Final review, round 2 (Dec 28)
+
+The same six reviewers on the fixed version: technological implementation 7, design 7, potential impact 5, quality of the idea 7, presentation 7 (from 6), the coach 5. Fixed:
+- **A dead end in the Lab:** choosing a map the opponent never played showed "No match data here yet", and Try again couldn't leave it. The Lab now takes that map's team with the most rounds, clears any error on every new load, and a problem screen leaves the header and nav usable.
+- **Routes that end off a site** said "of the way to the site" and "reached the site". The words now say "your end point" (and "It isn't on a site"), and the end tag reads "Your end point". A Draw stroke shorter than 8 m is treated as a slip and keeps the route.
+- **Improve on a team with too few rounds** played the whole search before saying so; it now says so at once. The search's progress reads "16 plans left".
+- **Game Changers teams** only appeared in the team menus when searched for. The menus now list ten tier-one teams and the six Game Changers teams with the most rounds, marked "Game Changers".
+- **Results show at once**: no count-up and no "…" placeholder; the new number appears with a short settle.
+- **Find the best way in** gives a second number per row: how many of the newest rounds reach the site unseen, because "% of the way" alone favours long routes with a safe start.
+- **A buy filter**: pistol rounds, full buys (four or more with a main gun) and ecos (one at most), by the guns they had.
+- **Scout's footer** no longer overlaps when filtered (note on one row, buttons on the next), the filter button stays short ("35 of 130"), and the scouting report's setup to beat is the habit you selected. Black Box's selected row stays readable on hover. Tool hints sit above the toolbar, off the map. The help icon is above the Lab's dark band.
+- **The demo** keeps to G2 (Black Box shows G2's own attacks on Haven), plays the round replay for longer, and ends on a full-screen card whose number is read from the test results. The README labels the 27% to 83% example as one example beside the 36% to 74% average, maps Category 1 to the screens, and starts Results in plain words.
+
+Not changed, and why:
+- **The "CLEARED FOR TAKEOFF" stamp** (four reviewers called it a verdict the score can't support). It is part of the report's design from the original brief, and the number beside it says exactly what it measures; it is listed for the human to decide.
+- **The score, the map-level best way in, perfect smokes, utility as where the player stood, split team names**: as in round 1. Two reviewers also suggested comparing each improved plan with one tuned on the other teams; that is the right next test for "is this about the opponent", and it is in What's next.
+- **Map orientation and callout names** ("A Tower" for Heaven, "A Sewer" for Short): the map follows the official minimap's orientation and the names follow the public callout list, which the game uses on its own minimap.
