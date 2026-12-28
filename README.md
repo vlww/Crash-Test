@@ -61,11 +61,11 @@ The short version is below; [docs/methodology.md](docs/methodology.md) has the m
 
 In plain words: the app learns who can see whom on older matches and gets it right on newer ones; the better plans it suggests hold up on rounds they were never chosen on; and it says so when something didn't hold up. Everything is learned or chosen on older matches and measured on newer ones, and `npm run numbers` reproduces it all.
 
-| | Haven | Lotus | Pearl |
-|---|---:|---:|---:|
-| Sightline AUC: a real duel vs another opponent pair at the same moment | 0.930 | 0.932 | 0.924 |
-| Real duels covered by a learned sightline | 97.5% | 96.9% | 97.3% |
-| Later rounds tested | 2,093 | 1,613 | 853 |
+| | Haven | Lotus | Pearl | Split | Ascent |
+|---|---:|---:|---:|---:|---:|
+| Sightline AUC: a real duel vs another opponent pair at the same moment | 0.930 | 0.932 | 0.924 | 0.940 | 0.919 |
+| Real duels covered by a learned sightline | 97.5% | 96.9% | 97.3% | 98.1% | 96.8% |
+| Later rounds tested | 2,093 | 1,613 | 853 | 1,145 | 892 |
 
 - **Improve this attack holds up on rounds it never saw.** 17 real routes against the 30 opponents with the most rounds: 170 searches, scored on 7,096 newer rounds. Original routes got 36% of the way; the better plans 74%, or 60% with route and timing alone. An average alternative from the same search got 48%. The better plan won in 170 of 170. Against every team in the picker (1,419 searches), 857 have too few rounds to test (150 of the 251 teams), and the Lab says so; it finds a better plan in 536 of the other 562 and nothing in 26.
 - **Find the best way in holds up, but it's about the map.** The route that leads on a team's older rounds gets 75% of the way on its newer rounds (top 1% of all routes) and the leading way stays in the top three for 28 of 30 teams. The route best against the other 29 teams does as well (76%), so the panel is titled for the map.
@@ -82,7 +82,7 @@ In plain words: the app learns who can see whom on older matches and gets it rig
 - **GRID records positions only when something happens.** A defender counts as known within 4 s of a real sample (84–90% of round-seconds), so some sightings are missed. Positions that land inside a wall move to the nearest floor within 2 m or are dropped (0.6%).
 - **Small samples.** Under 20 rounds the filter button turns amber; Improve and the best way in won't call a plan better on fewer than 15 newer rounds.
 - **Scout shows where the player stood**, not where the ability landed, and GRID never records the ultimates of Astra, Jett, Neon, Phoenix and Reyna.
-- **Three maps:** Haven, Lotus and Pearl.
+- **Five maps:** Haven, Lotus, Pearl, Split and Ascent.
 
 ## Built with JetBrains
 
@@ -104,12 +104,12 @@ hackathon/
 If the data repository isn't next to this one, run `export STL_DATA_DIR=/path/to/stl-hackathon-2026-grid-starter` (the folder that contains `meta/` and `val/`) in the same shell. Everything the pipeline writes goes to `data/`, which git ignores; without `data/build/` the app explains what's missing.
 
 ```bash
-# 1. pipeline: about 2.5 minutes to extract, 4 to build three maps, 1 to evaluate (14-core laptop)
+# 1. pipeline: extract once, build all five maps, and evaluate sightlines on later matches
 cd pipeline
 uv sync
 uv run python run.py extract                              # stream the feeds once -> data/cache/
 uv run python run.py build                                # per-map bundles and coach data -> data/build/
-uv run python run.py evaluate --maps haven,lotus,pearl    # sightline tests -> data/build/how.json
+uv run python run.py evaluate --maps haven,lotus,pearl,split,ascent  # sightline tests -> data/build/how.json
 uv run python -m ct.league                                # league-wide Scout rows -> data/build/league.json
 
 # 2. app

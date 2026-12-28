@@ -15,7 +15,7 @@ BUILD_DIR = OUT_DIR / "build"
 # Bump when the per-series extract format or logic changes; stale cache files are rebuilt.
 EXTRACT_VERSION = 4
 
-MAPS = ("haven", "lotus", "pearl")
+MAPS = ("haven", "lotus", "pearl", "split", "ascent")
 
 CLOUD9_TEAMS = {"79": "Cloud9", "3429": "Cloud9 GC"}
 

@@ -1,9 +1,9 @@
 """Crash Test pipeline CLI.
 
-    uv run python run.py extract [--maps haven,lotus,pearl] [--series 2748745,...] [--jobs 12] [--force]
-    uv run python run.py build   [--maps haven,lotus,pearl]
+    uv run python run.py extract [--maps haven,lotus,pearl,split,ascent] [--series 2748745,...] [--jobs 12] [--force]
+    uv run python run.py build   [--maps haven,lotus,pearl,split,ascent]
     uv run python run.py evaluate [--maps haven]
-    uv run python run.py coach   [--maps haven,lotus,pearl]   (coach data only; `build` also writes it)
+    uv run python run.py coach   [--maps haven,lotus,pearl,split,ascent]   (coach data only; `build` also writes it)
 """
 
 from __future__ import annotations

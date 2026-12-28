@@ -1,6 +1,6 @@
 /**
  * Nothing the app draws may sit on a wall, as the map draws walls (inside the island, outside every
- * wall block), on any of the three maps:
+ * wall block), on every map:
  * - every preset, team preset and library route, sampled every 10 cm, with no sample off the floor;
  * - the better plan Improve this attack finds for every preset against three teams;
  * - every recorded position after loading (the tracks fill gaps with straight lines that can cut a
@@ -44,7 +44,7 @@ function offFloor(on: (x: number, y: number) => boolean, xy: Float64Array) {
 describe.skipIf(!process.env.CT_TASK || !hasBuild())("nothing on walls", () => {
   it("checks routes, plans, positions and marks on every map", () => {
     const report: Record<string, Record<string, number | string[]>> = {};
-    for (const m of ["haven", "lotus", "pearl"].filter((x) => fs.existsSync(path.join(BUILD, x, "map.json")))) {
+    for (const m of ["haven", "lotus", "pearl", "split", "ascent"].filter((x) => fs.existsSync(path.join(BUILD, x, "map.json")))) {
       const map = loadMapNode(m);
       const on = floorTest(map);
       const w = new Walker(map);
