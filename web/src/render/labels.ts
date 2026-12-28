@@ -16,11 +16,9 @@ export interface LabelBox {
  * so no name lands on a wall, an edge or a mark.
  */
 /** What a map shows for a callout: the short name ("Long"), or the full one ("A Link") when the short one repeats. */
-export function calloutLabel(map: MapData, c: MapData["callouts"][number]): string {
-  if (c.super === "Attacker Side") return "Attacker spawn";
-  if (c.super === "Defender Side") return "Defender spawn";
-  const dup = map.callouts.filter((o) => o.region === c.region && o.region !== "Site").length > 1;
-  return dup ? c.name : c.region;
+export function calloutLabel(_map: MapData, c: MapData["callouts"][number]): string {
+  // the full name ("C Garage", "Mid Doors"), the same one every sentence and report uses
+  return c.name;
 }
 
 export function placeLabels(ctx: CanvasRenderingContext2D, map: MapData, view: View, walker: Walker, avoid: { x: number; y: number; w: number; h: number }[] = []): LabelBox[] {

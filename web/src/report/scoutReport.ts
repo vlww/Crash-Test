@@ -1,3 +1,4 @@
+import { copy, poss } from "../copy";
 /**
  * The scouting report: one US Letter page (two at most) a coach can print and take into a meeting.
  * Main habits, the Operator, the best way in, one setup to beat and the rounds worth watching,
@@ -13,7 +14,7 @@ import type { WaysResult } from "../engine/ways";
 import { calloutLabel } from "../render/labels";
 import { classifyRings } from "../render/island";
 import { straighten } from "../lab/store";
-import { agentName, cleanTeam, OP_TIMES, pickWords, roundClock, whyText, type Cast, type CoachData, type CoachRound, type Habit, type OpProfile, type Pick, type Watch } from "../coach/model";
+import { agentName, cleanTeam, isStale, OP_TIMES, pickWords, roundClock, whyText, type Cast, type CoachData, type CoachRound, type Habit, type OpProfile, type Pick, type Watch } from "../coach/model";
 import { H, M, overlaps, W, type Box } from "./boxes";
 import { BLOCK, cap, CRASH, CW, drawMark, embedFonts, eventName, INK, INK_SOFT, ORANGE, PAPER, projector, ringPath, Sheet, SKY, wrap } from "./report";
 
@@ -36,7 +37,7 @@ export interface ScoutInput {
 }
 
 const DEF_NAVY = rgb(0.13, 0.25, 0.55);
-const fmtDate = (d: string) => new Date(`${d.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+const fmtDate = (d: string) => new Date(`${d.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 /** Find the best way in for the report, with the same worker, split and rule as the Lab. */
 async function rankWays(map: MapData, teamId: string, rs: CoachRound[]): Promise<WaysResult | null> {
@@ -102,7 +103,8 @@ export async function buildScoutReport(input: ScoutInput): Promise<{ bytes: Uint
   y += 12;
 
   // ---- the map: the setup to beat where the player stood, and the Operator at 15 s
-  const setup = habits.find((h) => h.cat === "trap" && h.k / h.n >= 0.3) ?? habits.find((h) => h.agent);
+  // the setup to beat: a trap they still use, else their strongest current habit
+  const setup = habits.find((h) => h.cat === "trap" && h.k / h.n >= 0.3 && !isStale(h)) ?? habits.find((h) => h.agent && !isStale(h));
   const mapBox = { x: M, y, w: 288, h: 262 };
   const { P, back, k: ppc } = projector(map, { x: mapBox.x + 6, y: mapBox.y + 6, w: mapBox.w - 12, h: mapBox.h - 12 });
   page.drawRectangle({ x: mapBox.x, y: H - mapBox.y - mapBox.h, width: mapBox.w, height: mapBox.h, color: rgb(0.86, 0.93, 1) });
@@ -243,12 +245,14 @@ export async function buildScoutReport(input: ScoutInput): Promise<{ bytes: Uint
   oy = sh.para(`In ${op.op} of ${op.rounds} rounds (${Math.round((op.op / Math.max(1, op.rounds)) * 100)}%${lr}). Odin in ${op.odin}.`, M, oy, 10, f.bold, colW, INK, 1.2) + 2;
   if (op.op >= 3) {
     oy = sh.para(`Held by ${op.holders.slice(0, 3).map((h) => `${h.name} (${agentName(h.agent)}) ${h.n}`).join(", ")}.${op.picked ? ` Changed hands mid-round in ${op.picked}.` : ""}`, M, oy, 8.5, f.reg, colW, INK) + 2;
-    const where = op.where.filter((w) => w.places[0]).map((w) => `${w.t} s ${w.places[0][0]} ${w.places[0][1]} of ${w.n}`).join(" · ");
-    if (where) oy = sh.para(`Where: ${where}.`, M, oy, 8.5, f.reg, colW, INK) + 2;
-    if (op.forward) {
-      const fl = op.forward.rank <= op.forward.of / 2 ? `Plays further forward than ${op.forward.of - op.forward.rank} of ${op.forward.of - 1} teams` : `Holds back more than ${op.forward.rank - 1} of ${op.forward.of - 1} teams`;
-      oy = sh.para(`${fl}, 15 s in: ${op.forward.m} m from the attackers' spawn, walking; most teams ${op.forward.league} m.`, M, oy, 8.5, f.reg, colW, INK_SOFT) + 2;
+    // where it stands as the round goes on: one short line per time
+    for (const w of op.where.filter((q) => q.places[0])) {
+      sh.text(`${w.t} s in`, M, oy, 8.5, f.bold, INK);
+      sh.text(`${w.places[0][0]}, ${w.places[0][1]} of ${w.n} rounds`, M + 40, oy, 8.5, f.reg, INK);
+      oy += 11;
     }
+    oy += 2;
+    if (op.forward) oy = sh.para(copy.coach.forwardLine(op.forward.rank, op.forward.of, op.forward.m, op.forward.league), M, oy, 8.5, f.reg, colW, INK_SOFT) + 2;
   }
   void OP_TIMES;
   const wx = M + colW + 22;
@@ -263,7 +267,7 @@ export async function buildScoutReport(input: ScoutInput): Promise<{ bytes: Uint
         const name = g.name.startsWith(`${g.site} `) ? g.name : `${g.name} to ${g.site}`;
         wy = sh.para(`${name}: ${Math.round(g.share * 100)}% of the way unseen`, wx, wy, 10, f.bold, colW, INK, 1.2) + 2;
       }
-      wy = sh.para(`Best of ${ways.routes.length.toLocaleString("en-US")} pro routes, picked on ${teamName}'s older rounds, scored on their newest ${ways.rounds}. Against other teams the order is about the same.`, wx, wy + 2, 8.5, f.reg, colW, INK_SOFT);
+      wy = sh.para(`Best of ${ways.routes.length.toLocaleString("en-US")} pro routes, picked on ${poss(teamName)} older rounds, scored on their newest ${ways.rounds}. Against other teams the order is about the same.`, wx, wy + 2, 8.5, f.reg, colW, INK_SOFT);
     }
   }
   y = Math.max(oy, wy) + 12;
@@ -293,8 +297,12 @@ export async function buildScoutReport(input: ScoutInput): Promise<{ bytes: Uint
     wrap(`Round ${w.round.n}${w.game.num ? `, map ${w.game.num}` : ""} vs ${cleanTeam(w.game.opp)}`, f.bold, 9, cols[1] - cols[0] - 8)
       .slice(0, 2)
       .forEach((l, i) => sh.text(l, cols[0], y + 2 + i * 10.5, 9, f.bold));
-    const ev = wrap(`${eventName(w.game.event)}, ${fmtDate(w.game.date)}`, f.reg, 8.5, cols[2] - cols[1] - 8);
-    ev.slice(0, 2).forEach((l, i) => sh.text(l, cols[1], y + 2 + i * 10, 8.5, f.reg, INK_SOFT));
+    // the event on one line (shortened if it must be), the date under it
+    const evW = cols[2] - cols[1] - 8;
+    let ev = eventName(w.game.event);
+    while (f.reg.widthOfTextAtSize(ev, 8.5) > evW && ev.length > 4) ev = `${ev.slice(0, -2).trimEnd()}…`;
+    sh.text(ev, cols[1], y + 2, 8.5, f.reg, INK_SOFT);
+    sh.text(fmtDate(w.game.date), cols[1], y + 12, 8.5, f.reg, INK_SOFT);
     sh.text(roundClock(w.t), cols[2], y + 2, 9, f.bold);
     const why = wrap(whyText(w), f.reg, 8.5, W - M - cols[3]);
     why.slice(0, 2).forEach((l, i) => sh.text(l, cols[3], y + 2 + i * 10, 8.5, f.reg, w.broke ? CRASH : INK));

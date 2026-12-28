@@ -48,7 +48,7 @@ interface BBIndex {
   teams: { id: string; name: string; rounds: number; paths: number }[];
 }
 
-const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 export function BlackBox() {
   const [mapName, setMapName] = useState("lotus");
@@ -128,7 +128,25 @@ export function BlackBox() {
       });
       labelsRef.current = { key, boxes: placeLabels(ctx, map, view, walker, [...letters, ...marks.map((m) => ({ x: m.x, y: m.y, w: m.r * 2 + 8, h: m.r * 2 + 8 }))]) };
     }
-    drawLabels(ctx, labelsRef.current.boxes);
+    // the place pills first (where they go), so no place name sits under one
+    const tags: { x: number; y: number; w: number; h: number }[] = [];
+    const pills: { box: { x: number; y: number; w: number; h: number }; text: string; on: boolean; y: number }[] = [];
+    const order = [...places.keys()].sort((a, b) => Number(b === sel || b === hover) - Number(a === sel || a === hover));
+    for (const i of order) {
+      const s = places[i];
+      const { x, y, r } = marks[i];
+      const on = i === sel || i === hover;
+      const text = on ? `${s.place}  ${s.n}` : s.place;
+      ctx.font = `700 ${fz(on ? 12.5 : 11.5)}px "Archivo Variable", sans-serif`;
+      const tw = ctx.measureText(text).width + 14;
+      const th = on ? 22 : 19;
+      const box = { x: x + r + 4, y: y - th / 2, w: tw, h: th };
+      if (!on && tags.some((t) => box.x < t.x + t.w && box.x + box.w > t.x && box.y < t.y + t.h && box.y + box.h > t.y)) continue;
+      tags.push(box);
+      pills.push({ box, text, on, y });
+    }
+    const clear = (l: LabelBox) => !tags.some((t) => l.x + l.w / 2 > t.x - 3 && l.x - l.w / 2 < t.x + t.w + 3 && l.y + l.h / 2 > t.y - 3 && l.y - l.h / 2 < t.y + t.h + 3);
+    drawLabels(ctx, labelsRef.current.boxes.filter(clear));
     // the chosen place's attacks: each path up to where it was spotted
     attacks.forEach((a, i) => {
       const pts: [number, number][] = [];
@@ -153,22 +171,11 @@ export function BlackBox() {
       ctx.stroke();
     });
     // every place named on the map, the chosen one in orange; a name that would cover another is left out
-    const tags: { x: number; y: number; w: number; h: number }[] = [];
-    const order = [...places.keys()].sort((a, b) => Number(b === sel || b === hover) - Number(a === sel || a === hover));
-    for (const i of order) {
-      const s = places[i];
-      const { x, y, r } = marks[i];
-      const on = i === sel || i === hover;
-      const text = on ? `${s.place}  ${s.n}` : s.place;
+    for (const { box, text, on, y } of pills) {
       ctx.font = `700 ${fz(on ? 12.5 : 11.5)}px "Archivo Variable", sans-serif`;
-      const tw = ctx.measureText(text).width + 14;
-      const th = on ? 22 : 19;
-      const box = { x: x + r + 4, y: y - th / 2, w: tw, h: th };
-      if (!on && tags.some((t) => box.x < t.x + t.w && box.x + box.w > t.x && box.y < t.y + t.h && box.y + box.h > t.y)) continue;
-      tags.push(box);
       ctx.fillStyle = on ? "#FF6A1F" : "rgba(11,31,75,0.85)";
       ctx.beginPath();
-      ctx.roundRect(box.x, box.y, tw, th, th / 2);
+      ctx.roundRect(box.x, box.y, box.w, box.h, box.h / 2);
       ctx.fill();
       ctx.fillStyle = "#FFFFFF";
       ctx.textAlign = "left";
@@ -232,7 +239,7 @@ export function BlackBox() {
               <Dropdown label="Map" size="small" value={cap(mapName)}>
                 {(close) => <MapMenu current={mapName} close={close} onPick={setMapName} />}
               </Dropdown>
-              <span className="sw">{copy.bb.q}</span>
+              <span className="sw q">{copy.bb.q}</span>
             </div>
           )}
           {missing && <p className="lab-line">{copy.bb.none}</p>}

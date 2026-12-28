@@ -2951,10 +2951,10 @@ a.btn:focus {
 }
 .op-prof .page-h,
 .watch .page-h {
-  font-size: clamp(24px, calc(1.8vw / var(--z)), 32px);
+  font-size: clamp(22px, calc(1.6vw / var(--z)), 30px);
 }
 .op-prof {
-  gap: 10px;
+  gap: 8px;
 }
 .op-where button {
   padding: 5px 12px;
@@ -3113,15 +3113,25 @@ a.btn:focus {
   --row: rgba(8, 24, 66, 0.32);
   --row-hover: rgba(8, 24, 66, 0.46);
 }
-.lab-side::before,
+/* the band stays inside the page, so nothing scrolls: Scout and Black Box draw it behind their
+   column, the Lab as its own element from the column's left edge to the window's right */
 .split-side::before {
   content: "";
   position: absolute;
-  top: -100vh;
-  bottom: -100vh;
+  top: -120px;
+  bottom: -24px;
   left: -90px;
-  right: -100vw;
+  right: -48px;
   z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(to right, rgba(8, 24, 66, 0), rgba(8, 24, 66, 0.4) 90px);
+}
+.side-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  z-index: 1;
   pointer-events: none;
   background: linear-gradient(to right, rgba(8, 24, 66, 0), rgba(8, 24, 66, 0.4) 90px);
 }
@@ -3136,10 +3146,15 @@ a.btn:focus {
 .bb-round {
   background: var(--row);
 }
-.way:hover,
-.op-where button:hover,
-.watch-list button:hover {
+/* hover darkens a navy row; a white (selected or hovered-white) row keeps its dark text */
+.op-where button:not([aria-pressed="true"]):hover,
+.watch-list button:not([aria-pressed="true"]):hover {
   background: var(--row-hover);
+}
+.way:hover,
+.way:focus-visible {
+  background: var(--white);
+  color: var(--ink);
 }
 .chip2,
 .fp-btn {
@@ -3162,4 +3177,65 @@ a.btn:focus {
   margin: 0;
   font-size: 12px;
   color: rgba(11, 31, 75, 0.75);
+}
+.places button:hover,
+.places button:focus-visible {
+  background: var(--row-hover);
+}
+.scout-sample {
+  margin: -8px 0 0;
+  color: var(--white-soft);
+  font-size: 14px;
+  font-weight: 600;
+}
+/* the question mark sits clear of the last dropdown */
+.sentence .sw.q {
+  margin-left: 3px;
+}
+/* Scout's column starts at the top, so switching views never moves the controls */
+.split-side.scout-side {
+  justify-content: flex-start;
+  padding-top: clamp(12px, 3vh, 48px);
+}
+.split-side.scout-side .scout-foot {
+  margin-top: auto;
+}
+.live .skip {
+  align-self: flex-start;
+  margin-top: 10px;
+  color: var(--white);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.55);
+}
+.lab-pitch {
+  margin: 0;
+  max-width: 30em;
+  color: var(--white);
+  font-size: clamp(16px, calc(1.1vw / var(--z)), 19px);
+  font-weight: 600;
+  line-height: 1.35;
+}
+/* ?demo=1 only: the report on screen for the video */
+.demo-pdf {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: rgba(8, 24, 66, 0.72);
+}
+.demo-pdf iframe {
+  width: min(720px, 90vw);
+  height: 92vh;
+  border: 0;
+  border-radius: 6px;
+  background: #fbf8f1;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
+}
+/* a habit they've dropped lately: last in the list, its recent count in amber */
+.habit.stale .habit-n small {
+  color: #ffd27a;
+}
+.habit.stale[aria-pressed="true"] .habit-n small,
+.habit.stale:hover .habit-n small {
+  color: #b3401a;
 }

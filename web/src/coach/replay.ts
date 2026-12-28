@@ -85,6 +85,18 @@ export function drawReplay(
       ctx.lineWidth = 2 * z;
       ctx.strokeStyle = "#FFFFFF";
       ctx.stroke();
+      const name = meta.players[p]?.name;
+      if (name) {
+        ctx.font = `700 ${Math.round(10.5 * z)}px "Archivo Variable", sans-serif`;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.lineJoin = "round";
+        ctx.strokeStyle = "rgba(255,253,248,0.95)";
+        ctx.lineWidth = 3;
+        ctx.strokeText(name, x + 9 * z, y);
+        ctx.fillStyle = "#9A3A06";
+        ctx.fillText(name, x + 9 * z, y);
+      }
     }
   }
   // the moment: a ring that pulses around it

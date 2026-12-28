@@ -54,7 +54,10 @@ export function Lab({ visible = true }: { visible?: boolean }) {
 
   const setDraw = (on: boolean) => {
     setDrawMode(on);
-    if (on) setSmoke(false);
+    if (on) {
+      setSmoke(false);
+      setPanel(null);
+    }
     if (stageRef.current) stageRef.current.drawMode = on;
   };
   const setSmoke = (on: boolean) => {
@@ -65,6 +68,15 @@ export function Lab({ visible = true }: { visible?: boolean }) {
       setPanel(null);
     }
     if (stageRef.current) stageRef.current.smokeMode = on;
+  };
+
+  /** a tool panel and a map mode never both look active */
+  const openPanel = (p: Panel) => {
+    setPanel(p);
+    if (p) {
+      setSmoke(false);
+      setDraw(false);
+    }
   };
 
   useEffect(() => {
@@ -158,7 +170,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
   const routeChoices: RouteChoice[] = map
     ? [
         { id: "ways", label: copy.lab.bestWay, ...(lab.waysTooThin ? { hint: copy.lab.waysThinShort, disabled: true } : {}) },
-        ...map.presets.map((p) => ({ id: p.id, label: routeLabel(p), hint: `${p.count.toLocaleString()} pros` })),
+        ...map.presets.map((p) => ({ id: p.id, label: routeLabel(p), hint: `${p.count.toLocaleString("en-US")} pro rounds` })),
         ...(map.teamPresets ?? []).map((t) => ({ id: t.id, label: `${t.site} with five players`, hint: "5 routes" })),
         { id: "draw", label: copy.lab.drawOwn },
       ]
@@ -229,11 +241,14 @@ export function Lab({ visible = true }: { visible?: boolean }) {
     if (!map || !team || !plan) return null;
     if (pb.mode === "idle" && search.phase === "idle" && !lab.ways) {
       return (
+        <>
+        {!lab.launched && <p className="lab-pitch">{copy.lab.pitch(name)}</p>}
         <div className="lab-actions">
           <button className="btn primary big launch" onClick={launch}>
             {copy.lab.launch}
           </button>
         </div>
+        </>
       );
     }
     if (flying) {
@@ -242,6 +257,9 @@ export function Lab({ visible = true }: { visible?: boolean }) {
           <span className="live-n wide" ref={countRef} />
           <span className="live-l">{copy.lab.stillUnseen(lab.progress?.rounds ?? lab.score.tested)}</span>
           <span className="live-key">{copy.lab.flyingKey}</span>
+          <button className="btn quiet small skip" onClick={() => lab.skipFlight()}>
+            {copy.lab.skip}
+          </button>
         </div>
       );
     }
@@ -371,9 +389,9 @@ export function Lab({ visible = true }: { visible?: boolean }) {
     return (
       <>
         <h1 className="lab-h wide">{rare ? copy.lab.rarelySpots(name) : top ? copy.lab.usuallySpots(name, top.place) : copy.lab.allAlong(name)}</h1>
-        {top && !rare && <p className="lab-line">{copy.lab.spotsThere(top.count, total)}</p>}
+        {top && !rare && <p className="lab-line">{copy.lab.spotsThere(top.count, total, mostFrom(top))}</p>}
         {changeLine || <BigShare share={share / 100} team={!!ts} title={info ? `${info.rounds} rounds on ${info.games} maps, ${fmtMonth(info.first)} to ${fmtMonth(info.last)}` : undefined} />}
-        {pr && <p className="lab-line soft">{copy.lab.reached(pr.reached, pr.rounds)}</p>}
+        {pr && <p className="lab-line soft">{copy.lab.reached(pr.reached, pr.rounds)}{lab.opFirst >= 3 ? ` ${copy.lab.opFirst(lab.opFirst)}` : ""}</p>}
         {lab.evalSet === "unseen" && lab.unseenBy === "way" && <p className="lab-line soft">{copy.lab.waysUnseen(name, lab.unseenCount)}</p>}
         {lab.smokes.length > 0 && <p className="lab-line soft">{copy.lab.smokesModeled}</p>}
         <div className="lab-actions">
@@ -449,9 +467,9 @@ export function Lab({ visible = true }: { visible?: boolean }) {
       <div className="toolbar" role="toolbar" aria-label="Tools">
         <Tool icon="draw" label={copy.tools.draw} on={drawMode} onClick={() => setDraw(!drawMode)} />
         <Tool icon="smoke" label={copy.tools.smoke} on={smokeMode} onClick={() => setSmoke(!smokeMode)} />
-        <Tool icon="timing" label={copy.tools.timing} on={panel === "timing"} onClick={() => setPanel(panel === "timing" ? null : "timing")} />
-        <Tool icon="team" label={copy.tools.team} on={panel === "team"} onClick={() => setPanel(panel === "team" ? null : "team")} />
-        <Tool icon="filters" label={copy.tools.filters} on={panel === "filters"} onClick={() => setPanel(panel === "filters" ? null : "filters")} />
+        <Tool icon="timing" label={copy.tools.timing} on={panel === "timing"} onClick={() => openPanel(panel === "timing" ? null : "timing")} />
+        <Tool icon="team" label={copy.tools.team} on={panel === "team"} onClick={() => openPanel(panel === "team" ? null : "team")} />
+        <Tool icon="filters" label={copy.tools.filters} on={panel === "filters"} onClick={() => openPanel(panel === "filters" ? null : "filters")} />
       </div>
     </div>
   );
@@ -460,6 +478,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
     <div className="app">
       <canvas ref={canvasRef} className="stage" aria-label="Map of your attack and the opponent's recorded rounds" />
       <Header page="lab" />
+      <div className="side-band" style={{ left: L.side.x - 90 }} aria-hidden="true" />
       {map && team && plan && (
         <section className={`lab-side${L.compact ? " compact" : ""}`} style={{ left: L.side.x, top: L.side.y, width: L.side.w, height: L.side.h }} aria-live="polite">
           {sentence}
@@ -513,16 +532,23 @@ function BigShare({ share, team, title }: { share: number; team: boolean; title?
 function FromTo({ from, to, delay = 0 }: { from: number; to: number; delay?: number }) {
   const a = Math.round(from * 100);
   const b = Math.round(to * 100);
-  const [v, setV] = useState(a);
+  // the new number counts up once the change has landed; until then it isn't shown, so it never
+  // reads "42% to 42%"
+  const [v, setV] = useState<number | null>(delay > 0 ? null : a);
   useEffect(() => {
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     if (reduced || a === b) {
       setV(b);
       return;
     }
+    setV(delay > 0 ? null : a);
     let raf = 0;
     const t0 = performance.now() + delay * 1000;
     const tick = (now: number) => {
+      if (now < t0) {
+        raf = requestAnimationFrame(tick);
+        return;
+      }
       const u = Math.max(0, Math.min(1, (now - t0) / 900));
       setV(Math.round(a + (b - a) * (1 - Math.pow(1 - u, 3))));
       if (u < 1) raf = requestAnimationFrame(tick);
@@ -530,16 +556,28 @@ function FromTo({ from, to, delay = 0 }: { from: number; to: number; delay?: num
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [a, b, delay]);
+  if (a === b)
+    return (
+      <p className="from-to">
+        {copy.lab.still} <b>{a}%</b> <span className="ft-way">{copy.lab.ofTheWay}</span>
+      </p>
+    );
   return (
     <p className="from-to" aria-label={`${a}% ${copy.lab.fromTo} ${b}% ${copy.lab.ofTheWay}`}>
-      <span className="ft-from">{a}%</span> <span className="ft-to-word">{copy.lab.fromTo}</span> <b className={b >= a ? "ft-up" : "ft-down"}>{v}%</b>{" "}
+      <span className="ft-from">{a}%</span> <span className="ft-to-word">{copy.lab.fromTo}</span> <b className={b >= a ? "ft-up" : "ft-down"}>{v === null ? "…" : `${v}%`}</b>{" "}
       <span className="ft-way">{copy.lab.ofTheWay}</span>
     </p>
   );
 }
 
+/** Where the players who spot you there mostly stood, when one place has at least half of them. */
+function mostFrom(top: { place: string; count: number; from?: Map<string, number> }): string | null {
+  const best = [...(top.from ?? new Map<string, number>()).entries()].sort((a, b) => b[1] - a[1])[0];
+  return best && best[1] >= top.count / 2 && best[0] !== top.place ? best[0] : null;
+}
+
 function fmtMonth(iso?: string) {
-  return iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", year: "numeric" }) : "";
+  return iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" }) : "";
 }
 
 /** A freehand sketch (world coords) to a route: simplify to waypoints, snap to walkable ground. */

@@ -1,10 +1,11 @@
 import { lab } from "./lab/store";
 
 /**
- * ?demo=1 plays the video's story (docs/submission/video-script.md), about 2 minutes 40:
- * Launch in the first seconds, then scout G2, beat their setup, improve the plan, get the report,
- * and How It Works. Effects that use randomness are seeded so every take looks the same.
- * Captions never contain a number: the numbers on screen are the real ones.
+ * ?demo=1 plays the video's story (docs/submission/video-script.md), about 2 minutes 32, on one
+ * thread: an attack on C against G2 launches in the first seconds, Scout shows why (their
+ * Razorvine), Beat this setup and Improve find a way around it, the report, Black Box, How It Works.
+ * Effects that use randomness are seeded so every take looks the same. Captions never contain a
+ * number: the numbers on screen are the real ones.
  */
 export function isDemo(): boolean {
   return new URLSearchParams(window.location.search).has("demo");
@@ -22,27 +23,14 @@ type Step = [number, () => void | Promise<void>];
 
 function waitFor(cond: () => boolean, ms = 20000): Promise<void> {
   return new Promise((resolve) => {
-    const t0 = performance.now();
-    const tick = () => (cond() || performance.now() - t0 > ms ? resolve() : requestAnimationFrame(tick));
+    const start = performance.now();
+    const tick = () => (cond() || performance.now() - start > ms ? resolve() : requestAnimationFrame(tick));
     tick();
   });
 }
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string, i = 0) => document.querySelectorAll<T>(sel)[i] as T | undefined;
 const click = (sel: string, i = 0) => $(sel, i)?.click();
-
-/** Pick a team in Scout's sentence the way a person does: open the menu, type, press Enter. */
-async function scoutTeam(q: string) {
-  click(".split-side .dd-btn");
-  await waitFor(() => !!$(".dd-team input"), 3000);
-  const input = $<HTMLInputElement>(".dd-team input");
-  if (!input) return;
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, q);
-  input.dispatchEvent(new Event("input", { bubbles: true }));
-  await new Promise((r) => setTimeout(r, 600));
-  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-}
-
 const habitButton = (text: string) => [...document.querySelectorAll<HTMLElement>(".habit")].find((b) => b.textContent?.includes(text));
 
 let started = false;
@@ -54,52 +42,66 @@ export async function runDemo(caption: (text: string) => void) {
   seedRandom();
   await waitFor(() => !!lab.map && !!lab.team && !lab.loading);
   const steps: Step[] = [
-    [0, () => caption("Attack Haven through A Long against G2 Esports.")],
-    [1500, () => lab.launch()],
-    [11000, () => caption("Every round G2 really defended there. Where they spot you, and how far you get.")],
-    [17000, () => caption("Coaches plan this on a whiteboard. Crash Test lets them try it first.")],
-    [24000, () => {
+    [0, () => {
+      caption("Coaches plan attacks on a whiteboard. Crash Test runs them against every round the opponent really played.");
+      const garage = lab.map?.presets.find((p) => p.title.includes("Garage"));
+      if (garage) lab.loadPreset(garage);
+    }],
+    [2000, () => lab.launch()],
+    [11000, () => caption("Where G2 spots this route into C, and how far it gets before they do.")],
+    [17000, () => {
       caption("Scout: how G2 defends Haven, with the evidence.");
       window.location.hash = "#/scout";
     }],
-    [26500, () => scoutTeam("G2")],
+    [21000, async () => {
+      await waitFor(() => !!habitButton("Razorvine"), 6000);
+      habitButton("Razorvine")?.click();
+    }],
+    [25000, () => caption("Their Vyse covers C Window, right on that route, with a Razorvine.")],
+    [29000, () => click(".fp-btn")],
     [33000, () => click(".fp-btn")],
-    [37500, () => click(".fp-btn")],
-    [40000, () => {
+    [35000, () => {
       caption("Their Operator: how often, who holds it, where, how far forward.");
       click(".view-btn", 1);
     }],
-    [48000, () => click(".op-where button", 2)],
-    [51000, () => {
-      caption("The rounds worth watching, with the moment to look for.");
+    [41000, () => click(".op-where button", 2)],
+    [45000, () => {
+      caption("The rounds worth watching: minutes of video, not hours.");
       click(".view-btn", 2);
     }],
-    [62000, () => {
-      caption("Their Vyse Razorvine at C Window.");
+    [56000, () => {
+      caption("Beat this setup.");
       click(".view-btn", 0);
     }],
-    [63500, () => habitButton("Razorvine")?.click()],
-    [67500, () => {
-      caption("Beat this setup: their trap becomes an area in the Lab.");
-      [...document.querySelectorAll<HTMLElement>("button")].find((b) => b.textContent === "Beat this setup")?.click();
+    [57500, () => {
+      const b = habitButton("Razorvine");
+      if (b && b.getAttribute("aria-pressed") !== "true") b.click();
     }],
-    [80000, () => caption("Improve searches routes, timing and smokes around it, on G2's older rounds.")],
-    [92000, async () => {
+    [59000, () => [...document.querySelectorAll<HTMLElement>("button")].find((b) => b.textContent === "Beat this setup")?.click()],
+    [62000, () => caption("Their trap becomes an area in the Lab. The same route runs into it.")],
+    [72000, () => caption("Improve searches routes, timing and smokes around it, on G2's older rounds.")],
+    [84000, async () => {
       await waitFor(() => lab.search.phase === "done", 30000);
       caption("Scored on G2's newest rounds, which the search never used.");
     }],
-    [100000, () => lab.search.phase === "done" && lab.showing === "better" && lab.useOriginal()],
-    [102500, () => lab.search.phase === "done" && lab.useBest()],
-    [106000, () => {
+    [90000, () => lab.search.phase === "done" && lab.showing === "better" && lab.useOriginal()],
+    [93000, () => lab.search.phase === "done" && lab.useBest()],
+    [97000, () => {
       caption("One page to take into the meeting.");
       click(".report-btn");
     }],
-    [114000, () => {
+    [107000, () => {
+      caption("Black Box: where a team's own attacks get spotted, from its real matches.");
+      window.location.hash = "#/blackbox";
+    }],
+    [113000, () => click(".places button", 1)],
+    [119000, () => {
       caption("");
       window.location.hash = "#/how";
     }],
-    ...Array.from({ length: 10 }, (_, i): Step => [117000 + i * 4000, () => click(".how2-dots button", i + 1)]),
-    [160000, () => caption("")],
+    ...[1, 2, 3, 4, 9].map((k, i): Step => [121000 + i * 4200, () => click(".how2-dots button", k)]),
+    [146000, () => caption("Crash Test: try the plan before the match.")],
+    [152000, () => caption("")],
   ];
 
   const t0 = performance.now();

@@ -30,12 +30,10 @@ const ratio = (a, b) => {
 const b = await chromium.launch({ channel: "chrome", headless: true });
 const p = await b.newPage({ viewport: { width: 1512, height: 827 } });
 let bad = 0;
-for (const [name, go] of states) {
-  await go(p);
-  // pause motion so the screenshot and the boxes agree
-  const items = await p.evaluate(() => {
+const measure = async (name, root) => {
+  const items = await p.evaluate((root) => {
     const out = [];
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const walker = document.createTreeWalker(root ? document.querySelector(root) : document.body, NodeFilter.SHOW_TEXT);
     let n;
     while ((n = walker.nextNode())) {
       const t = n.textContent.trim();
@@ -57,7 +55,7 @@ for (const [name, go] of states) {
       out.push({ t: t.slice(0, 40), x: Math.max(0, rect.left), y: Math.max(0, rect.top), w: Math.min(innerWidth, rect.right) - Math.max(0, rect.left), h: Math.min(innerHeight, rect.bottom) - Math.max(0, rect.top), color: m.slice(0, 3), alpha: m[3] ?? 1, large: size >= 24 || (size >= 18.66 && weight >= 700) });
     }
     return out;
-  });
+  }, root);
   const png = await p.screenshot();
   const img = await p.evaluate(async (b64) => {
     const im = new Image();
@@ -97,6 +95,27 @@ for (const [name, go] of states) {
   const u = [...new Set(fails)];
   bad += u.length;
   console.log(u.length ? `✗ ${name}: ${u.length}\n    ${u.slice(0, 12).join("\n    ")}` : `✓ ${name}`);
+};
+
+// rows that change on hover: hover one that isn't selected, and one that is
+const ROWS = [".habit", ".way", ".watch-list button", ".op-where button", ".places button", ".view-btn", ".fchip"];
+for (const [name, go] of states) {
+  await go(p);
+  await measure(name, null);
+  for (const sel of ROWS) {
+    const n = await p.$$eval(sel, (els) => els.filter((e) => e.getBoundingClientRect().width > 0).length);
+    if (!n) continue;
+    for (const pressed of [false, true]) {
+      const i = await p.$$eval(sel, (els, pressed) => els.findIndex((e) => e.getBoundingClientRect().width > 0 && (e.getAttribute("aria-pressed") === "true") === pressed), pressed);
+      if (i < 0) continue;
+      await p.hover(`${sel} >> nth=${i}`);
+      await p.waitForTimeout(250);
+      await p.evaluate(([sel, i]) => document.querySelectorAll(sel)[i].setAttribute("data-hovered", "1"), [sel, i]);
+      await measure(`${name} hover ${sel}${pressed ? " (selected)" : ""}`, "[data-hovered]");
+      await p.evaluate(() => document.querySelector("[data-hovered]")?.removeAttribute("data-hovered"));
+    }
+  }
+  await p.mouse.move(2, 2);
 }
 await b.close();
 console.log(bad ? `${bad} low-contrast texts` : "every text passes WCAG AA contrast on the real background");

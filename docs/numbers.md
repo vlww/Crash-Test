@@ -43,8 +43,8 @@ Built from the data on 2026-12-26.
 | Rounds to watch: play time against match time, on average | 3.6 minutes of play instead of 5.9 hours | coach-eval.json |
 | Rounds to watch: teams whose main habits are all shown | 164 of 164 | coach-eval.json |
 | Operator: teams that can be ranked for how far forward they play | 139 of 164 | coach-eval.json |
-| What changed lately (left out): habits marked on the real order of matches | 1.6% | coach-eval.json |
-| What changed lately (left out): habits marked with the matches shuffled | 0.9% | coach-eval.json |
+| What changed lately (left out): habits marked on the real order of matches | 1.7% | coach-eval.json |
+| What changed lately (left out): habits marked with the matches shuffled | 1.0% | coach-eval.json |
 
 ## Sightlines, learned on older matches, tested on newer ones
 

@@ -2,9 +2,18 @@
 
 **Pro VALORANT coaches plan their attack on a whiteboard and only find out on stage whether it gets past the opponent's defense. They have hours of match video and no way to try the plan first. Crash Test runs the plan against every round that opponent really defended, so the coach can decide which way in, when to go and where to smoke before the match, not during it.**
 
+**On rounds it never saw, it took 170 attacks from 36% to 74% of the way before the opponent spotted them.**
+
+<!-- Video and live demo links go here once they're up. -->
+
+For a coach, in three lines:
+- Test your attack against what this opponent really did, and get a better way in, checked on their newest rounds.
+- Scout their habits, their Operator and the few rounds worth watching, each with the rounds it's based on.
+- Print a one-page report for the meeting.
+
 Built for Sky's The Limit 2026, the Cloud9 x JetBrains hackathon (Category 1, VALORANT scouting).
 
-![The Lab: an attack on Haven through A Long against G2 Esports, improved](docs/img/lab.png)
+![The Lab after Beat this setup: an attack into C around G2's Razorvine, 27% to 83% of the way on their newest rounds](docs/submission/img/5-lab-beat-setup.jpg)
 
 ## What's in it
 
@@ -16,16 +25,16 @@ Three pages, one question each, and two printable reports.
 - **Scout: "How does [G2] [defend] [Haven]?"** Three views over the same rounds and one filter panel (when, players, agents, line-up, patch, weapon, ability), which always says how many rounds are left.
   - **Habits** with their evidence ("Vyse Razorvine at C Window, 59 of 130 rounds"), one ability at a time on the map. Select one and **Beat this setup** opens the Lab with it as an area and searches for a way around it.
   - **Operator**: how often (and the Odin), who holds it, where it stands as the round goes on, and how far forward compared with every other team.
-  - **Watch**: the few rounds that show every main habit, plus one or two where they broke the pattern, with event, date, opponent, map number, round and the time on the round clock. A click replays the round on our map. "3 rounds, 4 min of play instead of 9 hours of 12 matches."
+  - **Watch**: the few rounds that show every main habit, plus one or two where they broke the pattern, with event, date, opponent, map number, round and the time on the round clock. A click replays the round on our map. For G2 on Haven: "3 min of play instead of 9 hours of 12 matches."
 - **Black Box: "Where does [Sentinels] get spotted on [Lotus]?"** Any team's real attacks, each replayed only against rounds its opponent had played before that match, ranked by place.
 - **Crash Report** (Lab) and **scouting report** (Scout): one US Letter page each, fits A4, with the evidence behind every line.
 - **How It Works** (the **?** at the top right): the story in eleven steps, one scroll each. The app was never given a map: thousands of real fights draw it.
 
-![Scout and Black Box](docs/img/blackbox-scout.png)
-
-| How It Works | Crash Report |
+| Scout: habits | Scout: rounds to watch |
 |---|---|
-| ![The fights glowing in How It Works](docs/img/how-it-works.png) | ![A Crash Report](docs/img/crash-report.png) |
+| ![G2's habits on Haven, the Razorvine selected](docs/submission/img/2-scout-habits.jpg) | ![The rounds worth watching, one replaying](docs/submission/img/4-scout-watch.jpg) |
+| **How It Works** | **The reports** |
+| ![The fights glowing into the map](docs/submission/img/6-how-it-works.jpg) | ![A Crash Report and a scouting report](docs/submission/img/8-reports.jpg) |
 
 ## How it works
 
@@ -33,7 +42,7 @@ The short version is below; [docs/methodology.md](docs/methodology.md) has the m
 
 1. **Ground.** Walkable ground is wherever players have stood in the recorded rounds, traced into an outline. Sites come from plant positions; place names from the public callout list at valorant-api.com.
 2. **Sightlines.** Two 1.5 m cells can see each other when enough real kills and hits happened between them and opponents who stood there usually fought. Stored as a bit matrix of about 1 MB per map.
-3. **Launch.** Every quarter second, for every recorded round: could a living defender whose position is known see the attacker's cell, with no smoke in between? A few hundred thousand bit lookups, a few milliseconds.
+3. **Launch.** Every quarter second, for every recorded round: could a living defender whose position is known see the attacker's cell, with no smoke in between? A few hundred thousand bit lookups: the result is ready in a few milliseconds, which is why every edit updates at once; the launch animation then plays it out in about seven seconds.
 4. **The score.** A Kaplan–Meier curve over distance along the route, so rounds that end early count up to where they ended; the headline is the average share of the route covered before being spotted.
 5. **Improve and the best way in** choose on the opponent's older two thirds of rounds and report on the newest third, which they never used.
 6. **Scout** counts every habit in the rounds they played that agent, and treats a setup as an area, because GRID records where the player stood, not where the ability landed.
@@ -65,6 +74,13 @@ All learned or chosen on older matches and measured on newer ones. Reproduce the
 - **Scout shows where the player stood**, not where the ability landed, and GRID never records the ultimates of Astra, Jett, Neon, Phoenix and Reyna.
 - **Three maps:** Haven, Lotus and Pearl.
 
+## Built with JetBrains
+
+- **WebStorm** for the whole project, with shared run configurations in `.run/`: open the folder and press Run on **Pipeline: build**, **App**, **Checks**, **Unit tests (Vitest)**, **Pipeline: lint and tests**, **Demo build** or **Numbers**.
+- **JetBrains Air** ran the coding agent (Claude Code) as an agent session on the project.
+- **Junie** works in its own git worktrees on separate tasks (UI tests, sharing a plan as a link, Split and Ascent), following `.junie/guidelines.md`, the project's real rules.
+- The full account, with what each tool did, is in [AI_SHOWCASE.md](AI_SHOWCASE.md).
+
 ## Run it
 
 You need Python 3.14 with [uv](https://docs.astral.sh/uv/), Node 24, and the hackathon data repository cloned **next to** this one:
@@ -94,7 +110,7 @@ npm run task:search       # Improve this attack on unseen rounds -> data/build/s
 npm run dev               # http://localhost:5199
 ```
 
-In WebStorm, the shared run configurations in `.run/` do the same: **Pipeline: build**, **App**, **Checks**, **Unit tests (Vitest)**, **Pipeline: lint and tests**, **Demo build** and **Numbers**. How AI tools were used is in [AI_SHOWCASE.md](AI_SHOWCASE.md).
+In WebStorm, the shared run configurations in `.run/` do the same (see Built with JetBrains above).
 
 Add `?demo=1` to the URL for a fixed, repeatable sequence for recording the video (it follows `docs/submission/video-script.md`).
 

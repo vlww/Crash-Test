@@ -3,6 +3,9 @@
  * One idea, one word: a defender *spots* you, or you go *unseen*.
  */
 
+/** "G2's", but "Sentinels'" */
+export const poss = (name: string) => (/s$/i.test(name) ? `${name}'` : `${name}'s`);
+
 export const copy = {
   brand: "CRASH TEST",
   nav: { lab: "Lab", blackbox: "Black Box", scout: "Scout", how: "How It Works" },
@@ -14,9 +17,10 @@ export const copy = {
     yourRoute: "your route",
     drawOwn: "Draw your own",
     stillUnseen: (total: number) => `of ${total} rounds, you're still unseen`,
-    spotsThere: (n: number, total: number) => `They spot you there in ${n} of ${total} rounds.`,
+    spotsThere: (n: number, total: number, from: string | null) => `They spot you there in ${n} of ${total} rounds${from ? `, mostly from ${from}` : ""}.`,
+    opFirst: (n: number) => `Their Operator saw you first in ${n}.`,
     allAlong: (team: string) => `${team} spots you all along this route.`,
-    latest: (team: string, n: number) => `Against ${team}'s latest ${n} rounds, which the search never used`,
+    latest: (team: string, n: number) => `Against ${poss(team)} latest ${n} rounds, which the search never used`,
     fromTo: "to",
     ofTheWay: "of the way",
     afterChange: { route: "After your route change", timing: "After your timing change", smoke: "After your smoke", team: "After your teammate change" } as Record<string, string>,
@@ -27,7 +31,10 @@ export const copy = {
     mine: "Your route",
     better: "Better route",
     launch: "Launch",
+    pitch: (team: string) => `Runs your attack against every round ${team} really defended, and shows how far you get before they spot you.`,
     launchAgain: "Launch again",
+    skip: "Skip to the result",
+    still: "Still",
     start: "You start here",
     goal: "Plant the bomb here",
     // result
@@ -48,7 +55,7 @@ export const copy = {
     fewer: (n: number) => `${n} left`,
     found: "Found a better way",
     noBetter: "Your plan is already strong.",
-    noBetterLine: (team: string, n: number) => `Nothing we tried beat it on ${team}'s latest ${n} rounds.`,
+    noBetterLine: (team: string, n: number) => `Nothing we tried beat it on ${poss(team)} latest ${n} rounds.`,
     thin: "Too few rounds to test a better plan.",
     thinLine: (team: string, n: number) => `${team} has ${n} rounds here, not enough to tell a better plan from luck. You can still try one yourself.`,
     addSmoke: "Add a smoke",
@@ -57,14 +64,14 @@ export const copy = {
     waysRunning: (n: number) => `Trying ${n.toLocaleString("en-US")} real routes`,
     waysTitle: (map: string) => `The best ways into ${map}`,
     wayGets: "gets",
-    waysNote: (routes: number, team: string, n: number) => `Best of ${routes.toLocaleString("en-US")} pro routes, picked on ${team}'s older rounds, scored on their newest ${n}.`,
+    waysNote: (routes: number, team: string, n: number) => `Each place's route is the best of ${routes.toLocaleString("en-US")} pro routes on ${poss(team)} older rounds, scored on their newest ${n}.`,
     yours: (pct: number) => `yours ${pct}%`,
     waysThinShort: "too few rounds",
-    waysUnseen: (team: string, n: number) => `Against ${team}'s newest ${n} rounds, which the pick never used`,
+    waysUnseen: (team: string, n: number) => `Against ${poss(team)} newest ${n} rounds, which the pick never used`,
     report: "Get report",
     setupLine: (label: string, k: number, n: number) => `Against their ${label}, ${k} of ${n} rounds, as an area.`,
     setupRemove: "Remove",
-    beatLine: (label: string, k: number, n: number, team: string, t: number) => `Around their ${label} (${k} of ${n} rounds), on ${team}'s newest ${t} rounds, which the search never used.`,
+    beatLine: (label: string, k: number, n: number, team: string, t: number) => `Around their ${label} (${k} of ${n} rounds), on ${poss(team)} newest ${t} rounds, which the search never used.`,
     // spot pin on the map
     usuallyHere: "Usually spotted here",
     // round replay
@@ -98,7 +105,7 @@ export const copy = {
     smallTeam: (n: number) => `Small sample: ${n} rounds`,
     newest: (k: number, n: number) => `${k} of their last ${n} rounds`,
     sites: "Sites left empty 20 s in",
-    squares: "Squares: where the player stood, darker where it happened more.",
+    squares: "Squares: where the player stood.",
     ults: "GRID doesn't record the ultimates of Astra, Jett, Neon, Phoenix and Reyna.",
   },
 
@@ -148,7 +155,7 @@ export const copy = {
     few: "Few rounds: treat these as hints.",
     clear: "Clear",
     when: "When",
-    recent: "Last 6 months",
+    recent: "Their last 6 months",
     players: "Players",
     agents: "Agents",
     comp: "Line-up",
@@ -165,7 +172,7 @@ export const copy = {
     beat: "Beat this setup",
     // the Operator
     opHead: (k: number, n: number) => `Operator in ${k} of ${n} rounds`,
-    opSub: (pct: number, league: number | null) => `${pct}% of their rounds${league !== null ? `; every team ${league}%` : ""}.`,
+    opSub: (pct: number, league: number | null) => `${pct}% of their rounds.${league !== null ? ` Every team: ${league}%.` : ""}`,
     odin: (k: number, n: number) => `Odin in ${k} of ${n} rounds.`,
     holders: "Who holds it",
     changed: (k: number, n: number) => `Changed hands mid-round in ${k} of ${n}.`,
@@ -173,15 +180,18 @@ export const copy = {
     whereRow: (k: number, n: number) => `${k} of ${n}`,
     secIn: (t: number) => `${t} s in`,
     forward: "How far forward",
-    forwardLine: (rank: number, of: number) => (rank <= of / 2 ? `Plays further forward than ${of - rank} of ${of - 1} teams, 15 s in.` : `Holds back more than ${rank - 1} of ${of - 1} teams, 15 s in.`),
+    forwardLine: (rank: number, of: number, m: number, league: number) =>
+      `${m} m from the attackers' spawn 15 s in, walking; most teams ${league} m. ${Math.abs(m - league) <= 5 ? "About as far forward as most teams." : rank <= of / 2 ? `Further forward than ${of - rank} of ${of - 1} teams.` : `Further back than ${rank - 1} of ${of - 1} teams.`}`,
     back: "Holds back",
     up: "Plays forward",
     noOp: "They rarely had the Operator in these rounds.",
+    fewOp: "Few Operator rounds: treat the places as hints.",
+    sample: (rounds: number, games: number, span: string) => `${rounds} rounds from ${games} match${games === 1 ? "" : "es"}, ${span}.`,
     opMapNote: (t: number) => `Where their Operator stood ${t} s in. Pick a time on the right.`,
     noHabits: "No habit shows up in enough of these rounds.",
     noData: "No details for this team on this map.",
     // rounds to watch
-    watchHead: (n: number) => `${n} rounds to watch`,
+    watchHead: (n: number) => `${n} round${n === 1 ? "" : "s"} to watch`,
     watchSaved: (min: number, hours: string, games: number) => `${min} min of play instead of ${hours} of ${games} matches.`,
     watchRow: (n: number, num: number, opp: string, clock: string) => `Round ${n}${num ? `, map ${num}` : ""} vs ${opp} · ${clock}`,
     noWatch: "No habit is strong enough to pick rounds for.",

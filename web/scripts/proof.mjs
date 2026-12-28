@@ -93,6 +93,21 @@ const SETS = {
       await p.waitForTimeout(3000);
     }],
   ],
+  review: [
+    ["lab-result", async (p) => {
+      await p.goto(base + "/#/lab");
+      await p.waitForTimeout(2500);
+      await p.evaluate(() => window.__lab.launch());
+      await p.waitForFunction(() => window.__lab.playback.mode === "done", null, { timeout: 60000 });
+      await p.waitForTimeout(700);
+    }],
+    ["scout-first", async (p) => { await p.goto(base + "/#/scout"); await p.waitForTimeout(3500); }],
+    ["scout-operator", async (p) => {
+      if (await p.$(".view-btn")) await p.click(".view-btn >> nth=1");
+      else if (await p.$("[role=tab]")) await p.click("[role=tab] >> nth=1");
+      await p.waitForTimeout(1200);
+    }],
+  ],
 };
 
 async function pickTeam(p, q) {

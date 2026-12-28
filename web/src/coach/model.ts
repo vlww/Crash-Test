@@ -287,6 +287,8 @@ export function habits(c: CoachData, casts: Cast[], rs: CoachRound[], league: { 
   const groups = new Map<string, { cat: Cat; rounds: Set<string>; ts: number[] }>();
   for (const x of casts) {
     if (x.side !== side || !keys.has(x.r) || (x.cat !== "trap" && x.t > 40)) continue;
+    // thrown from spawn in the buy phase: we know where they stood, not where it landed
+    if (/Spawn$/.test(x.at)) continue;
     const id = `${x.agent}|${x.ab}|${x.at}`;
     const g = groups.get(id) ?? { cat: x.cat, rounds: new Set<string>(), ts: [] };
     if (!g.rounds.has(x.r)) g.ts.push(x.t);
@@ -321,7 +323,7 @@ export function habits(c: CoachData, casts: Cast[], rs: CoachRound[], league: { 
   }
   const list = [...best.values()]
     .filter((h) => h.k / h.n >= 0.2)
-    .sort((a, b) => Number(b.cat === "trap") - Number(a.cat === "trap") || b.k / b.n - a.k / a.n)
+    .sort((a, b) => Number(isStale(a)) - Number(isStale(b)) || Number(b.cat === "trap") - Number(a.cat === "trap") || recentRate(b) - recentRate(a))
     .slice(0, max);
   // sites left empty at 0:20 (defence only)
   const def = rs.filter((r) => r.empty !== undefined);
@@ -341,6 +343,11 @@ export function habits(c: CoachData, casts: Cast[], rs: CoachRound[], league: { 
   }
   return list;
 }
+
+/** The rate that counts for "now": their newest third when it has enough rounds, else all rounds. */
+export const recentRate = (h: Habit) => (h.newer[1] >= 6 ? h.newer[0] / h.newer[1] : h.k / h.n);
+/** A habit they've stopped: not once in their newest 6 or more rounds with that agent. */
+export const isStale = (h: Habit) => h.newer[1] >= 6 && h.newer[0] === 0;
 
 /* ---------------- the Operator ---------------- */
 

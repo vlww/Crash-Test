@@ -341,6 +341,8 @@ export class Stage {
   // ---------- drawing ----------
 
   private draw() {
+    this.lastTags = this.tagRects;
+    this.tagRects = [];
     const ctx = this.ctx;
     const s = this.store;
     const L = this.layout;
@@ -524,7 +526,12 @@ export class Stage {
       if (!bad) break;
     }
     tag(ctx, text, x + best[0], y + best[1] - h / 2, color);
+    this.tagRects.push({ x: x + best[0] - w / 2, y: y + best[1] - h / 2, w, h });
   }
+
+  /** where this frame's tags went, so place names can stay clear of them on the next frame */
+  private tagRects: { x: number; y: number; w: number; h: number }[] = [];
+  private lastTags: { x: number; y: number; w: number; h: number }[] = [];
 
   private drawDefenders(ctx: CanvasRenderingContext2D, t: number) {
     const s = this.store;
@@ -642,7 +649,18 @@ export class Stage {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.lineJoin = "round";
+    const tags = [...this.lastTags];
+    for (const sm of s.smokes) {
+      const [x, y] = view.toScreen(sm.x, sm.y);
+      const r = sm.r * view.scale;
+      tags.push({ x: x - r, y: y - r, w: 2 * r, h: 2 * r });
+    }
+    if (s.usualSpot && s.playback.mode === "done") {
+      const [x, y] = view.toScreen(s.usualSpot.x, s.usualSpot.y);
+      tags.push({ x: x - 17, y: y - 17, w: 34, h: 34 });
+    }
     for (const l of this.labels) {
+      if (tags.some((t) => l.x + l.w / 2 > t.x - 2 && l.x - l.w / 2 < t.x + t.w + 2 && l.y + l.h / 2 > t.y - 2 && l.y - l.h / 2 < t.y + t.h + 2)) continue;
       ctx.strokeStyle = "rgba(255,253,248,0.95)";
       ctx.lineWidth = 3;
       ctx.strokeText(l.text, l.x, l.y);

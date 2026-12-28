@@ -27,7 +27,8 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | yourRoute | your route |
 | drawOwn | Draw your own |
 | stillUnseen | of {total} rounds, you're still unseen |
-| spotsThere | They spot you there in {n} of {total} rounds. |
+| spotsThere | They spot you there in {n} of {total} rounds, mostly from {from}. |
+| opFirst | Their Operator saw you first in {n}. |
 | allAlong | {team} spots you all along this route. |
 | latest | Against {team}'s latest {n} rounds, which the search never used |
 | fromTo | to |
@@ -43,7 +44,10 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | mine | Your route |
 | better | Better route |
 | launch | Launch |
+| pitch | Runs your attack against every round {team} really defended, and shows how far you get before they spot you. |
 | launchAgain | Launch again |
+| skip | Skip to the result |
+| still | Still |
 | start | You start here |
 | goal | Plant the bomb here |
 | usuallySpots | {team} usually spots you at {place}. |
@@ -71,7 +75,7 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | waysRunning | Trying {n} real routes |
 | waysTitle | The best ways into {map} |
 | wayGets | gets |
-| waysNote | Best of {routes} pro routes, picked on {team}'s older rounds, scored on their newest {n}. |
+| waysNote | Each place's route is the best of {routes} pro routes on {team}'s older rounds, scored on their newest {n}. |
 | yours | yours {pct}% |
 | waysThinShort | too few rounds |
 | waysUnseen | Against {team}'s newest {n} rounds, which the pick never used |
@@ -114,7 +118,7 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | smallTeam | Small sample: {n} rounds |
 | newest | {k} of their last {n} rounds |
 | sites | Sites left empty 20 s in |
-| squares | Squares: where the player stood, darker where it happened more. |
+| squares | Squares: where the player stood. |
 | ults | GRID doesn't record the ultimates of Astra, Jett, Neon, Phoenix and Reyna. |
 
 ## How it works
@@ -165,7 +169,7 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | few | Few rounds: treat these as hints. |
 | clear | Clear |
 | when | When |
-| recent | Last 6 months |
+| recent | Their last 6 months |
 | players | Players |
 | agents | Agents |
 | comp | Line-up |
@@ -185,7 +189,7 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | attack | attack |
 | beat | Beat this setup |
 | opHead | Operator in {k} of {n} rounds |
-| opSub | {pct}% of their rounds; every team {league}%. |
+| opSub | {pct}% of their rounds. Every team: {league}%. |
 | odin | Odin in {k} of {n} rounds. |
 | holders | Who holds it |
 | changed | Changed hands mid-round in {k} of {n}. |
@@ -193,10 +197,12 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | whereRow | {k} of {n} |
 | secIn | {t} s in |
 | forward | How far forward |
-| forwardLine | Holds back more than NaN of NaN teams, 15 s in. |
+| forwardLine | {m} m from the attackers' spawn 15 s in, walking; most teams {league} m. Further back than NaN of NaN teams. |
 | back | Holds back |
 | up | Plays forward |
 | noOp | They rarely had the Operator in these rounds. |
+| fewOp | Few Operator rounds: treat the places as hints. |
+| sample | {rounds} rounds from {games} matches, {span}. |
 | opMapNote | Where their Operator stood {t} s in. Pick a time on the right. |
 | noHabits | No habit shows up in enough of these rounds. |
 | noData | No details for this team on this map. |

@@ -21,6 +21,7 @@ import {
   agentName,
   cleanTeam,
   habits as findHabits,
+  isStale,
   loadCoach,
   NO_PICK,
   OP_TIMES,
@@ -122,12 +123,12 @@ const teamFile = (map: MapData, id: string) => {
   if (!teamFiles.has(k)) teamFiles.set(k, loadTeam(map, id).catch(() => null));
   return teamFiles.get(k)!;
 };
-const fmtDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+const fmtDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 const shortEvent = (e: string) => e.replace(/^Champions Tour 2025: /, "").replace(/ 20\d\d$/, "");
 
 export function Scout() {
   const [mapName, setMapName] = useState("haven");
-  const [teamId, setTeamId] = useState("3429"); // Cloud9 GC
+  const [teamId, setTeamId] = useState("96"); // G2 Esports: enough rounds for every view and for Beat this setup
   const [map, setMap] = useState<MapData | null>(null);
   const [casts, setCasts] = useState<Cast[] | null>(null);
   const [coach, setCoach] = useState<CoachData | null>(null);
@@ -138,6 +139,18 @@ export function Scout() {
   const [sel, setSel] = useState<string | null>(null);
   const [abSel, setAbSel] = useState<string | null>(null);
   const [more, setMore] = useState(false);
+  const moreRef = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!more) return;
+    const out = (e: MouseEvent) => moreRef.current && !moreRef.current.contains(e.target as Node) && setMore(false);
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setMore(false);
+    window.addEventListener("mousedown", out);
+    window.addEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("mousedown", out);
+      window.removeEventListener("keydown", key);
+    };
+  }, [more]);
   const [league, setLeague] = useState<League | null>(null);
   const [watchSel, setWatchSel] = useState(-1);
   const [replay, setReplay] = useState<Replay | null>(null);
@@ -394,8 +407,11 @@ export function Scout() {
         const c = map.callouts.find((q) => q.name === name);
         if (!c) continue;
         const [fx, fy] = snapFloor(map, c.x, c.y) ?? [c.x, c.y];
-        const [x, y] = v.toScreen(fx, fy);
-        marks.push({ x, y, r: (5 + Math.sqrt(n / max) * 16) * z, n });
+        const [x0, y] = v.toScreen(fx, fy);
+        const r = (5 + Math.sqrt(n / max) * 16) * z;
+        // on a site, beside the letter rather than under it
+        const x = c.region === "Site" ? x0 + Math.max(16, v.scale * 900) * 0.6 + r : x0;
+        marks.push({ x, y, r, n });
       }
       // names first, kept clear of the circles
       names(ctx, v, `op:${opT}:${rs.length}`, marks.map((m) => ({ x: m.x, y: m.y, w: m.r * 2 + 6, h: m.r * 2 + 6 })));
@@ -415,15 +431,17 @@ export function Scout() {
       }
       return;
     }
-    names(
-      ctx,
-      v,
-      `u:${ability}:${rs.length}`,
-      tops.map((t) => {
+    names(ctx, v, `u:${ability}:${rs.length}`, [
+      ...tops.map((t) => {
         const [x, y] = v.toScreen(t.x, t.y);
         return { x: x + 28 * z, y: y - 18 * z, w: 50 * z, h: 28 * z };
       }),
-    );
+      ...squares.map((q) => {
+        const [x, y] = v.toScreen(q.x + 100, q.y + 100);
+        const w = 200 * v.scale + 2;
+        return { x, y, w, h: w };
+      }),
+    ]);
     // one ability: crisp squares on the floor, one color, stronger where it happens more
     const max = Math.max(1, ...squares.map((q) => q.n));
     const anyLit = !!lit && squares.some((q) => q.lit > 0);
@@ -524,7 +542,7 @@ export function Scout() {
         {habits.map((h) => (
           <li key={h.id}>
             <button
-              className="habit"
+              className={`habit${isStale(h) ? " stale" : ""}`}
               aria-pressed={sel === h.id}
               onClick={() => {
                 setSel(sel === h.id ? null : h.id);
@@ -556,17 +574,12 @@ export function Scout() {
                     <i style={{ width: `${(h.k / Math.max(1, h.n)) * 100}%`, background: h.cat === "trap" ? color("trap") : undefined }} />
                   </span>
                   <span className="habit-n">
-                    {copy.scout.rounds(h.k, h.n)}
+                    {h.agent ? copy.scout.agentRounds(h.k, h.n, agentName(h.agent)) : copy.scout.rounds(h.k, h.n)}
                     {h.newer[1] >= 5 && <small>{copy.scout.newest(h.newer[0], h.newer[1])}</small>}
                   </span>
                 </>
               )}
             </button>
-            {sel === h.id && h.agent && (
-              <button className="btn primary try" onClick={() => beat(h)}>
-                {copy.coach.beat}
-              </button>
-            )}
           </li>
         ))}
       </ol>
@@ -580,6 +593,7 @@ export function Scout() {
       <p className="lab-line">
         {copy.coach.opSub(Math.round((op.op / Math.max(1, op.rounds)) * 100), side === "d" && league?.maps[mapName]?.operator ? Math.round(league.maps[mapName].operator!.rate * 100) : null)} {copy.coach.odin(op.odin, op.rounds)}
       </p>
+      {op.op >= 3 && op.op < 10 && <p className="op-small">{copy.coach.fewOp}</p>}
       {op.op >= 3 ? (
         <>
           <div className="op-block">
@@ -604,7 +618,7 @@ export function Scout() {
           {op.forward && (
             <div className="op-block">
               <p className="op-h">{copy.coach.forward}</p>
-              <div className="fwd" aria-label={copy.coach.forwardLine(op.forward.rank, op.forward.of)}>
+              <div className="fwd" aria-label={copy.coach.forwardLine(op.forward.rank, op.forward.of, op.forward.m, op.forward.league)}>
                 <span className="fwd-track">
                   {(coach.opLeague["15"] ?? []).map(([id, m]) => {
                     const all = (coach.opLeague["15"] ?? []).map((x) => x[1]);
@@ -619,7 +633,7 @@ export function Scout() {
                   <span>{copy.coach.up}</span>
                 </span>
               </div>
-              <p className="op-small">{copy.coach.forwardLine(op.forward.rank, op.forward.of)}</p>
+              <p className="op-small">{copy.coach.forwardLine(op.forward.rank, op.forward.of, op.forward.m, op.forward.league)}</p>
             </div>
           )}
         </>
@@ -677,7 +691,7 @@ export function Scout() {
                     ))}
                   </div>
                   {abilities.length > fit && (
-                    <span className="more">
+                    <span className="more" ref={moreRef}>
                       <button className="chip2" aria-expanded={more} onClick={() => setMore(!more)}>
                         {copy.scout.more}
                       </button>
@@ -738,7 +752,7 @@ export function Scout() {
             </div>
           )}
         </section>
-        <section className="split-side">
+        <section className="split-side scout-side">
           {map && (
             <div className="sentence sentence-small">
               <span className="sw">{copy.scout.how}</span>{" "}
@@ -776,9 +790,10 @@ export function Scout() {
               <Dropdown label="Map" size="small" value={cap(mapName)}>
                 {(close) => <MapMenu current={mapName} close={close} onPick={setMapName} />}
               </Dropdown>
-              <span className="sw">{copy.scout.q}</span>
+              <span className="sw q">{copy.scout.q}</span>
             </div>
           )}
+          {!every && coach && rs.length > 0 && <p className="scout-sample">{sampleLine(coach, rs)}</p>}
           {viewTabs}
           {every && (
             <>
@@ -845,6 +860,11 @@ export function Scout() {
               <p className="legend-line">
                 {small && <span className="small-tag">{copy.scout.smallTeam(rs.length)}</span>} {view === "habits" ? copy.scout.squares : ""}
               </p>
+              {view === "habits" && selected?.agent && (
+                <button className="btn primary" onClick={() => beat(selected)}>
+                  {copy.coach.beat}
+                </button>
+              )}
               <button className="btn dark report-btn" aria-busy={reporting || undefined} onClick={report}>
                 <Icon name="report" size={18} />
                 {copy.coach.report}
@@ -856,6 +876,16 @@ export function Scout() {
       </main>
     </div>
   );
+}
+
+/** "130 rounds from 12 matches, Feb 9 to Aug 22, 2025": the sample behind every number on the page. */
+function sampleLine(c: CoachData, rs: { g: number }[]): string {
+  const gs = [...new Set(rs.map((r) => r.g))];
+  const ds = gs.map((g) => c.games[g].date).sort();
+  const a = fmtDate(ds[0]);
+  const b = fmtDate(ds[ds.length - 1]);
+  const span = a === b ? a : a.slice(-4) === b.slice(-4) ? `${a.slice(0, -6)} to ${b}` : `${a} to ${b}`;
+  return copy.coach.sample(rs.length, gs.length, span);
 }
 
 function fmtHours(s: number): string {

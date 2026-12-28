@@ -1,3 +1,4 @@
+import { poss } from "../copy";
 import fontkit from "@pdf-lib/fontkit";
 import { pickWords } from "../coach/model";
 import { degrees, PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
@@ -49,8 +50,9 @@ export function drawMark(page: PDFPage, cx: number, cyTop: number, size: number)
 export const BLOCK = rgb(0.79, 0.85, 0.93);
 export const CW = W - 2 * M;
 
-const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+// every date in UTC, as the data records them, so the app and the reports always agree
+const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
 export interface Fonts {
   black: PDFFont;
@@ -483,7 +485,9 @@ export async function buildReport(lab: LabStore): Promise<BuiltReport> {
 
   // ---- rounds where you're still unseen, along the route (one line per plan)
   const ct = chartTop;
-  sh.text(team5 ? "Rounds where each player is still unseen, on average" : "Rounds where you're still unseen", M, ct, 10, f.bold, INK_SOFT);
+  const chartTitle = team5 ? "Rounds where each player is still unseen, on average" : "Rounds where you're still unseen";
+  sh.text(chartTitle, M, ct, 10, f.bold, INK_SOFT);
+  sh.text("Rounds that end before the site drop out too.", M + f.bold.widthOfTextAtSize(chartTitle, 10) + 8, ct + 1.5, 7.5, f.reg, INK_SOFT);
   const gx = M + 26;
   const gw = W - M - gx - 62;
   const gTop = ct + 22;
@@ -496,12 +500,19 @@ export async function buildReport(lab: LabStore): Promise<BuiltReport> {
   sh.text("0", gx - 6 - f.reg.widthOfTextAtSize("0", 7.5), gBase - 3.5, 7.5, f.reg, INK_SOFT);
   sh.text("Start", gx, gBase + 5, 7.5, f.reg, INK_SOFT);
   sh.text("Site", gx + gw - f.reg.widthOfTextAtSize("Site", 7.5), gBase + 5, 7.5, f.reg, INK_SOFT);
+  // rounds still unseen and still recorded: a round drops out where they spot you, or where it
+  // ends or loses track before the site, so the line ends at the Lab's "reached the site unseen"
+  const dropAt = (res: RoundResult, pl: Plan): number | null => {
+    const k = res.outcome === "crash" ? res.step : res.outcome === "short" ? (res.censor ?? -1) : -1;
+    if (k < 0) return null;
+    return pl.dist[Math.min(pl.dist.length - 1, k)] / Math.max(1, pl.length);
+  };
   const curve = (results: RoundResult[], plans: Plan[]) => {
     const ds: number[] = [];
     results.forEach((res, r) => {
-      if (!lab.incl[r] || res.outcome !== "crash") return;
-      const pl = plans[Math.max(0, res.route)];
-      ds.push(pl.dist[Math.min(pl.dist.length - 1, res.step)] / Math.max(1, pl.length));
+      if (!lab.incl[r]) return;
+      const d = dropAt(res, plans[Math.max(0, res.route)] ?? plans[0]);
+      if (d !== null) ds.push(d);
     });
     ds.sort((a, b) => a - b);
     const pts: [number, number][] = [[gx, gTop]];
@@ -522,7 +533,9 @@ export async function buildReport(lab: LabStore): Promise<BuiltReport> {
     for (const pl of lab.plans) {
       const { results } = simulate(map, team, lab.incl, [pl.sim], lab.smokes, undefined, lab.traps);
       results.forEach((res, r) => {
-        if (lab.incl[r] && res.outcome === "crash") ds.push(pl.dist[Math.min(pl.dist.length - 1, res.step)] / Math.max(1, pl.length));
+        if (!lab.incl[r]) return;
+        const d = dropAt(res, pl);
+        if (d !== null) ds.push(d);
       });
     }
     ds.sort((a, b) => a - b);
@@ -582,7 +595,7 @@ export async function buildReport(lab: LabStore): Promise<BuiltReport> {
 
   // ---- footer: one line on the sample, then the credits
   page.drawRectangle({ x: M, y: H - footTop, width: CW, height: 0.6, color: INK_SOFT, opacity: 0.45 });
-  const which = lab.evalSet === "unseen" && lab.search.result ? `${teamName}'s latest ${N} rounds, which the search never used` : `${N} real rounds`;
+  const which = lab.evalSet === "unseen" && lab.search.result ? `${poss(teamName)} latest ${N} rounds, which the search never used` : `${N} real rounds`;
   const sample = `Based on ${which}, from ${games} game${games === 1 ? "" : "s"}${span ? `, ${span}` : ""}${filters.length ? ` (${filters.join(", ")})` : ""}. Recorded defenders can't react, so each round stops at the first sighting.${lab.smokes.length || other?.smokes.length ? " Smokes are modeled." : ""}`;
   const fy = sh.para(sample, M, footTop + 9, 8.5, f.reg, CW, INK);
   const credit = "Match data provided by GRID. Not endorsed by Riot Games, Cloud9 or JetBrains.";
@@ -641,8 +654,27 @@ export function cap(s: string) {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
+/** In the recorded demo, the report is shown on screen for a few seconds instead of downloaded. */
+export function showForDemo(blob: Blob, ms = 9000): boolean {
+  if (!new URLSearchParams(window.location.search).has("demo")) return false;
+  const url = URL.createObjectURL(blob);
+  const box = document.createElement("div");
+  box.className = "demo-pdf";
+  const frame = document.createElement("iframe");
+  frame.src = `${url}#toolbar=0&navpanes=0&view=FitV`;
+  frame.title = "Report";
+  box.appendChild(frame);
+  document.body.appendChild(box);
+  window.setTimeout(() => {
+    box.remove();
+    URL.revokeObjectURL(url);
+  }, ms);
+  return true;
+}
+
 export async function downloadReport(lab: LabStore) {
   const blob = await crashReport(lab);
+  if (showForDemo(blob)) return;
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = `crash-report-${lab.mapName}-${lab.teamId}.pdf`;

@@ -33,6 +33,8 @@ export interface SpotPlace {
   count: number;
   x: number;
   y: number;
+  /** where the defenders who spot you there stood, by rounds */
+  from?: Map<string, number>;
 }
 
 /** Drop waypoints where a route doubles back on itself (turns of more than 110 degrees). */
@@ -136,6 +138,8 @@ export class LabStore {
   usualSpot: SpotPlace | null = null;
   /** rounds that spotted you (for "how often" next to the usual place) */
   spottedRounds = 0;
+  /** rounds where the first player to spot you had their Operator */
+  opFirst = 0;
   /** after Improve: which of the two routes is on the map */
   showing: "mine" | "better" = "mine";
   /** team mode: several routes at once */
@@ -721,6 +725,7 @@ export class LabStore {
     const plan = this.plans[this.active];
     this.progress = this.teamStats ? null : progressOf(results, this.incl, plan.dist, plan.length);
     const by = new Map<string, SpotPlace>();
+    let opFirst = 0;
     results.forEach((res, r) => {
       if (!this.incl[r] || res.outcome !== "crash") return;
       const p = this.plans[Math.max(0, res.route)];
@@ -728,12 +733,20 @@ export class LabStore {
       const x = p.timed.pos[2 * k];
       const y = p.timed.pos[2 * k + 1];
       const name = nearestCallout(this.map!, x, y).name;
-      const e = by.get(name) ?? { place: name, count: 0, x: 0, y: 0 };
+      const e = by.get(name) ?? { place: name, count: 0, x: 0, y: 0, from: new Map<string, number>() };
       e.x = (e.x * e.count + x) / (e.count + 1);
       e.y = (e.y * e.count + y) / (e.count + 1);
       e.count++;
+      const dp = defenderPos(this.map!, this.team!, r, res.defender, res.step * STEP);
+      if (dp) {
+        const f = nearestCallout(this.map!, dp[0], dp[1]).name;
+        e.from!.set(f, (e.from!.get(f) ?? 0) + 1);
+      }
       by.set(name, e);
+      // the first sighting came from their Operator
+      if (res.defender >= 0 && this.team!.rounds[r].players[res.defender]?.op) opFirst++;
     });
+    this.opFirst = opFirst;
     // a place's mark sits at the average of its sightings, which can fall inside a wall: move it onto the floor
     this.spots = [...by.values()].sort((a, b) => b.count - a.count).map((sp) => {
       const [x, y] = nearestFloor(this.map!, sp.x, sp.y);
@@ -891,7 +904,8 @@ export class LabStore {
     const pick = scored.reduce((a, b) => (b.d < a.d - 200 || (Math.abs(b.d - a.d) <= 200 && b.p.count > a.p.count) ? b : a));
     this.loadPreset(pick.p, false);
     this.emit();
-    this.autoImprove = true;
+    // with too few rounds to test a better plan, show the setup and the launch, and stop there
+    this.autoImprove = !this.waysTooThin;
     window.setTimeout(() => this.launch(), 700);
   }
 
@@ -1015,6 +1029,13 @@ export class LabStore {
 
   async setMapTeam(mapName: string, teamId: string) {
     await this.send({ map: mapName, team: teamId, launch: false });
+  }
+
+  /** Jump to the end of a launch: the result is already known. */
+  skipFlight() {
+    if (this.playback.mode !== "flying") return;
+    this.playback = { ...this.playback, t: this.duration + 1 };
+    this.emit();
   }
 
   launch() {

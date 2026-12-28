@@ -64,7 +64,7 @@ export function IslandCanvas({ map, draw, animate = true, labels = true, classNa
         for (const co of labels === "sites" ? [] : map.callouts) {
           if (co.region === "Site") continue;
           const [x, y] = view.toScreen(co.x, co.y);
-          const label = co.super === "Attacker Side" ? "Attacker spawn" : co.super === "Defender Side" ? "Defender spawn" : co.region;
+          const label = co.name;
           ctx.strokeStyle = "rgba(251,248,241,0.9)";
           ctx.lineWidth = 3;
           ctx.strokeText(label, x, y);
