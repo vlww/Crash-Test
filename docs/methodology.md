@@ -63,7 +63,7 @@ On the 164 teams with 40 or more defense rounds: every main habit is shown for 1
 
 ### What changed lately: tested, left out
 
-A mark for habits that are new, growing or fading in the newest third of a team's rounds, only when the change is bigger than chance. Rounds of one match aren't independent, so the test shuffles whole matches. On the real order of matches 1.7% of habits were marked; with the matches shuffled in time, where any mark is chance, 1.0%. Too many marks would be false, so the app doesn't show them.
+A mark for habits that are new, growing or fading in the newest third of a team's rounds, only when the change is bigger than chance. Rounds of one match aren't independent, so the test shuffles whole matches. On the real order of matches 1.8% of habits were marked; with the matches shuffled in time, where any mark is chance, 0.9%. Too many marks would be false, so the app doesn't show them.
 
 ### The engine and the reports
 

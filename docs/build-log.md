@@ -66,6 +66,9 @@ Short factual notes. Tool: Claude Code (Claude Opus 5.5) unless noted.
 - One command for every published number (`npm run numbers`), which caught a README number that had drifted (75% where the test gives 76%). `docs/methodology.md` written.
 - ESLint and ruff, a GitHub Actions workflow, problem screens instead of blank ones, contrast measured on the rendered page (84 failures, now 0), axe-core clean, every animation at 120 fps on the production build.
 
+- Final review: five skeptical judges (one per criterion) and a coach with ten minutes before a match, run twice as new agents with only the app, the README and the criteria. Round 1: 7, 7.5, 6, 7, 6 and the coach 5; round 2: 7, 7, 5, 7, 7 and the coach 5. What they found and what changed is in `docs/decisions.md`.
+- Fresh clone with the data, following only the README: everything built and `npm run check` passed (57 tests). The first pass looked slow (the Improve evaluation even passed its one-hour test limit), but the power log showed the laptop asleep for most of it. A second pass, `npm run numbers` in the clone, re-ran every test behind a published number in about 3 minutes, and the README now says so instead of "about 25 minutes". It reproduced every number but two: the left-out "what changed lately" check gives 1.8% against 0.9%, and the docs still said 1.7% against 1.0% from an older run. Both docs are fixed, and the decision to leave it out stands.
+
 ## Notes on Air and Junie
 
 - This build runs as a Claude Code agent session started from JetBrains Air.
