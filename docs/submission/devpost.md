@@ -1,0 +1,51 @@
+# Crash Test
+
+**Try your attack against every round they really played, before the match.**
+
+## The problem
+
+A pro VALORANT coach preparing for a match has to decide how to attack the other team's defense: which way into which site, when to go, where to smoke. The plan is drawn on a whiteboard from hours of match video, and the first real test is on stage, against the team itself. There is no way to try it first.
+
+Two things make that worse. Watching enough of an opponent takes hours: one team's matches on one map add up to several hours of video. And what a coach sees in a few rounds can be luck.
+
+## Who has it
+
+Coaches and analysts of pro and Game Changers teams, the night before a match. Players too, when they want to know why a way in keeps getting them caught.
+
+## What it does
+
+**Lab.** Pick a map, a route and an opponent: "Attack Haven through A Long against G2 Esports". Launch runs the route against every round G2 really defended on Haven, all 130 at once. Each round stops the moment one of their recorded players could have seen you, and the answer is one number: you get 42% of the way to the site, on average, before they spot you, and they usually spot you at A Lobby. Drag the route, leave later, drop a smoke where you click, add teammates, and the number updates at once. *Improve this attack* searches hundreds of plans, smokes included, and shows a better one, scored only on G2's newest rounds, which the search never used.
+
+**Scout.** "How does G2 defend Haven?" Their habits with the evidence ("Vyse Razorvine at C Window, 59 of 130 rounds"), the Operator (how often, who holds it, where it stands as the round goes on, how far forward compared with every other team), and the few rounds worth watching: each with the event, date, opponent, map number, round and the time on the round clock, and a replay on our map. For G2 on Haven that's 4 minutes of play instead of 9 hours of matches. Select a habit and *Beat this setup* opens the Lab with it on the map and searches for a way around it.
+
+**Black Box.** Where any team's own attacks get spotted, each attack replayed only against rounds its opponent had played before that match.
+
+**Reports.** A one-page Crash Report of a plan and a one-page scouting report of a team, made to be printed and taken into a meeting.
+
+## How it works
+
+We never gave the app a map. It learned the floor from where players have stood, and who can see whom from thousands of real kills and hits, checked against the moments opponents stood in sight of each other and nothing happened. Launch checks every quarter second of every recorded round: could a living defender, whose position is known, see you, with no smoke in between? A survival curve over the route turns rounds that end early into honest partial evidence.
+
+Everything that picks the best of many is picked on a team's older rounds and reported on its newest ones. That's why the numbers hold up:
+
+- Improve takes the plans from 36% to 74% of the way on 7,096 newer rounds the search never saw, across 170 searches against the 30 teams with the most rounds.
+- Across 164 teams, the rounds worth watching show every main habit in 3.6 minutes of play instead of 5.9 hours of matches.
+- The learned sightlines tell a real duel from another pair of players at the same moment with an AUC of 0.92 to 0.93 on all three maps.
+
+One command reproduces every number, and the methodology says what each test is and what it can't tell you.
+
+## What we learned
+
+- **Checking beats cleverness.** Our first sightlines said G2 spotted the attacker in 91 of 130 rounds within two seconds; the cause was fights learned from places opponents share quietly at round start. Our first optimizer won by waiting for rounds to end. Our first "best way in" scored routes on the same rounds it picked them on. Each was caught by testing on rounds the method had never seen.
+- **Some good ideas don't hold up.** A mark for habits that changed lately sounded essential to coaches; on this data it was barely more common than with the matches shuffled in time, so it isn't in the app.
+- **Honesty is a feature.** Recorded defenders can't react, so the app says smokes are modeled; small samples say so; it never claims to predict wins.
+
+## Built with
+
+TypeScript, React and Canvas 2D in the browser (the whole engine runs there, in milliseconds), Python for the data pipeline, pdf-lib for the reports, and GRID's official VALORANT data. Built in WebStorm with JetBrains Air running Claude Code as the coding agent, and JetBrains Junie on separate tasks in its own worktrees; see `AI_SHOWCASE.md`.
+
+## What's next
+
+- More maps (Split and Ascent are next by volume).
+- Sharing a plan as a link, so a coach can send it to the players.
+- Defenders who react: today the recorded rounds can't respond to a smoke or a new route, which flatters smokes.

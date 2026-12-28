@@ -94,7 +94,7 @@ npm run task:search       # Improve this attack on unseen rounds -> data/build/s
 npm run dev               # http://localhost:5199
 ```
 
-In WebStorm, the shared run configurations in `.run/` do the same: **App**, **Tests**, **Pipeline: build** and **Demo build**.
+In WebStorm, the shared run configurations in `.run/` do the same: **Pipeline: build**, **App**, **Checks**, **Unit tests (Vitest)**, **Pipeline: lint and tests**, **Demo build** and **Numbers**. How AI tools were used is in [AI_SHOWCASE.md](AI_SHOWCASE.md).
 
 Add `?demo=1` to the URL for a fixed, repeatable sequence for recording the video (it follows `docs/submission/video-script.md`).
 

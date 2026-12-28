@@ -58,5 +58,16 @@ Short factual notes. Tool: Claude Code (Claude Opus 5.5) unless noted.
 - **Crash Report** rebuilt on US Letter with an automatic text-overlap check over 18 reports, each rendered to PNG with `sips` and looked at.
 - **Black Box, Scout and How It Works** reworked as listed in `docs/decisions.md`. The layout audit covers 17 states at five sizes; the only issue it found (the improved Lab panel past 760 px) was fixed by wrapping the change chips.
 
+## Third pass (Dec 27)
+
+- How It Works moves one step per gesture: a wheel-gesture detector tested on synthetic macOS trackpad streams with momentum and in Chrome with real events, keys, dots and touch.
+- "Find the best way in" now picks on older rounds and reports on newer ones (75% on the 30 biggest teams; the old panel showed 77%). The 69% vs 42% gap on Haven's A Long was mostly two different routes; the row for your way now shows yours.
+- Coach data step in the pipeline (real game lengths from the feed, players, guns, Operator positions, walking distance to the other spawn). Scout got filters, a Watch view with replays, an Operator profile, Beat this setup (a setup as an area in the Lab's engine) and a scouting report. "What changed lately" was built, tested against shuffled match orders and left out (1.6% of habits marked vs 0.9% by chance).
+- One command for every published number (`npm run numbers`), which caught a README number that had drifted (75% where the test gives 76%). `docs/methodology.md` written.
+- ESLint and ruff, a GitHub Actions workflow, problem screens instead of blank ones, contrast measured on the rendered page (84 failures, now 0), axe-core clean, every animation at 120 fps on the production build.
+
 ## Notes on Air and Junie
+
+- This build runs as a Claude Code agent session started from JetBrains Air.
+- From Dec 27, JetBrains Junie works in separate worktrees on the UI tests (`tests/ui/`), "Copy link" and the maps Split and Ascent. Its results, and anything its tests find, are recorded here once its work is merged.
 

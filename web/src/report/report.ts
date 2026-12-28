@@ -262,7 +262,9 @@ export async function buildReport(lab: LabStore): Promise<BuiltReport> {
     });
     for (const [at, s] of waits) chips.push(`Wait ${Math.round(s)} s at ${at}`);
   }
-  for (const s of [...lab.smokes].sort((a, b) => a.t0 - b.t0)) chips.push(`Smoke ${nearestCallout(map, s.x, s.y).name}, ${Math.round(s.t0)} to ${Math.round(s.t1)} s in`);
+  // smokes in time order; two at the same place and time read as one step
+  const smokeLines = [...lab.smokes].sort((a, b) => a.t0 - b.t0).map((s) => `${nearestCallout(map, s.x, s.y).name}, ${Math.round(s.t0)} to ${Math.round(s.t1)} s in`);
+  for (const l of new Set(smokeLines)) chips.push(`${smokeLines.filter((x) => x === l).length > 1 ? "Two smokes" : "Smoke"} ${l}`);
   // the rounds: filters go with the sample line at the bottom
   const fl = lab.filters;
   const filters = [...pickWords(fl.pick), fl.subset && fl.subset.label, fl.before && fl.before.label, lab.setup && `against their ${lab.setup.label}`].filter(Boolean) as string[];

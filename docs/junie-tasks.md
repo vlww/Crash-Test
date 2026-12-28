@@ -1,6 +1,10 @@
 # Tasks for JetBrains Junie
 
-Four self-contained tasks that don't block the main build. Each lists context, files and how to tell it's done.
+Self-contained tasks that don't block the main build. Each lists context, files and how to tell it's done.
+
+**Status (Dec 27):** Junie is working on task 1 (Split and Ascent), task 4 (Copy link) and the UI tests in `tests/ui/`, in its own worktrees. Most of task 2 is done (`scripts/a11y.mjs` and `scripts/contrast.mjs` pass on every page); what's left of it is the roving tabindex and the map descriptions. Task 3 is open.
+
+Since these tasks were written, the Lab's filters became one object, `filters.pick` (see `web/src/coach/model.ts`, `Pick`), instead of `recentOnly` and `operatorOnly`; a shared plan's filters are that object.
 
 ## 1. Add Split and Ascent
 
