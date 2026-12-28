@@ -2,6 +2,8 @@
  * Does "Find the best way in" hold up? For each of the ten teams with the most rounds on each map:
  * rank every route on the team's older rounds, then see where the top pick lands on its newer
  * rounds. Compare with the route that does best against all the other teams (no team data at all).
+ * Also measures what the panel shows: each place's route picked on older rounds and scored on newer
+ * ones, against the old panel, which picked and scored on the same rounds.
  *
  *   CT_TASK=1 npx vitest run scripts/tasks/ways-eval.task.test.ts
  */
@@ -70,6 +72,12 @@ describe.skipIf(!process.env.CT_TASK || !hasBuild())("best way in", () => {
         const leagueTop = [...lg.entries()].filter(([k]) => gl.some(([q]) => q === k)).sort((a, b) => league[b[1]] - league[a[1]])[0][0];
         const leagueTopTestRank = byTest.findIndex(([k]) => k === leagueTop) + 1;
         const mean = mine.reduce((a, x) => a + x.test, 0) / mine.length;
+        // what the panel shows now (newer rounds), and what the old one showed (best on all rounds)
+        const panelTop = mine[byTest[0][1]].test;
+        const olderTop = mine[byTrain[0][1]].test;
+        const oldPanel = Math.max(...gl.map(([k]) => Math.max(...routes.map((_, i) => (names[i] === k ? mine[i].all : 0)))));
+        const presets = map.presets.map((_, i) => mine[i].test);
+        const presetTest = presets.reduce((a, b) => a + b, 0) / presets.length;
         rows.push({
           map: m,
           team: t.name,
@@ -84,6 +92,10 @@ describe.skipIf(!process.env.CT_TASK || !hasBuild())("best way in", () => {
           leagueTop,
           leagueTopTestRank,
           sameTop: topGroup === leagueTop,
+          panelTop,
+          olderTop,
+          oldPanel,
+          presetTest,
         });
       });
       console.log(m, "done");
@@ -100,6 +112,10 @@ describe.skipIf(!process.env.CT_TASK || !hasBuild())("best way in", () => {
       leagueTopInTop3: rows.filter((r) => (r.leagueTopTestRank as number) <= 3).length,
       sameTop: rows.filter((r) => r.sameTop).length,
       groupsPerTeam: avg("groups"),
+      panelTop: avg("panelTop"),
+      olderTop: avg("olderTop"),
+      oldPanel: avg("oldPanel"),
+      presetTest: avg("presetTest"),
     };
     writeJson("ways-eval.json", { built: new Date().toISOString().slice(0, 10), summary, rows });
     console.log(JSON.stringify(summary, null, 1));

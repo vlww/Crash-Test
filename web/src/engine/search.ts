@@ -126,6 +126,10 @@ export class Searcher {
     this.results = Array.from({ length: team.rounds.length }, () => ({ outcome: "clean", step: -1, defender: -1, route: -1 }) as RoundResult);
   }
 
+  get teamData(): TeamData {
+    return this.team;
+  }
+
   sim(route: Route): SimRoute & { xy: Float64Array } {
     const path = buildPath(this.walker, route);
     const timed = timeRoute(path, route);

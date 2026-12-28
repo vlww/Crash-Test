@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { loadMapCached } from "../engine/load";
 import type { MapData } from "../engine/types";
 import { copy } from "../copy";
@@ -12,6 +12,13 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export function Dropdown({ label, value, children, size }: { label: string; value: ReactNode; children: (close: () => void) => ReactNode; size: "big" | "small" }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
+  const menu = useRef<HTMLSpanElement>(null);
+  // keep the menu inside the window: shift it left or right, and cap its height
+  useLayoutEffect(() => {
+    const m = menu.current;
+    if (!open || !m) return;
+    keepInside(m);
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => {
@@ -32,12 +39,26 @@ export function Dropdown({ label, value, children, size }: { label: string; valu
         <Icon name="chevron" size={size === "big" ? 22 : 16} />
       </button>
       {open && (
-        <span className="dd-menu" role="dialog" aria-label={label}>
+        <span className="dd-menu" role="dialog" aria-label={label} ref={menu}>
           {children(() => setOpen(false))}
         </span>
       )}
     </span>
   );
+}
+
+/** Moves a popup that opened off the window's edge back inside it (12 px margin). */
+export function keepInside(m: HTMLElement, pad = 12) {
+  m.style.transform = "";
+  m.style.maxHeight = "";
+  const r = m.getBoundingClientRect();
+  const W = document.documentElement.clientWidth;
+  const H = document.documentElement.clientHeight;
+  let dx = 0;
+  if (r.right > W - pad) dx = W - pad - r.right;
+  if (r.left + dx < pad) dx = pad - r.left;
+  if (dx) m.style.transform = `translateX(${Math.round(dx)}px)`;
+  if (r.bottom > H - pad) m.style.maxHeight = `${Math.max(160, H - pad - r.top)}px`;
 }
 
 /** Keyboard-friendly list: arrows move, Enter picks. */
@@ -89,10 +110,12 @@ export interface RouteChoice {
   id: string;
   label: string;
   hint?: string;
+  disabled?: boolean;
 }
 
 export function RouteMenu({ choices, current, onPick, close }: { choices: RouteChoice[]; current: string | null; onPick: (id: string) => void; close: () => void }) {
   const keys = useListKeys(choices.length, (i) => {
+    if (choices[i].disabled) return;
     close();
     onPick(choices[i].id);
   });
@@ -103,9 +126,11 @@ export function RouteMenu({ choices, current, onPick, close }: { choices: RouteC
           key={c.id}
           role="option"
           aria-selected={i === keys.active}
-          className={c.id === current ? "current" : undefined}
+          aria-disabled={c.disabled || undefined}
+          className={[c.id === current ? "current" : "", c.disabled ? "off" : ""].join(" ").trim() || undefined}
           onMouseEnter={() => keys.setActive(i)}
           onClick={() => {
+            if (c.disabled) return;
             close();
             onPick(c.id);
           }}

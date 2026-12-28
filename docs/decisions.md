@@ -61,3 +61,17 @@ Short notes on choices made without asking, and why.
   - Scout's view switch moving the question;
   - forcing 0% in a test report.
 
+
+## Third pass (Dec 27)
+
+### Part 1: fixes
+
+- **How It Works moves one step per gesture.** The page no longer scrolls. A wheel stream is split into gestures (`web/src/ui/stepper.ts`): the first event of a gesture moves one step and the rest is ignored. A new gesture starts after 200 ms of quiet, on a firm change of direction (a 1 px wobble at the end of a swipe doesn't count), or when the events surge again while momentum is decaying (a fresh swipe on top of the old one). Tested on synthetic macOS trackpad streams with momentum, soft and hard, back and forth, a second swipe during momentum, slow late momentum and mouse notches (`web/tests/stepper.test.ts`), and in Chrome with real dispatched events, arrow keys, Page Up/Down, Space, Shift+Space, Home/End, the dots and touch (`node scripts/how-steps.mjs`). The text sits in one fixed box below the header and fades and settles in place; the map animates as one tween that always lands exactly on the step. Reduced motion: no tween, only a quick fade.
+- **Find the best way in is picked on older rounds and reported on newer ones**, with the same split as Improve. Each place's route is the strongest on the team's older two thirds; the number is that route on the newest third. Places are listed by that newer number (the top row is 76.3% on average for the 30 biggest teams, against 75.4% if they were listed by the older score, so listing by the newer number adds about 1 point). The old panel picked and scored on the same rounds and showed 77.2% for the same teams (`npm run task:ways`). Teams with fewer than 15 newer or 30 older rounds don't get the ranking: the menu says "too few rounds". The title is "The best ways into Haven", because the test showed the order is about the map; the note is one line.
+- **Why A Long said 69% and the Lab 42%:** mostly not inflation but two different routes. The panel's A Long is the strongest A Long route out of hundreds; the Lab's A Long is the most common one. The row for your route's way now says "yours 39%" on the same newer rounds, and picking a row scores it on those rounds in the Lab too, so the two numbers match ("Against G2's newest 42 rounds, which the pick never used").
+- **Menus and popups stay inside the window** (`keepInside`: shifted left or right, height capped). Scout's ability chips stay on one line; the ones that don't fit go under More, which opens inside the window.
+- **Map shadows aren't cut:** the map in Scout and Black Box leaves room below and to the right for its cliff and shadow.
+- **Site letters are drawn last** in Scout and Black Box, with a light outline, so markers never hide them. The Operator slider has a soft track and a white thumb.
+- **Place names in the Lab:** names that can't sit clear of the route try more positions nearby, then sit on the route with their halo rather than disappear (A Lobby on Haven's A Long).
+- **Clouds don't overlap:** every cloud in a layer drifts at the same speed on the same loop, spaced wider than the widest cloud; the far layer sits above the near one and is left out where there's no room. On How It Works the clouds fade out above the title.
+- **The audit** (`node scripts/audit.mjs`) now opens every menu and tool panel, checks that popups sit inside the window, ignores text that a scrolling list or a hidden step hides, and only flags a last line of one or two words when that line is short. 0 issues at 1359x769 and 1395x760.

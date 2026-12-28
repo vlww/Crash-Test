@@ -27,8 +27,7 @@ function waitFor(cond: () => boolean, ms = 20000): Promise<void> {
 }
 
 function scrollHow(step: number) {
-  const el = document.querySelector(".how2-scroll") as HTMLElement | null;
-  el?.scrollTo({ top: el.clientHeight * step, behavior: "smooth" });
+  (document.querySelectorAll(".how2-dots button")[step] as HTMLElement | undefined)?.click();
 }
 
 let started = false;

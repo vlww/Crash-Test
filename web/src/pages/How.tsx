@@ -12,6 +12,7 @@ import { defenderPos } from "../lab/danger";
 import { straighten } from "../lab/store";
 import { copy } from "../copy";
 import { Header } from "../ui/Header";
+import { WheelSteps, wheelDelta } from "../ui/stepper";
 
 const STEPS = 11;
 const clamp = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x));
@@ -31,7 +32,7 @@ interface Scene {
 
 export function How() {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const scroller = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<Scene | null>(null);
   const [step, setStep] = useState(0);
   const progress = useRef(0);
@@ -100,16 +101,62 @@ export function How() {
     };
   }, []);
 
-  // scroll position -> story progress (0..STEPS-1, continuous)
+  // one gesture, one step: wheel (trackpad momentum included), keys, touch and the dots
+  const go = (n: number) => {
+    const s = clamp(Math.round(n), 0, STEPS - 1);
+    progress.current = s;
+    setStep(s);
+  };
   useEffect(() => {
-    const el = scroller.current!;
-    const on = () => {
-      const p = el.scrollTop / Math.max(1, el.clientHeight);
-      progress.current = p;
-      setStep(Math.min(STEPS - 1, Math.round(p)));
+    const el = root.current!;
+    const wheel = new WheelSteps();
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const d = wheel.feed(wheelDelta(e, el.clientHeight), e.timeStamp || performance.now());
+      if (d) go(progress.current + d);
     };
-    el.addEventListener("scroll", on, { passive: true });
-    return () => el.removeEventListener("scroll", on);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
+      const onControl = !!t?.closest("button, a");
+      let d = 0;
+      if (["ArrowDown", "ArrowRight", "PageDown"].includes(e.key)) d = 1;
+      else if (["ArrowUp", "ArrowLeft", "PageUp"].includes(e.key)) d = -1;
+      else if (e.key === " " && !onControl) d = e.shiftKey ? -1 : 1;
+      else if (e.key === "Home") d = -STEPS;
+      else if (e.key === "End") d = STEPS;
+      if (!d) return;
+      e.preventDefault();
+      go(progress.current + d);
+    };
+    let touch: { y: number; x: number } | null = null;
+    const onStart = (e: TouchEvent) => {
+      touch = e.touches.length === 1 ? { y: e.touches[0].clientY, x: e.touches[0].clientX } : null;
+    };
+    const onMove = (e: TouchEvent) => {
+      if (touch) e.preventDefault();
+    };
+    const onEnd = (e: TouchEvent) => {
+      if (!touch) return;
+      const t = e.changedTouches[0];
+      const dy = touch.y - t.clientY;
+      const dx = touch.x - t.clientX;
+      touch = null;
+      if (Math.abs(dy) > 24 && Math.abs(dy) > Math.abs(dx)) go(progress.current + (dy > 0 ? 1 : -1));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    el.addEventListener("touchstart", onStart, { passive: true });
+    el.addEventListener("touchmove", onMove, { passive: false });
+    el.addEventListener("touchend", onEnd);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("touchstart", onStart);
+      el.removeEventListener("touchmove", onMove);
+      el.removeEventListener("touchend", onEnd);
+      window.removeEventListener("keydown", onKey);
+    };
   }, []);
 
   // the fixed canvas: everything is a function of progress, so scrolling back plays it backwards
@@ -133,7 +180,9 @@ export function How() {
       c.height = Math.round(h * dpr);
       sky.band = [0.1, 0.3];
       sky.resize(w, h);
-      sky.cloudArea = { top: 0, right: w + 400, fade: 300, bottom: h * 0.42 };
+      // clouds stay above the title, with their soft fade ending before it
+      const title = document.querySelector(".how2-title")?.getBoundingClientRect();
+      sky.cloudArea = { top: 0, right: w + 400, fade: 300, bottom: Math.min(h * 0.42, title && title.height ? title.top - 12 : h) };
       const rect = w > 1100 ? { x: w * 0.36, y: 70, w: w * 0.6, h: h - 110 } : { x: 10, y: 70, w: w - 20, h: h * 0.62 };
       view = new View(scene.map.transform, rect, mapBounds(scene.map), 0.02);
       island = drawIsland(scene.map, view, w, h, dpr);
@@ -141,17 +190,23 @@ export function How() {
     size();
     window.addEventListener("resize", size);
     let raf = 0;
-    let shown = 0;
+    let shown = progress.current;
     let t = 0;
     let last = 0;
+    // each step change plays as one tween that always ends exactly on the step
+    const tween = { from: shown, to: shown, t0: 0, dur: 0 };
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
       const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016);
       last = now;
       t += dt;
-      // ease the drawn progress toward the scroll position for smooth motion both ways
-      shown += (progress.current - shown) * (reduced ? 1 : Math.min(1, dt * 6));
-      // each step's picture is centred on its own scroll position; the first screen is only the title
+      if (progress.current !== tween.to) {
+        const far = Math.abs(progress.current - shown);
+        Object.assign(tween, { from: shown, to: progress.current, t0: now, dur: reduced ? 0 : Math.min(1700, 1000 + 250 * (far - 1)) });
+      }
+      const u = tween.dur ? clamp((now - tween.t0) / tween.dur) : 1;
+      shown = tween.from + (tween.to - tween.from) * (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
+      // each step's picture is centred on its own position; the first screen is only the title
       const p = shown + 0.5 - 1;
       const v = view!;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -330,55 +385,70 @@ export function How() {
   }, [scene]);
 
   const proof = scene?.proof;
+  const text = (i: number) => (i === 9 && proof ? copy.how.proofLine(Math.round(proof.from * 100), Math.round(proof.to * 100)) : copy.how.steps[i] || copy.how.title);
   return (
-    <div className="how2">
+    <div className="how2" ref={root}>
       <canvas ref={canvas} className="how2-canvas" aria-hidden="true" />
       <Header page="how" />
-      <div className="how2-scroll" ref={scroller}>
-        {Array.from({ length: STEPS }, (_, i) => (
-          <section key={i} className={`how2-step${i === step ? " on" : ""}`} aria-current={i === step ? "step" : undefined}>
-            {i === 0 && <h1 className="how2-title wide">{copy.how.title}</h1>}
-            {i < 9 && copy.how.steps[i] && <h2 className="how2-line wide">{copy.how.steps[i]}</h2>}
-            {i === 1 && <p className="how2-small">{copy.how.intro}</p>}
-            {i === 6 && <p className="how2-small">{copy.how.cantReact}</p>}
-            {i === 9 && proof && (
-              <div className="proof">
-                {[
-                  [copy.how.proofBefore, proof.from, ""],
-                  [copy.how.proofAfter, proof.to, " best"],
-                ].map(([label, v, cls]) => (
-                  <div key={label as string} className={`proof-row${cls}`}>
-                    <span className="proof-n wide">{Math.round((v as number) * 100)}%</span>
-                    <span className="proof-bar">
-                      <span className="proof-lab">{label as string}</span>
-                      <span className="proof-track">
-                        <i style={{ width: `${(v as number) * 100}%` }} />
-                      </span>
-                    </span>
-                  </div>
-                ))}
-                <h2 className="how2-line wide">{copy.how.proofLine(Math.round(proof.from * 100), Math.round(proof.to * 100))}</h2>
-                <p className="how2-small">{copy.how.proofSmall(proof.rounds.toLocaleString(), proof.teams)}</p>
-              </div>
-            )}
-            {i === 10 && (
-              <div className="how2-end">
-                <a className="btn primary big" href="#/lab">
-                  {copy.how.try}
-                </a>
-              </div>
-            )}
-            {i === 0 && (
-              <span className="how2-hint" aria-hidden="true">
-                <i />
-              </span>
-            )}
-          </section>
-        ))}
+      <div className={`how2-titlebox${step === 0 ? " on" : ""}`} aria-hidden={step !== 0} inert={step !== 0}>
+        <h1 className="how2-title wide">{copy.how.title}</h1>
+        <button type="button" className="how2-hint" aria-label={copy.how.next} onClick={() => go(1)}>
+          <i />
+        </button>
       </div>
+      <div className="how2-text">
+        {Array.from({ length: STEPS }, (_, i) =>
+          i === 0 ? null : (
+            <section key={i} className={`how2-slide${i === step ? " on" : i < step ? " past" : ""}`} aria-hidden={i !== step} inert={i !== step}>
+              {i < 9 && copy.how.steps[i] && <h2 className="how2-line wide">{copy.how.steps[i]}</h2>}
+              {i === 1 && <p className="how2-small">{copy.how.intro}</p>}
+              {i === 6 && <p className="how2-small">{copy.how.cantReact}</p>}
+              {i === 9 && proof && (
+                <div className="proof">
+                  {[
+                    [copy.how.proofBefore, proof.from, ""],
+                    [copy.how.proofAfter, proof.to, " best"],
+                  ].map(([label, v, cls]) => (
+                    <div key={label as string} className={`proof-row${cls}`}>
+                      <span className="proof-n wide">{Math.round((v as number) * 100)}%</span>
+                      <span className="proof-bar">
+                        <span className="proof-lab">{label as string}</span>
+                        <span className="proof-track">
+                          <i style={{ width: `${(v as number) * 100}%` }} />
+                        </span>
+                      </span>
+                    </div>
+                  ))}
+                  <h2 className="how2-line wide">{text(9)}</h2>
+                  <p className="how2-small">{copy.how.proofSmall(proof.rounds.toLocaleString("en-US"), proof.teams)}</p>
+                </div>
+              )}
+              {i === 10 && (
+                <div className="how2-end">
+                  <a className="btn primary big" href="#/lab">
+                    {copy.how.try}
+                  </a>
+                </div>
+              )}
+            </section>
+          ),
+        )}
+      </div>
+      <nav className="how2-dots" aria-label={copy.how.stepsLabel}>
+        {Array.from({ length: STEPS }, (_, i) => (
+          <button key={i} type="button" aria-label={copy.how.stepLabel(i + 1, STEPS)} aria-current={i === step ? "step" : undefined} onClick={() => go(i)}>
+            <i />
+          </button>
+        ))}
+      </nav>
+      <p className="sr-only" aria-live="polite">
+        {copy.how.stepLabel(step + 1, STEPS)}. {i10(step) ? copy.how.try : text(step)}
+      </p>
     </div>
   );
 }
+
+const i10 = (i: number) => i === STEPS - 1;
 
 /** The kill lines drawn once into a sharp layer and a blurred bloom, reused while n stays the same. */
 let glowCache: { n: number; key: string; sharp: HTMLCanvasElement; bloom: HTMLCanvasElement } | null = null;

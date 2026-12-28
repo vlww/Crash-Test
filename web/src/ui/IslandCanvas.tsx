@@ -43,7 +43,11 @@ export function IslandCanvas({ map, draw, animate = true, labels = true, classNa
       if (!w || !h) return;
       c.width = Math.round(w * dpr);
       c.height = Math.round(h * dpr);
-      view = new View(map.transform, { x: 0, y: 0, w, h: h - 22 }, mapBounds(map), 0.04);
+      // leave room below and to the right for the island's cliff and soft shadow, so the canvas
+      // edge never cuts it in a straight line
+      const fit = (room: number) => new View(map.transform, { x: 0, y: 0, w: w - room * 0.55, h: h - room }, mapBounds(map), 0.04);
+      const depth = Math.max(10, Math.min(26, 2400 * fit(22).scale));
+      view = fit(Math.round(depth * 4.6));
       viewRef.current = view;
       island = drawIsland(map, view, w, h, dpr);
     };
@@ -54,15 +58,8 @@ export function IslandCanvas({ map, draw, animate = true, labels = true, classNa
       if (!island || !view) return;
       ctx.drawImage(island.canvas as HTMLCanvasElement, 0, 0, w, h);
       if (labels) {
-        ctx.font = `600 ${fz(10.5)}px "Archivo Variable", sans-serif`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        for (const s of map.sites) {
-          const [x, y] = view.toScreen(s.center[0], s.center[1]);
-          ctx.font = `900 ${Math.round(Math.max(16, view.scale * 900))}px "Archivo Variable", sans-serif`;
-          ctx.fillStyle = "rgba(226, 85, 43, 0.75)";
-          ctx.fillText(s.letter, x, y);
-        }
         ctx.font = `600 ${fz(10.5)}px "Archivo Variable", sans-serif`;
         for (const co of labels === "sites" ? [] : map.callouts) {
           if (co.region === "Site") continue;
@@ -76,6 +73,21 @@ export function IslandCanvas({ map, draw, animate = true, labels = true, classNa
         }
       }
       drawRef.current?.(ctx, view, t);
+      // site letters last, so markers never hide them
+      if (labels) {
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = `900 ${Math.round(Math.max(16, view.scale * 900))}px "Archivo Variable", sans-serif`;
+        ctx.lineJoin = "round";
+        for (const s of map.sites) {
+          const [x, y] = view.toScreen(s.center[0], s.center[1]);
+          ctx.strokeStyle = "rgba(251, 248, 241, 0.85)";
+          ctx.lineWidth = 4;
+          ctx.strokeText(s.letter, x, y);
+          ctx.fillStyle = "rgba(226, 85, 43, 0.9)";
+          ctx.fillText(s.letter, x, y);
+        }
+      }
     };
     const frame = (now: number) => {
       t += Math.min(0.05, last ? (now - last) / 1000 : 0.016);

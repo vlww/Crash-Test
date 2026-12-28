@@ -9,7 +9,7 @@ p.on("pageerror", (e) => console.log("pageerror", e.message));
 await p.goto((process.env.CT_URL ?? "http://localhost:5199") + "/#/how", { waitUntil: "networkidle" });
 await p.waitForTimeout(3500);
 for (const i of (process.env.STEPS ?? "0,1,2,3,4,5,6,7,8,9").split(",").map(Number)) {
-  await p.evaluate((k) => { const el = document.querySelector(".how2-scroll"); el.scrollTo(0, el.clientHeight * k); }, i);
+  await p.evaluate((k) => { document.querySelectorAll(".how2-dots button")[k].click(); }, i);
   await p.waitForTimeout(1600);
   await p.screenshot({ path: path.join(out, `how2-${i}-${w}x${h}.png`) });
 }

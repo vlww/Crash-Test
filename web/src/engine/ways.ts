@@ -1,10 +1,11 @@
-import type { Searcher } from "./search";
+import { splitByDate, type Searcher } from "./search";
 import type { Callout, MapData, Route } from "./types";
 
 /**
  * "Find the best way in": every real pro route we have, to every site, run against the chosen
- * team's rounds. Routes are grouped by the last place they pass before the site ("A Long"), and each
- * group is represented by its strongest route.
+ * team's rounds. Routes are grouped by the last place they pass before the site ("A Long"). Each
+ * group's route is picked on the team's older rounds and reported on its newest third, the same
+ * split as Improve, so picking the best of a thousand routes can't flatter the number.
  */
 
 export interface WayRoute {
@@ -12,24 +13,37 @@ export interface WayRoute {
   xy: Float64Array;
   site: string;
   name: string;
-  share: number;
-  rounds: number;
+  /** on the older rounds, where it was picked */
+  older: number;
 }
 
 export interface WayGroup {
   name: string;
   site: string;
-  /** index into routes of the group's strongest route */
+  /** index into routes of the group's route, the strongest on the older rounds */
   best: number;
+  /** that route on the newest rounds, which the pick never used */
   share: number;
+  older: number;
   count: number;
 }
 
 export interface WaysResult {
   routes: WayRoute[];
   groups: WayGroup[];
+  /** newest rounds, where the groups are scored */
   rounds: number;
+  olderRounds: number;
+  /** too few rounds to pick on one part and report on the other */
+  thin: boolean;
+  /** the newest rounds (the Lab scores a picked way on these, so the numbers match) */
+  test: Uint8Array;
+  /** your current route on the same newest rounds, and the way it belongs to */
+  yours: { site: string; name: string; share: number } | null;
 }
+
+/** Too few rounds to pick on the older ones and report on the newer ones (the same rule as Improve). */
+export const waysThin = (older: number, newer: number) => newer < 15 || older < 30;
 
 function nearest(map: MapData, x: number, y: number): Callout {
   let best = map.callouts[0];
@@ -70,13 +84,22 @@ export function wayName(map: MapData, xy: Float64Array, site: string): string {
 }
 
 /** Score every route; `include` picks the rounds (the Lab's filters). */
-export function bestWays(searcher: Searcher, map: MapData, routes: (Route & { site: string })[], include: Uint8Array, minGroup = 3): WaysResult {
+export function bestWays(
+  searcher: Searcher,
+  map: MapData,
+  routes: (Route & { site: string })[],
+  include: Uint8Array,
+  current: (Route & { site: string }) | null = null,
+  minGroup = 3,
+): WaysResult {
+  const split = splitByDate(searcher.teamData, include);
+  const thin = waysThin(split.trainCount, split.testCount);
+  const base = { rounds: split.testCount, olderRounds: split.trainCount, test: split.test, thin };
+  if (thin) return { ...base, routes: [], groups: [], yours: null };
   const out: WayRoute[] = [];
-  let rounds = 0;
   for (const r of routes) {
-    const s = searcher.score(r, include, []);
-    rounds = Math.max(rounds, s.tested);
-    out.push({ route: { leave: r.leave, points: r.points }, xy: s.xy, site: r.site, name: wayName(map, s.xy, r.site), share: s.rate, rounds: s.tested });
+    const s = searcher.score(r, split.train, []);
+    out.push({ route: { leave: r.leave, points: r.points }, xy: s.xy, site: r.site, name: wayName(map, s.xy, r.site), older: s.rate });
   }
   const by = new Map<string, number[]>();
   out.forEach((w, i) => {
@@ -86,10 +109,17 @@ export function bestWays(searcher: Searcher, map: MapData, routes: (Route & { si
   const groups: WayGroup[] = [];
   for (const [k, idx] of by) {
     if (idx.length < minGroup) continue;
-    const best = idx.reduce((a, b) => (out[b].share > out[a].share ? b : a));
+    const best = idx.reduce((a, b) => (out[b].older > out[a].older ? b : a));
     const [site, name] = k.split("|");
-    groups.push({ name, site, best, share: out[best].share, count: idx.length });
+    const share = searcher.score(out[best].route, split.test, []).rate;
+    groups.push({ name, site, best, share, older: out[best].older, count: idx.length });
   }
+  // listed by how they did on the newest rounds; each group's route was picked on the older ones
   groups.sort((a, b) => b.share - a.share);
-  return { routes: out, groups, rounds };
+  let yours: WaysResult["yours"] = null;
+  if (current) {
+    const s = searcher.score(current, split.test, []);
+    yours = { site: current.site, name: wayName(map, s.xy, current.site), share: s.rate };
+  }
+  return { ...base, routes: out, groups, yours };
 }

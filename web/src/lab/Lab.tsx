@@ -154,7 +154,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
   // the sentence: Attack [map] through [route] against [team]
   const routeChoices: RouteChoice[] = map
     ? [
-        { id: "ways", label: copy.lab.bestWay },
+        { id: "ways", label: copy.lab.bestWay, ...(lab.waysTooThin ? { hint: copy.lab.waysThinShort, disabled: true } : {}) },
         ...map.presets.map((p) => ({ id: p.id, label: routeLabel(p), hint: `${p.count.toLocaleString()} pros` })),
         ...(map.teamPresets ?? []).map((t) => ({ id: t.id, label: `${t.site} with five players`, hint: "5 routes" })),
         { id: "draw", label: copy.lab.drawOwn },
@@ -255,7 +255,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
       if (!res) return <h1 className="lab-h wide">{copy.lab.waysRunning(map.library.length + map.presets.length)}</h1>;
       return (
         <>
-          <h1 className="lab-h wide">{copy.lab.waysTitle(name)}</h1>
+          <h1 className="lab-h wide">{copy.lab.waysTitle(cap(lab.mapName))}</h1>
           <ol className="ways" onMouseLeave={() => ((w.hover = -1), lab.emit())}>
             {res.groups.slice(0, 6).map((g, i) => (
               <li key={`${g.site}${g.name}`}>
@@ -269,12 +269,12 @@ export function Lab({ visible = true }: { visible?: boolean }) {
                   <span className="way-name">
                     <b>{wayLabel(g)}</b> {copy.lab.wayGets} {Math.round(g.share * 100)}% {copy.lab.ofTheWay}
                   </span>
+                  {res.yours && res.yours.site === g.site && res.yours.name === g.name && <span className="way-yours">{copy.lab.yours(Math.round(res.yours.share * 100))}</span>}
                 </button>
               </li>
             ))}
           </ol>
-          <p className="lab-line soft">{copy.lab.waysNote(res.routes.length, res.rounds)}</p>
-          <p className="lab-line soft">{copy.lab.waysSame(cap(lab.mapName))}</p>
+          <p className="lab-line soft">{copy.lab.waysNote(res.routes.length, name, res.rounds)}</p>
         </>
       );
     }
@@ -291,10 +291,12 @@ export function Lab({ visible = true }: { visible?: boolean }) {
             <BigShare share={lab.share} team={!!lab.teamStats} />
             <p className="lab-line">{thin ? copy.lab.thinLine(name, res.split.trainCount + res.split.testCount) : copy.lab.noBetterLine(name, res.split.testCount)}</p>
             <div className="lab-actions">
-              <button className="btn primary" onClick={() => lab.findWays()}>
-                {copy.lab.bestWay}
-              </button>
-              <button className="btn quiet" onClick={() => setSmoke(true)}>
+              {!lab.waysTooThin && (
+                <button className="btn primary" onClick={() => lab.findWays()}>
+                  {copy.lab.bestWay}
+                </button>
+              )}
+              <button className={`btn ${lab.waysTooThin ? "primary" : "quiet"}`} onClick={() => setSmoke(true)}>
                 {copy.lab.addSmoke}
               </button>
             </div>
@@ -369,6 +371,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
         {top && !rare && <p className="lab-line">{copy.lab.spotsThere(top.count, total)}</p>}
         {changeLine || <BigShare share={share / 100} team={!!ts} title={info ? `${info.rounds} rounds on ${info.games} maps, ${fmtMonth(info.first)} to ${fmtMonth(info.last)}` : undefined} />}
         {pr && <p className="lab-line soft">{copy.lab.reached(pr.reached, pr.rounds)}</p>}
+        {lab.evalSet === "unseen" && lab.unseenBy === "way" && <p className="lab-line soft">{copy.lab.waysUnseen(name, lab.unseenCount)}</p>}
         {lab.smokes.length > 0 && <p className="lab-line soft">{copy.lab.smokesModeled}</p>}
         <div className="lab-actions">
           <button className="btn primary" onClick={() => lab.improve()}>

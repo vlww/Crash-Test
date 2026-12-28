@@ -2,8 +2,8 @@ import { attackerCells, segmentHitsCircle, simulate, type Score, type SimRoute }
 import { loadMap, loadMapCached, loadTeam } from "../engine/load";
 import { buildPath, nearestFloor, STEP, timeRoute, Walker, type BuiltPath, type Timed } from "../engine/route";
 import type { MapData, Preset, Route, RoundResult, Smoke, TeamData, TeamPreset } from "../engine/types";
-import { isBetter, SMOKE_EARLIEST, SMOKE_R, SMOKE_S, type SearchResult } from "../engine/search";
-import type { WaysResult } from "../engine/ways";
+import { isBetter, SMOKE_EARLIEST, SMOKE_R, SMOKE_S, splitByDate, type SearchResult } from "../engine/search";
+import { waysThin, type WaysResult } from "../engine/ways";
 import { distances, progressOf, type Progress } from "../engine/progress";
 import { defenderPos, nearestCallout } from "./danger";
 
@@ -162,8 +162,11 @@ export class LabStore {
   ways: WaysState | null = null;
   /** your smokes before Improve, for the Mine / Better switch */
   originalSmokes: Smoke[] = [];
-  /** "all" rounds, or only the newer rounds the search never saw */
+  /** "all" rounds, or only the newer rounds the search (or the ways ranking) never used */
   evalSet: "all" | "unseen" = "all";
+  /** the newer rounds for "unseen", and what picked the plan on the older ones */
+  testMask: Uint8Array | null = null;
+  unseenBy: "search" | "way" = "search";
   private worker: Worker | null = null;
   private workerKey = "";
   private reqId = 0;
@@ -429,7 +432,7 @@ export class LabStore {
     this.wayTitle = "";
     if (this.playback.mode === "flying") this.playback = { ...this.playback, mode: "done" };
     if (this.playback.mode !== "done" && this.search.phase !== "done") return;
-    if (this.search.phase === "done") {
+    if (this.search.phase === "done" || this.evalSet === "unseen") {
       // the plan is yours again: its numbers are on all rounds, like any launch, and "before" too
       this.search = { phase: "idle", result: null, original: null, originalXY: null, t: 0, error: null };
       this.showing = "mine";
@@ -620,11 +623,25 @@ export class LabStore {
   incl: Uint8Array = new Uint8Array(0);
 
   private computeInclude(): Uint8Array {
-    const res = this.search.result;
-    if (this.evalSet !== "unseen" || !res) return this.include;
+    const t = this.testMask;
+    if (this.evalSet !== "unseen" || !t || t.length !== this.include.length) return this.include;
     const m = new Uint8Array(this.include.length);
-    for (let i = 0; i < m.length; i++) m[i] = this.include[i] & res.split.test[i];
+    for (let i = 0; i < m.length; i++) m[i] = this.include[i] & t[i];
     return m;
+  }
+
+  /** Newest rounds that count in "unseen" mode. */
+  get unseenCount(): number {
+    let n = 0;
+    if (this.evalSet === "unseen") for (let i = 0; i < this.incl.length; i++) n += this.incl[i];
+    return n;
+  }
+
+  /** Too few rounds to rank the ways in (pick on older rounds, report on newer). */
+  get waysTooThin(): boolean {
+    if (!this.team) return true;
+    const sp = splitByDate(this.team, this.include);
+    return waysThin(sp.trainCount, sp.testCount);
   }
 
   recompute() {
@@ -743,7 +760,11 @@ export class LabStore {
     this.ways = { phase: "running", result: null, hover: -1 };
     // real routes with their loops taken out, as presets are
     const routes = [...this.map.presets.map((p) => ({ ...straighten(p), site: p.site })), ...this.map.library.map((l) => ({ ...straighten(l), site: l.site }))];
-    worker.postMessage({ id, kind: "ways", key, map: first ? this.map : undefined, team: first ? this.team : undefined, route: this.plan?.route, others: [], include: this.include, smokes: [], library: [], routes, seed: 7 });
+    const cur = this.plans.length === 1 ? this.plans[0].route : null;
+    const end = cur?.points[cur.points.length - 1];
+    const site = end ? this.map.sites.reduce((b, q) => (Math.hypot(q.center[0] - end.x, q.center[1] - end.y) < Math.hypot(b.center[0] - end.x, b.center[1] - end.y) ? q : b)).letter : "";
+    const current = cur ? { ...cur, site } : null;
+    worker.postMessage({ id, kind: "ways", key, map: first ? this.map : undefined, team: first ? this.team : undefined, route: this.plan?.route, others: [], include: this.include, smokes: [], library: [], routes, current, seed: 7 });
     this.emit();
   }
 
@@ -767,6 +788,10 @@ export class LabStore {
     this.active = 0;
     this.smokes = [];
     this.selectedPoint = -1;
+    // scored on the newest rounds, like the row it came from, so the two numbers match
+    this.evalSet = "unseen";
+    this.testMask = res.test;
+    this.unseenBy = "way";
     this.recompute();
     this.emit();
   }
@@ -830,6 +855,8 @@ export class LabStore {
     // from here on, everything on screen (numbers, marks, dots, the report) uses the newest rounds
     // the search never used, the same rounds as "Against G2's latest 42 rounds"
     this.evalSet = "unseen";
+    this.testMask = res.split.test;
+    this.unseenBy = "search";
     // the better route first, without the search's smokes, so the smokes can be seen landing
     const added = res.best.smokes.filter((q) => q.id.startsWith("auto"));
     this.plans[this.active] = this.makePlan(res.best.route);

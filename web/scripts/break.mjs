@@ -181,7 +181,7 @@ const waitIdle = (p, ms = 30000) => p.waitForFunction(() => window.__lab && wind
   await check(p, "reduced motion improve");
   await p.goto(base + "/#/how");
   await p.waitForTimeout(2000);
-  await p.evaluate(() => document.querySelector(".how2-scroll").scrollTo(0, document.querySelector(".how2-scroll").clientHeight * 6));
+  await p.evaluate(() => document.querySelectorAll(".how2-dots button")[6].click());
   await p.waitForTimeout(1500);
   await check(p, "reduced motion how");
   await p.context().close();

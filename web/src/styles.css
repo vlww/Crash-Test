@@ -1852,30 +1852,6 @@ li,
   position: absolute;
   z-index: 5;
 }
-.how2-scroll {
-  position: absolute;
-  inset: 0;
-  overflow-y: auto;
-  scroll-snap-type: y proximity;
-  z-index: 2;
-}
-.how2-step {
-  height: 100vh;
-  scroll-snap-align: start;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding: 80px 0 0 6vw;
-  width: 38vw;
-  min-width: 380px;
-  box-sizing: border-box;
-  gap: 18px;
-  opacity: 0.25;
-  transition: opacity 0.4s ease;
-}
-.how2-step.on {
-  opacity: 1;
-}
 .how2-line {
   margin: 0;
   color: var(--white);
@@ -1889,11 +1865,6 @@ li,
   font-size: 18px;
   font-weight: 600;
   max-width: 30ch;
-}
-.how2-hint {
-  color: var(--white-soft);
-  font-weight: 700;
-  margin-top: 24px;
 }
 .proof {
   display: flex;
@@ -1943,18 +1914,6 @@ li,
 }
 .credits2 p {
   margin: 4px 0;
-}
-@media (max-width: 1100px) {
-  .how2-step {
-    width: 100%;
-    padding: 62vh 20px 0;
-    justify-content: flex-start;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .how2-scroll {
-    scroll-snap-type: none;
-  }
 }
 
 .nowrap {
@@ -2292,19 +2251,6 @@ button.help[aria-pressed="true"] {
   align-items: flex-end;
   gap: 0;
 }
-/* How It Works: the title screen, the scroll cue, text that never runs under the header */
-.how2-scroll {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, transparent 66px, #000 150px);
-  mask-image: linear-gradient(to bottom, transparent 0, transparent 66px, #000 150px);
-}
-.how2-step:first-child {
-  width: 100%;
-  max-width: none;
-  padding: 0;
-  align-items: center;
-  justify-content: center;
-  opacity: 1;
-}
 .how2-title {
   margin: 0;
   color: var(--white);
@@ -2320,8 +2266,11 @@ button.help[aria-pressed="true"] {
   width: 26px;
   height: 42px;
   margin: 0 0 0 -13px;
+  padding: 0;
+  background: none;
   border: 2px solid rgba(255, 255, 255, 0.65);
   border-radius: 14px;
+  cursor: pointer;
 }
 .how2-hint i {
   position: absolute;
@@ -2427,4 +2376,211 @@ a.btn:focus {
 }
 .habits li > .try {
   margin-top: 6px;
+}
+
+/* How It Works: one fixed place for the text, one step per gesture */
+.how2 {
+  touch-action: none;
+  overscroll-behavior: none;
+}
+.how2-titlebox {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+  pointer-events: none;
+}
+.how2-titlebox.on {
+  opacity: 1;
+  pointer-events: auto;
+}
+.how2-text {
+  position: absolute;
+  z-index: 2;
+  left: 6vw;
+  top: calc(64px * var(--z) + 32px);
+  bottom: 48px;
+  width: 30vw;
+  min-width: 360px;
+  max-width: 560px;
+  pointer-events: none;
+}
+.how2-slide {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 18px;
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity 0.45s ease, transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.how2-slide.past {
+  transform: translateY(-14px);
+}
+.how2-slide.on {
+  opacity: 1;
+  transform: none;
+  transition-delay: 0.12s;
+  pointer-events: auto;
+}
+.how2-dots {
+  position: absolute;
+  z-index: 3;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+}
+.how2-dots button {
+  width: 26px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.how2-dots i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.45);
+  box-shadow: 0 0 0 1px rgba(3, 8, 30, 0.25);
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+.how2-dots button:hover i {
+  background: rgba(255, 255, 255, 0.8);
+}
+.how2-dots button[aria-current] i {
+  background: var(--white);
+  transform: scale(1.45);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+@media (max-width: 1100px) {
+  .how2-text {
+    left: 20px;
+    right: 44px;
+    width: auto;
+    min-width: 0;
+    top: calc(70px + 62vh);
+    bottom: 16px;
+  }
+  .how2-slide {
+    justify-content: flex-start;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .how2-slide,
+  .how2-slide.past,
+  .how2-titlebox {
+    transform: none;
+    transition: opacity 0.01s;
+  }
+  .how2-slide.on {
+    transition-delay: 0s;
+  }
+}
+
+/* popups that were moved inside the window keep scrolling inside themselves */
+.dd-menu {
+  max-width: calc(100vw - 24px);
+  overflow: auto;
+}
+.dd-list li.off {
+  cursor: default;
+  color: rgba(11, 31, 75, 0.45);
+}
+.way-yours {
+  margin-left: auto;
+  flex: none;
+  font-size: 13px;
+  font-weight: 700;
+  opacity: 0.8;
+  white-space: nowrap;
+}
+
+/* a range slider that fits the sky: a soft track and a white thumb */
+.op-slider input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 22px;
+  background: none;
+  cursor: pointer;
+}
+.op-slider input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.35);
+}
+.op-slider input[type="range"]::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.35);
+}
+.op-slider input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: var(--white);
+  border: 3px solid var(--ink);
+}
+.op-slider input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--white);
+  border: 3px solid var(--ink);
+}
+.op-slider input[type="range"]:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+/* Scout: the ability chips stay on one line; the ones that don't fit move under More */
+.chips-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.chips.one-row {
+  flex-wrap: wrap;
+  height: 34px;
+  overflow: hidden;
+  min-width: 0;
+  flex: 0 1 auto;
+  align-content: flex-start;
+}
+.chips.one-row > [aria-hidden="true"] {
+  visibility: hidden;
+}
+.more-panel .chip2.light {
+  background: rgba(11, 31, 75, 0.08);
+  color: var(--ink);
+  align-self: flex-start;
+}
+.more-panel .chip2.light[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--white);
 }

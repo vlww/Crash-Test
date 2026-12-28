@@ -1,0 +1,52 @@
+// Before-and-after screenshots for docs/proof/: node scripts/proof.mjs <set> <before|after> [WxH]
+// Only the app's own page is captured (no browser chrome, files or folders).
+import { chromium } from "playwright";
+import fs from "node:fs";
+import path from "node:path";
+
+const [set, when = "after", size = "1359x769"] = process.argv.slice(2);
+const [w, h] = size.split("x").map(Number);
+const base = process.env.CT_URL ?? "http://localhost:5199";
+const out = path.resolve(import.meta.dirname, "..", "..", "docs", "proof");
+fs.mkdirSync(out, { recursive: true });
+
+const idle = (p) => p.waitForFunction(() => window.__lab && window.__lab.playback.mode !== "flying" && !["running", "animating"].includes(window.__lab.search.phase) && window.__lab.ways?.phase !== "running", null, { timeout: 120000 });
+const howStep = (k) => async (p) => {
+  await p.evaluate((k) => {
+    const dot = document.querySelectorAll(".how2-dots button")[k];
+    if (dot) dot.click();
+    else {
+      const el = document.querySelector(".how2-scroll");
+      el?.scrollTo(0, el.clientHeight * k + el.clientHeight * 0.35); // mid-scroll, where the old text slid
+    }
+  }, k);
+  await p.waitForTimeout(1900);
+};
+
+const SETS = {
+  part1: [
+    ["how-title", async (p) => { await p.goto(base + "/#/how"); await p.waitForTimeout(4000); }],
+    ["how-step", howStep(3)],
+    ["lab-route-menu", async (p) => { await p.goto(base + "/#/lab"); await p.waitForTimeout(2500); await p.click(".sentence .dd-btn >> nth=1"); await p.waitForTimeout(500); }],
+    ["lab-ways", async (p) => { await p.keyboard.press("Escape"); await p.evaluate(() => window.__lab.findWays()); await p.waitForTimeout(500); await idle(p); await p.waitForTimeout(800); }],
+    ["scout-more", async (p) => { await p.goto(base + "/#/scout"); await p.waitForTimeout(3500); await p.click(".habit >> nth=0"); await p.waitForTimeout(500); await p.click("text=More"); await p.waitForTimeout(400); }],
+    ["scout-operator", async (p) => { await p.click("text=More"); await p.click("text=Operator"); await p.waitForTimeout(1200); }],
+    ["blackbox", async (p) => { await p.goto(base + "/#/blackbox"); await p.waitForTimeout(3500); }],
+  ],
+};
+
+const list = SETS[set];
+if (!list) throw new Error(`unknown set ${set}; one of ${Object.keys(SETS).join(", ")}`);
+const b = await chromium.launch({ channel: "chrome", headless: true });
+const p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+p.on("pageerror", (e) => console.log("pageerror", e.message));
+for (const [name, go] of list) {
+  try {
+    await go(p);
+    await p.screenshot({ path: path.join(out, `${set}-${name}-${when}.jpg`), type: "jpeg", quality: 82 });
+    console.log("saved", `${set}-${name}-${when}.jpg`);
+  } catch (e) {
+    console.log("failed", name, e.message.split("\n")[0]);
+  }
+}
+await b.close();

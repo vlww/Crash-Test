@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DATA_ROOT, loadMapCached } from "../engine/load";
 import { onFloor as snapFloor, Walker } from "../engine/route";
 import { drawLabels, placeLabels, type LabelBox } from "../render/labels";
@@ -9,7 +9,7 @@ import { copy } from "../copy";
 import { Header } from "../ui/Header";
 import { IslandCanvas } from "../ui/IslandCanvas";
 import { SkyBackdrop } from "../ui/SkyBackdrop";
-import { Dropdown, MapMenu, TeamMenu, cap } from "../ui/Sentence";
+import { Dropdown, keepInside, MapMenu, TeamMenu, cap } from "../ui/Sentence";
 import { shortName } from "../ui/teams";
 import type { View } from "../render/view";
 import { fz } from "../ui/scale";
@@ -164,6 +164,9 @@ export function Scout() {
   const [opT, setOpT] = useState<"5" | "15" | "30" | "45">("15");
   const [sel, setSel] = useState<string | null>(null);
   const [more, setMore] = useState(false);
+  // ability chips that fit on one line; the rest go under "More"
+  const chipsRef = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState(99);
   const [side, setSide] = useState<"d" | "a">("d");
   const [league, setLeague] = useState<League | null>(null);
   const every = teamId === "all";
@@ -492,6 +495,21 @@ export function Scout() {
     setSel(h ? h.id : `ab:${id}`);
   };
   const abilityShown = ability ?? abilities[0]?.id ?? null;
+  useLayoutEffect(() => {
+    const el = chipsRef.current;
+    if (!el) return;
+    const measure = () => {
+      const kids = [...el.children] as HTMLElement[];
+      if (!kids.length) return;
+      const top = kids[0].offsetTop;
+      const n = kids.findIndex((k) => k.offsetTop > top + 2);
+      setFit(n < 0 ? kids.length : n);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [abilities, view, every]);
 
   return (
     <div className="page fixed">
@@ -510,19 +528,27 @@ export function Scout() {
               </button>
             </div>
             {view === "utility" ? (
-              <div className="chips" role="group" aria-label="Ability shown">
-                {abilities.map((c) => (
-                  <button key={c.id} className="chip2" aria-pressed={abilityShown === c.id} onClick={() => pickAbility(c.id)}>
-                    <GlyphIcon cat={c.cat} />
-                    {c.label}
-                  </button>
-                ))}
+              <div className="chips-line" role="group" aria-label="Ability shown">
+                <div className="chips one-row" ref={chipsRef}>
+                  {abilities.map((c, i) => (
+                    <button key={c.id} className="chip2" aria-pressed={abilityShown === c.id} onClick={() => pickAbility(c.id)} tabIndex={i < fit ? undefined : -1} aria-hidden={i < fit ? undefined : true}>
+                      <GlyphIcon cat={c.cat} />
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
                 <span className="more">
                   <button className="chip2" aria-expanded={more} onClick={() => setMore(!more)}>
                     {copy.scout.more}
                   </button>
                   {more && (
-                    <span className="more-panel">
+                    <span className="more-panel" ref={(el) => { if (el) keepInside(el); }}>
+                      {abilities.slice(fit).map((c) => (
+                        <button key={c.id} className="chip2 light" aria-pressed={abilityShown === c.id} onClick={() => pickAbility(c.id)}>
+                          <GlyphIcon cat={c.cat} />
+                          {c.label}
+                        </button>
+                      ))}
                       <label className="tp-check">
                         <input type="checkbox" checked={side === "a"} onChange={(e) => setSide(e.target.checked ? "a" : "d")} />
                         {copy.scout.attackSide}

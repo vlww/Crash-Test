@@ -53,6 +53,10 @@ export function stageLayout(w: number, h: number): StageLayout {
   };
 }
 
+/** Where a place name may sit relative to its place: on it, then in rings further out. */
+const LABEL_OFFSETS: [number, number][] = [[0, 0]];
+for (const r of [16, 28, 40]) for (let k = 0; k < 8; k++) LABEL_OFFSETS.push([Math.round(Math.cos((k * Math.PI) / 4 - Math.PI / 2) * r * 1.4), Math.round(Math.sin((k * Math.PI) / 4 - Math.PI / 2) * r)]);
+
 interface Label {
   text: string;
   x: number;
@@ -617,12 +621,17 @@ export class Stage {
         const w = ctx.measureText(text).width + 6;
         const h = 14;
         let best: Label | null = null;
-        for (const [ox, oy] of [[0, 0], [0, -16], [0, 16], [-24, 0], [24, 0], [0, -30], [0, 30]]) {
-          const [cx, cy] = view.toScreen(c.x, c.y);
-          const lb = { text, x: cx + ox, y: cy + oy, w, h };
-          if (!this.labelFits(lb, routePts, sites, placed)) continue;
-          best = lb;
-          break;
+        const [cx, cy] = view.toScreen(c.x, c.y);
+        // near the place first, then further out; if the route fills the corridor, sit on the
+        // route rather than leave the place unnamed (the halo keeps it readable)
+        for (const strict of [true, false]) {
+          for (const [ox, oy] of LABEL_OFFSETS) {
+            const lb = { text, x: cx + ox, y: cy + oy, w, h };
+            if (!this.labelFits(lb, strict ? routePts : [], sites, placed)) continue;
+            best = lb;
+            break;
+          }
+          if (best) break;
         }
         if (best) placed.push(best);
       }

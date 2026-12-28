@@ -110,44 +110,70 @@ export class Sky {
       s: r() < 0.12 ? 2 : 1,
       tw: r() * Math.PI * 2,
     }));
-    // near layer: a few large clouds; cells of 6 to 8 px, at least 30 cells wide
+    // near layer: a few large clouds; cells of 6 to 8 px, at least 30 cells wide. Every cloud in a
+    // layer drifts at the same speed over the same loop, spaced wider than the widest cloud, so no
+    // two ever run into each other.
     const rc = rand(99);
-    const n = Math.max(3, Math.round(w / 420));
-    this.clouds = Array.from({ length: n }, (_, i) => {
+    let n = Math.max(3, Math.round(w / 420));
+    const near = Array.from({ length: n }, () => {
       const depth = rc();
       const cell = Math.round(6 + depth * 2);
       const cw = 30 + Math.floor(rc() * 16);
       const { shape, h: ch } = cloudShape(rc, cw);
-      return {
-        x: (i / n) * w * 1.2 + rc() * 160,
-        y: h * (this.band[0] + depth * (this.band[1] - this.band[0])) - ch * cell * 0.5,
-        cell,
-        shape,
-        w: cw,
-        h: ch,
-        speed: 4 + depth * 6,
-        depth,
-      };
+      return { depth, cell, cw, shape, ch, jit: rc() };
     });
-    this.clouds.sort((a, b) => a.depth - b.depth);
-    // far layer: fainter, slower and higher, but never small (cells of 5 px, at least 28 wide)
+    const nearMax = Math.max(...near.map((c) => c.cw * c.cell));
+    this.nearSpan = w + nearMax * 2 + 120;
+    n = Math.max(1, Math.min(n, Math.floor(this.nearSpan / (nearMax + 90))));
+    const gapN = this.nearSpan / n;
+    this.nearOff = nearMax + 60;
+    this.clouds = near.slice(0, n).map((c, i) => ({
+      x: i * gapN + c.jit * Math.max(0, gapN - c.cw * c.cell - 90),
+      y: h * (this.band[0] + c.depth * (this.band[1] - this.band[0])) - c.ch * c.cell * 0.5,
+      cell: c.cell,
+      shape: c.shape,
+      w: c.cw,
+      h: c.ch,
+      speed: 6,
+      depth: c.depth,
+    }));
+    // far layer: fainter and slower, never small (cells of 5 px, at least 28 wide), and always
+    // above the near clouds, so the two layers never overlap; left out when there is no room
+    const nearTop = Math.min(...this.clouds.map((c) => c.y));
     const rf = rand(7);
-    const nf = Math.max(3, Math.round(w / 360));
-    this.far = Array.from({ length: nf }, (_, i) => {
+    let nf = Math.max(3, Math.round(w / 360));
+    const far = Array.from({ length: nf }, () => {
       const cw = 28 + Math.floor(rf() * 12);
       const { shape, h: ch } = cloudShape(rf, cw);
-      return {
-        x: (i / nf) * w * 1.2 + rf() * 200,
-        y: h * (Math.max(0.04, this.band[0] - 0.28) + rf() * 0.3),
-        cell: 5,
-        shape,
-        w: cw,
-        h: ch,
-        speed: 1.4 + rf() * 0.8,
-        depth: 0,
-      };
+      return { cw, shape, ch, jit: rf(), jy: rf() };
     });
+    const farMax = Math.max(...far.map((c) => c.cw * 5));
+    const farH = Math.max(...far.map((c) => c.ch * 5));
+    const lo = 78;
+    const hi = nearTop - farH - 14;
+    this.farSpan = w + farMax * 2 + 120;
+    nf = Math.min(nf, Math.floor(this.farSpan / (farMax + 80)));
+    const gapF = this.farSpan / Math.max(1, nf);
+    this.farOff = farMax + 60;
+    this.far =
+      hi < lo
+        ? []
+        : far.slice(0, nf).map((c, i) => ({
+            x: i * gapF + c.jit * Math.max(0, gapF - c.cw * 5 - 80),
+            y: lo + c.jy * (hi - lo),
+            cell: 5,
+            shape: c.shape,
+            w: c.cw,
+            h: c.ch,
+            speed: 1.8,
+            depth: 0,
+          }));
   }
+
+  private nearSpan = 1;
+  private nearOff = 0;
+  private farSpan = 1;
+  private farOff = 0;
 
   /** Pointer position in -1..1, for a slight parallax on the clouds. */
   pointer: [number, number] = [0, 0];
@@ -211,16 +237,14 @@ export class Sky {
     lc.setTransform(dpr, 0, 0, dpr, 0, 0);
     lc.clearRect(0, 0, w, h);
     for (const c of this.far) {
-      const span = w + c.w * c.cell * 2;
-      const x = ((c.x + (reduced ? 0 : time * c.speed)) % span) - c.w * c.cell - this.px * 3;
+      const x = ((c.x + (reduced ? 0 : time * c.speed)) % this.farSpan) - this.farOff - this.px * 3;
       this.drawCloud(lc, c, Math.round(x), Math.round(c.y + sink * 0.3), cloudA * 0.4, alt);
     }
     if (alt < 0.6) this.drawPlanes(lc, reduced ? 30 : time, cloudA * (1 - alt));
+    const par = reduced ? 0 : 10;
     for (const c of this.clouds) {
-      const span = w + c.w * c.cell * 2;
-      const par = reduced ? 0 : (0.3 + c.depth) * 14;
-      const x = ((c.x + (reduced ? 0 : time * c.speed)) % span) - c.w * c.cell - this.px * par;
-      const y = c.y + sink * (0.5 + c.depth) - this.py * par * 0.5;
+      const x = ((c.x + (reduced ? 0 : time * c.speed)) % this.nearSpan) - this.nearOff - this.px * par;
+      const y = c.y + sink * 0.8 - this.py * par * 0.5;
       this.drawCloud(lc, c, Math.round(x), Math.round(y), cloudA * (0.6 + c.depth * 0.4), alt);
     }
     const area = this.cloudArea;

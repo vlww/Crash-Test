@@ -18,8 +18,9 @@ export interface SearchRequest {
   include: Uint8Array;
   smokes: Smoke[];
   library: LibraryRoute[];
-  /** for "ways": every route to try, with its site */
+  /** for "ways": every route to try, with its site, and the route you have now */
   routes?: (Route & { site: string })[];
+  current?: (Route & { site: string }) | null;
   seed: number;
 }
 
@@ -35,7 +36,7 @@ self.onmessage = (e: MessageEvent<SearchRequest>) => {
     return;
   }
   if (req.kind === "ways") {
-    const res = bestWays(searcher, map, req.routes ?? [], req.include);
+    const res = bestWays(searcher, map, req.routes ?? [], req.include, req.current ?? null);
     (self as unknown as Worker).postMessage({ id: req.id, ways: res });
     return;
   }
