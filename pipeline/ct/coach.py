@@ -162,7 +162,8 @@ def build_coach(mapname: str, rounds, sites, callouts, team_ids: list[str], out_
     for i, t in enumerate(TIMES):
         per = []
         for tid, d in data.items():
-            xs = [row["op"]["at"][i][1] for row in d["rounds"] if row["s"] == "d" and row.get("op") and row["op"]["at"][i] and row["op"]["at"][i][1] is not None]
+            ats = [row["op"]["at"][i] for row in d["rounds"] if row["s"] == "d" and row.get("op")]
+            xs = [a[1] for a in ats if a and a[1] is not None]
             if len(xs) >= 5:
                 per.append([tid, median(xs), len(xs)])
         league[str(int(t))] = per

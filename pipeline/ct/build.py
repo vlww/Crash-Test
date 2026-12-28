@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import json
 import time
-from collections import Counter
 
 import numpy as np
 
-from . import config, geo
-from .rounds import load_map_rounds, save_map_rounds
+from . import geo
+from .rounds import load_map_rounds
 
 
 def prepare_map(mapname: str, log=print) -> dict:
@@ -27,7 +25,7 @@ def prepare_map(mapname: str, log=print) -> dict:
     fr = np.array([geo.round_on_map_fraction(grid, m1d, r) for r in rounds])
     bad = fr < 0.9
     log(f"[{mapname}] on-map fraction: median {np.median(fr):.3f}; dropping {int(bad.sum())} rounds below 0.9")
-    rounds = [r for r, b in zip(rounds, bad) if not b]
+    rounds = [r for r, b in zip(rounds, bad, strict=True) if not b]
     # samples off the learned ground (e.g. a far-away staging area) become unknown
     dropped = 0
     for r in rounds:

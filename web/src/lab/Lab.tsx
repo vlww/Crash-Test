@@ -6,6 +6,7 @@ import { isBetter, tooThin } from "../engine/search";
 import { copy } from "../copy";
 import { Header } from "../ui/Header";
 import { FilterBody } from "../coach/FilterPanel";
+import { Loader, loadProblem, Problem } from "../ui/Problem";
 import { isPicked, NO_PICK } from "../coach/model";
 import { Icon, type IconName } from "../ui/Icon";
 import { Dropdown, keepInside, MapMenu, RouteMenu, TeamMenu, cap, type RouteChoice } from "../ui/Sentence";
@@ -479,8 +480,8 @@ export function Lab({ visible = true }: { visible?: boolean }) {
           {drawMode ? copy.tools.drawHint : copy.tools.smokeHint}
         </div>
       )}
-      {lab.loading && !map && <div className="loading">Loading</div>}
-      {lab.error && <div className="loading">{lab.error}</div>}
+      {lab.loading && !map && !lab.error && <Loader what={lab.mapName ? cap(lab.mapName) : "the map"} />}
+      {lab.error && <Problem {...loadProblem(lab.failure)} retry={() => lab.retry()} home={false} />}
     </div>
   );
 }

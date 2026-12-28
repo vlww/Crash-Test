@@ -6,6 +6,7 @@ import { drawAttacker, INK } from "../lab/stage";
 import { copy } from "../copy";
 import { Header } from "../ui/Header";
 import { IslandCanvas } from "../ui/IslandCanvas";
+import { loadProblem, Problem } from "../ui/Problem";
 import { SkyBackdrop } from "../ui/SkyBackdrop";
 import { Dropdown, MapMenu, TeamMenu, cap } from "../ui/Sentence";
 import { shortName } from "../ui/teams";
@@ -58,9 +59,10 @@ export function BlackBox() {
   const [sel, setSel] = useState<number>(0);
   const [hover, setHover] = useState<number>(-1);
   const [missing, setMissing] = useState(false);
+  const [fail, setFail] = useState<unknown>(null);
 
   useEffect(() => {
-    loadMapCached(mapName).then(setMap);
+    loadMapCached(mapName).then(setMap, setFail);
     fetch(`${DATA_ROOT}/${mapName}/blackbox/index.json`)
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((ix: BBIndex) => {
@@ -214,6 +216,7 @@ export function BlackBox() {
 
   return (
     <div className="page fixed">
+      {fail ? <Problem {...loadProblem(fail)} retry={() => window.location.reload()} /> : null}
       <SkyBackdrop altitude={0.55} cloudsLeftOf={0.6} />
       <Header page="blackbox" />
       <main className="split">

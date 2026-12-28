@@ -30,4 +30,6 @@ export default defineConfig({
   plugins: [react(), localData()],
   server: { port: 5199, strictPort: true },
   worker: { format: "es" },
+  // the report chunk (PDF library and fonts) is over 1 MB, but it loads only when someone asks for a report
+  build: { chunkSizeWarningLimit: 1200 },
 });

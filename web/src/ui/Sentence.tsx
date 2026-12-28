@@ -34,7 +34,7 @@ export function Dropdown({ label, value, children, size }: { label: string; valu
   }, [open]);
   return (
     <span className={`dd dd-${size}`} ref={box}>
-      <button className="dd-btn" aria-haspopup="dialog" aria-expanded={open} aria-label={label} onClick={() => setOpen(!open)}>
+      <button className="dd-btn" aria-haspopup="dialog" aria-expanded={open} aria-label={typeof value === "string" ? `${label}: ${value}` : label} onClick={() => setOpen(!open)}>
         <span className="dd-val">{value}</span>
         <Icon name="chevron" size={size === "big" ? 22 : 16} />
       </button>

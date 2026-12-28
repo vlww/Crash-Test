@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Lab } from "./lab/Lab";
 import type { Page } from "./ui/Header";
 import { isDemo, runDemo } from "./demo";
+import { ErrorBoundary, Loader } from "./ui/Problem";
 
 const How = lazy(() => import("./pages/How").then((m) => ({ default: m.How })));
 const Scout = lazy(() => import("./pages/Scout").then((m) => ({ default: m.Scout })));
@@ -27,7 +28,8 @@ export function App() {
     document.title = { lab: "Crash Test", blackbox: "Black Box | Crash Test", scout: "Scout | Crash Test", how: "How It Works | Crash Test" }[page];
   }, [page]);
   return (
-    <Suspense fallback={<div className="loading">Loading…</div>}>
+    <ErrorBoundary>
+    <Suspense fallback={<Loader what="the page" />}>
       {/* the Lab stays mounted so its state survives a trip to another page */}
       <div style={{ display: page === "lab" ? "contents" : "none" }}>
         <Lab visible={page === "lab"} />
@@ -37,5 +39,6 @@ export function App() {
       {page === "blackbox" && <BlackBox />}
       {caption && <div className="demo-caption" role="status">{caption}</div>}
     </Suspense>
+    </ErrorBoundary>
   );
 }

@@ -9,8 +9,6 @@ from __future__ import annotations
 import math
 from collections import Counter, defaultdict
 
-import numpy as np
-
 from . import tracks
 
 CATEGORY = {

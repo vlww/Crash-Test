@@ -39,11 +39,11 @@ const SETS = {
     ["scout-operator", async (p) => {
       await p.keyboard.press("Escape");
       await p.mouse.click(5, 300);
-      if (await p.$("[role=tab]")) await p.click("[role=tab] >> nth=1");
+      if (await p.$(".view-btn")) await p.click(".view-btn >> nth=1");
       else await p.click("text=Operator");
       await p.waitForTimeout(1200);
     }],
-    ["scout-watch", async (p) => { await p.click("[role=tab] >> nth=2"); await p.waitForTimeout(5000); }],
+    ["scout-watch", async (p) => { await p.click(".view-btn >> nth=2"); await p.waitForTimeout(5000); }],
     ["lab-filters", async (p) => {
       await p.goto(base + "/#/lab");
       await p.waitForTimeout(2500);
@@ -61,6 +61,36 @@ const SETS = {
       await p.click("text=Beat this setup");
       await p.waitForFunction(() => window.__lab.search.phase === "done", null, { timeout: 120000 });
       await p.waitForTimeout(3500);
+    }],
+  ],
+  part3: [
+    ["lab-result-contrast", async (p) => {
+      await p.goto(base + "/#/lab");
+      await p.waitForTimeout(2500);
+      await p.evaluate(() => window.__lab.launch());
+      await p.waitForFunction(() => window.__lab.playback.mode === "done", null, { timeout: 60000 });
+      await p.waitForTimeout(700);
+    }],
+    ["scout-contrast", async (p) => { await p.goto(base + "/#/scout"); await p.waitForTimeout(3500); }],
+    ["how-proof-contrast", async (p) => {
+      await p.goto(base + "/#/how");
+      await p.waitForTimeout(3000);
+      await p.evaluate(() => {
+        const dot = document.querySelectorAll(".how2-dots button")[9];
+        if (dot) dot.click();
+        else {
+          const el = document.querySelector(".how2-scroll");
+          el?.scrollTo(0, el.clientHeight * 9);
+        }
+      });
+      await p.waitForTimeout(2000);
+    }],
+    ["no-data", async (p) => {
+      await p.route("**/data/**", (r) => r.fulfill({ status: 404, body: "" }));
+      await p.goto(base + "/#/scout");
+      await p.goto(base + "/#/lab");
+      await p.reload();
+      await p.waitForTimeout(3000);
     }],
   ],
 };

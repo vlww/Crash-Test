@@ -4,12 +4,10 @@ from __future__ import annotations
 
 import heapq
 import math
-from collections import Counter, defaultdict
 
 import numpy as np
 
-from . import config
-from .geo import FINE, Grid
+from .geo import Grid
 
 SQ2 = math.sqrt(2.0)
 
@@ -268,5 +266,5 @@ def route_from_path(walk: Walk, path: np.ndarray, tol: float = 140.0, speed: flo
     holds[0] = 0.0
     return {
         "leave": round(leave * 2) / 2,
-        "points": [{"x": round(float(x), 1), "y": round(float(y), 1), "hold": float(h)} for (x, y), h in zip(wps, holds)],
+        "points": [{"x": round(float(x), 1), "y": round(float(y), 1), "hold": float(h)} for (x, y), h in zip(wps, holds, strict=True)],
     }

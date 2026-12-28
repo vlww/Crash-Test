@@ -197,9 +197,27 @@ export class LabStore {
     for (const fn of this.listeners) fn();
   }
 
+  /** what failed to load, and what was asked for, so it can be retried */
+  failure: unknown = null;
+  private want = { map: "haven", team: "96", preset: 0 };
+
+  retry() {
+    this.map = null;
+    this.open(this.want.map, this.want.team, this.want.preset);
+  }
+
+  private fail(e: unknown) {
+    this.failure = e;
+    this.error = e instanceof Error ? e.message : String(e);
+    this.loading = false;
+    this.emit();
+  }
+
   async open(mapName: string, teamId: string, presetIndex = 0) {
+    this.want = { map: mapName, team: teamId, preset: presetIndex };
     this.loading = true;
     this.error = null;
+    this.failure = null;
     this.emit();
     try {
       if (mapName !== this.mapName || !this.map) {
@@ -217,16 +235,23 @@ export class LabStore {
       this.loading = false;
       this.emit();
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
-      this.loading = false;
-      this.emit();
+      this.fail(e);
     }
   }
 
   async setMap(mapName: string) {
     if (mapName === this.mapName) return;
+    this.want = { map: mapName, team: this.teamId, preset: 0 };
     this.loading = true;
     this.emit();
+    try {
+      await this.setMapInner(mapName);
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+
+  private async setMapInner(mapName: string) {
     this.map = await loadMap(mapName);
     this.map.presets = this.map.presets.map((p) => ({ ...p, ...straighten(p) }));
     this.walker = new Walker(this.map);
@@ -248,6 +273,15 @@ export class LabStore {
 
   /** Open a map + opponent with a filter, from Scout or Black Box. */
   async send(opts: { map: string; team: string; filters?: Partial<Filters>; route?: Route; launch?: boolean }) {
+    this.want = { map: opts.map, team: opts.team, preset: 0 };
+    try {
+      await this.sendInner(opts);
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+
+  private async sendInner(opts: { map: string; team: string; filters?: Partial<Filters>; route?: Route; launch?: boolean }) {
     this.filters = { pick: NO_PICK, subset: null, before: null, ...opts.filters };
     this.traps = [];
     this.setup = null;
@@ -290,9 +324,18 @@ export class LabStore {
 
   async setTeam(teamId: string) {
     if (!this.map) return;
+    this.want = { map: this.mapName, team: teamId, preset: 0 };
     this.loading = true;
     this.emit();
-    this.team = await loadTeam(this.map, teamId);
+    try {
+      await this.setTeamInner(teamId);
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+
+  private async setTeamInner(teamId: string) {
+    this.team = await loadTeam(this.map!, teamId);
     this.teamId = teamId;
     this.coach = await loadCoach(this.mapName, teamId);
     this.traps = [];

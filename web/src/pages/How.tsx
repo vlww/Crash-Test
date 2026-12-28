@@ -13,6 +13,7 @@ import { straighten } from "../lab/store";
 import { copy } from "../copy";
 import { Header } from "../ui/Header";
 import { WheelSteps, wheelDelta } from "../ui/stepper";
+import { Loader, loadProblem, Problem } from "../ui/Problem";
 
 const STEPS = 11;
 const clamp = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x));
@@ -38,6 +39,7 @@ export function How() {
   const progress = useRef(0);
 
   // load everything the story needs: Haven, G2's rounds, the kill lines and the test results
+  const [fail, setFail] = useState<unknown>(null);
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -95,7 +97,7 @@ export function How() {
           best,
           proof,
         });
-    })();
+    })().catch((e) => alive && setFail(e));
     return () => {
       alive = false;
     };
@@ -334,7 +336,7 @@ export function How() {
           for (let k = 1; k < pts.length; k++) total += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
           const win = i === scene.best;
           const stop = win ? total : total * Math.max(0.05, s.share);
-          let d = Math.min(stop, total * u);
+          const d = Math.min(stop, total * u);
           ctx.strokeStyle = win ? GOLD : `rgba(30, 70, 160, ${0.4 * fade})`;
           ctx.lineWidth = win ? 5 : 1.5;
           ctx.globalAlpha = win ? winFade : 1;
@@ -372,8 +374,6 @@ export function How() {
             ctx.fill();
             ctx.globalAlpha = 1;
           }
-          void d;
-          d = 0;
         });
       }
     };
@@ -388,6 +388,8 @@ export function How() {
   const text = (i: number) => (i === 9 && proof ? copy.how.proofLine(Math.round(proof.from * 100), Math.round(proof.to * 100)) : copy.how.steps[i] || copy.how.title);
   return (
     <div className="how2" ref={root}>
+      {fail ? <Problem {...loadProblem(fail)} retry={() => window.location.reload()} /> : null}
+      {!scene && !fail && <Loader what="the story" />}
       <canvas ref={canvas} className="how2-canvas" aria-hidden="true" />
       <Header page="how" />
       <div className={`how2-titlebox${step === 0 ? " on" : ""}`} aria-hidden={step !== 0} inert={step !== 0}>

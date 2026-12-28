@@ -8,7 +8,6 @@ Two aligned grids:
 from __future__ import annotations
 
 import json
-from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -148,7 +147,7 @@ def outline(grid: Grid, fine: np.ndarray, sigma: float = 1.0, tol: float = 0.45)
         area = 0.5 * np.sum(xs[:-1] * ys[1:] - xs[1:] * ys[:-1])
         if abs(area) < (FINE * FINE) * 6:
             continue
-        rings.append([[round(float(x), 1), round(float(y), 1)] for x, y in zip(xs, ys)])
+        rings.append([[round(float(x), 1), round(float(y), 1)] for x, y in zip(xs, ys, strict=True)])
     return rings
 
 

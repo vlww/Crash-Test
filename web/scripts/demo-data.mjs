@@ -30,7 +30,7 @@ for (const map of ["haven", "lotus", "pearl"]) {
   write(`${map}/map.json`, JSON.stringify(mj));
   write(`${map}/vis.bin`, read(`${map}/vis.bin`));
   for (const t of keep)
-    for (const ext of ["json", "bin", "scout.json"]) {
+    for (const ext of ["json", "bin", "scout.json", "coach.json"]) {
       const rel = `${map}/teams/${t}.${ext}`;
       if (fs.existsSync(path.join(src, rel))) write(rel, read(rel));
     }

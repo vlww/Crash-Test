@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import json
+from compression import zstd
 from pathlib import Path
 
 import numpy as np
 import pytest
-from compression import zstd
 
 from ct.extract import extract_series, load_games_meta
 

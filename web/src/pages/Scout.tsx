@@ -9,6 +9,7 @@ import { copy } from "../copy";
 import { Header } from "../ui/Header";
 import { Icon } from "../ui/Icon";
 import { IslandCanvas } from "../ui/IslandCanvas";
+import { loadProblem, Problem } from "../ui/Problem";
 import { SkyBackdrop } from "../ui/SkyBackdrop";
 import { Dropdown, keepInside, MapMenu, TeamMenu, cap } from "../ui/Sentence";
 import { shortName } from "../ui/teams";
@@ -143,6 +144,7 @@ export function Scout() {
   const [replayOff, setReplayOff] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const [fail, setFail] = useState<unknown>(null);
   const clock = useRef<{ from: number; at: number; t: number }>({ from: 0, at: 0, t: 0 });
   const clockEl = useRef<HTMLSpanElement>(null);
   const scrubEl = useRef<HTMLInputElement>(null);
@@ -156,7 +158,7 @@ export function Scout() {
     loadMapCached(mapName).then((m) => {
       setMap(m);
       if (teamId !== "all" && !m.teams.find((t) => t.id === teamId)) setTeamId(m.teams[0].id);
-    });
+    }, setFail);
   }, [mapName]);
   useEffect(() => {
     setCasts(null);
@@ -505,9 +507,9 @@ export function Scout() {
 
   const viewTabs = !every && (
     <div className="scout-bar">
-      <div className="seg2 seg3" role="tablist" aria-label="View">
+      <div className="seg2 seg3" role="group" aria-label="View">
         {(["habits", "op", "watch"] as ViewName[]).map((k) => (
-          <button key={k} role="tab" aria-selected={view === k} aria-pressed={view === k} onClick={() => setView(k)}>
+          <button key={k} className="view-btn" aria-pressed={view === k} onClick={() => setView(k)}>
             {copy.coach.views[k]}
           </button>
         ))}
@@ -651,6 +653,7 @@ export function Scout() {
 
   return (
     <div className="page fixed">
+      {fail ? <Problem {...loadProblem(fail)} retry={() => window.location.reload()} /> : null}
       <SkyBackdrop altitude={0.3} cloudsLeftOf={0.6} />
       <Header page="scout" />
       <main className="split">

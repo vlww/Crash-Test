@@ -149,7 +149,8 @@ export async function buildScoutReport(input: ScoutInput): Promise<{ bytes: Uint
     const c = map.callouts.find((q) => q.name === name);
     if (!c) continue;
     const [fx, fy] = onFloor(map, c.x, c.y) ?? [c.x, c.y];
-    let [x, yy] = P(fx, fy);
+    const [x0, yy] = P(fx, fy);
+    let x = x0;
     const r = 4 + Math.sqrt(n / opMax) * 7;
     // on a site, sit beside the letter instead of under it
     if (c.region === "Site") x += 14 + r;

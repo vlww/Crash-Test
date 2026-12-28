@@ -1,5 +1,5 @@
 :root {
-  --sky: #2e9bff;
+  --sky: #2270d8;
   --sky-light: #96d6ff;
   --ink: #0b1f4d;
   --ink-soft: rgba(11, 31, 77, 0.7);
@@ -111,7 +111,7 @@ input {
   gap: 4px;
 }
 .nav a {
-  color: var(--white-soft);
+  color: var(--white);
   text-decoration: none;
   padding: 7px 12px;
   border-radius: 999px;
@@ -2706,7 +2706,7 @@ a.btn:focus {
   flex: none;
   font-size: 12px;
   font-weight: 700;
-  color: rgba(11, 31, 75, 0.6);
+  color: rgba(11, 31, 75, 0.75);
 }
 .fchip {
   border: none;
@@ -2721,7 +2721,7 @@ a.btn:focus {
 }
 .fchip small {
   font-size: 11px;
-  opacity: 0.6;
+  opacity: 0.8;
   margin-left: 2px;
 }
 .fchip:hover {
@@ -3032,4 +3032,134 @@ a.btn:focus {
 }
 .scout-foot .legend-line {
   text-wrap: pretty;
+}
+/* never a blank screen: problems and slow loads say what's going on */
+.problem {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: linear-gradient(#2e9bff, #96d6ff);
+}
+.problem-box {
+  max-width: 520px;
+  background: var(--panel, #fffdf8);
+  color: var(--ink, #0b1f4b);
+  border-radius: 20px;
+  padding: 28px 30px;
+  box-shadow: 0 10px 30px rgba(8, 25, 70, 0.22);
+}
+.problem-box h1 {
+  margin: 0 0 10px;
+  font-size: 26px;
+  line-height: 1.1;
+}
+.problem-box p {
+  margin: 0 0 18px;
+  font-size: 16px;
+  line-height: 1.45;
+}
+.problem-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.problem .btn.quiet {
+  color: var(--ink, #0b1f4b);
+  box-shadow: inset 0 0 0 1.5px rgba(11, 31, 75, 0.3);
+}
+.loader {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-auto-flow: column;
+  align-content: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--white, #fff);
+  font-size: 18px;
+  font-weight: 700;
+  pointer-events: none;
+}
+.loader-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--white, #fff);
+  animation: loader-pulse 1s ease-in-out infinite alternate;
+}
+@keyframes loader-pulse {
+  from {
+    opacity: 0.25;
+    transform: scale(0.7);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loader-dot {
+    animation: none;
+  }
+}
+/* ===== contrast on the real sky (measured with scripts/contrast.mjs) =====
+   the sky is light near the bottom, so the text column gets a soft dark band behind it, rows and
+   chips get a navy tint instead of a white one, and secondary text is nearly white */
+:root {
+  --white-soft: rgba(255, 255, 255, 0.92);
+  --row: rgba(8, 24, 66, 0.32);
+  --row-hover: rgba(8, 24, 66, 0.46);
+}
+.lab-side::before,
+.split-side::before {
+  content: "";
+  position: absolute;
+  top: -100vh;
+  bottom: -100vh;
+  left: -90px;
+  right: -100vw;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(to right, rgba(8, 24, 66, 0), rgba(8, 24, 66, 0.4) 90px);
+}
+.split-side {
+  position: relative;
+}
+.habit,
+.way,
+.op-where button,
+.watch-list button,
+.places button,
+.bb-round {
+  background: var(--row);
+}
+.way:hover,
+.op-where button:hover,
+.watch-list button:hover {
+  background: var(--row-hover);
+}
+.chip2,
+.fp-btn {
+  background: rgba(8, 24, 66, 0.5);
+}
+.map-note {
+  background: rgba(8, 24, 66, 0.6);
+  padding: 6px 12px;
+  border-radius: 999px;
+}
+.proof {
+  background: rgba(8, 24, 66, 0.6);
+  padding: 18px 20px;
+  border-radius: 16px;
+}
+.w-why.broke {
+  color: #ffd27a;
+}
+.fp-note {
+  margin: 0;
+  font-size: 12px;
+  color: rgba(11, 31, 75, 0.75);
 }

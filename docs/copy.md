@@ -46,12 +46,10 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | launchAgain | Launch again |
 | start | You start here |
 | goal | Plant the bomb here |
-| flying | {left} of {total} rounds |
 | usuallySpots | {team} usually spots you at {place}. |
 | rarelySpots | {team} rarely spots you on this route. |
 | tooLate | Most rounds are over before you get going. |
 | tooLateLine | Leave earlier or wait less, then launch again. |
-| secsIn | NaN s in |
 | tooShort | This route is too short to test. |
 | tooShortLine | Drag the end further from the start. |
 | strip | Where they spot you |
@@ -63,9 +61,6 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | trying | Trying {n} routes |
 | fewer | {n} left |
 | found | Found a better way |
-| twice | You get twice as far. |
-| further | You get {times} as far. |
-| furtherPct | You get {to}% of the way instead of {from}%. |
 | noBetter | Your plan is already strong. |
 | noBetterLine | Nothing we tried beat it on {team}'s latest {n} rounds. |
 | thin | Too few rounds to test a better plan. |
@@ -74,16 +69,17 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | bestWay | Find the best way in |
 | bestWayValue | every route |
 | waysRunning | Trying {n} real routes |
-| waysTitle | The best ways in against {team} |
+| waysTitle | The best ways into {map} |
 | wayGets | gets |
-| waysNote | {routes} real pro routes against their {rounds} rounds. Each row is the strongest route through that place; click a row to load it. |
-| waysSame | The order is about the same against every team, so this shows what works on {map}. |
+| waysNote | Best of {routes} pro routes, picked on {team}'s older rounds, scored on their newest {n}. |
+| yours | yours {pct}% |
+| waysThinShort | too few rounds |
+| waysUnseen | Against {team}'s newest {n} rounds, which the pick never used |
 | report | Get report |
-| recentNote | Tested on {team}'s {n} most recent rounds, which the search didn't use. |
-| keepNew | Keep this route |
-| backToMine | Back to mine |
+| setupLine | Against their {label}, {k} of {n} rounds, as an area. |
+| setupRemove | Remove |
+| beatLine | Around their {label} ({k} of {n} rounds), on {team}'s newest {t} rounds, which the search never used. |
 | usuallyHere | Usually spotted here |
-| watchRound | Watch this round |
 
 ## Black Box
 
@@ -113,23 +109,13 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | pctOf | {pct}% of {n} rounds |
 | agentRounds | {k} of {n} {agent} rounds |
 | leagueNote | {rounds} defense rounds from {games} games. Bars: how often each agent puts it there. |
-| utility | Utility |
-| operator | Operator |
 | more | More |
-| attackSide | On attack |
 | rounds | {k} of {n} rounds |
-| league | League {pct}% |
-| small | Small sample |
 | smallTeam | Small sample: {n} rounds |
 | newest | {k} of their last {n} rounds |
 | sites | Sites left empty 20 s in |
-| opShare | They had the Operator in {k} of {n} rounds (NaN%). |
-| opLeague | Every team on this map: {pct}%. |
-| opWhere | Where the Operator stood, {t} s in |
-| squares | Squares: where the player stood when they used it, darker where it happened more. |
-| try | Try it in the Lab |
+| squares | Squares: where the player stood, darker where it happened more. |
 | ults | GRID doesn't record the ultimates of Astra, Jett, Neon, Phoenix and Reyna. |
-| castFrom | Marks show where the player stood, not where it landed. |
 
 ## How it works
 
@@ -151,7 +137,9 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | intro | Crash Test rehearses VALORANT attacks against rounds pro teams really played. |
 | proofSmall | {rounds} rounds from {teams} teams, newer than any the search used. Smokes are modeled. |
 | try | Try it in the Lab |
-| scroll | Scroll |
+| next | Next step |
+| stepsLabel | Story steps |
+| stepLabel | Step {n} of {of} |
 
 ## Lab toolbar
 
@@ -163,13 +151,80 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | team | Teammates |
 | filters | Filters |
 | leave | Leave |
-| recent | Last 6 months |
-| operator | Operator rounds |
-| operatorHint | Rounds where they had the Operator, the long-range sniper rifle |
-| smokeNote | Recorded players never saw this smoke. |
 | smokeHint | Click the map to place a smoke |
 | drawHint | Drag from your start to a site |
 | addTeammate | Add a teammate |
+
+## filters
+
+| Key | Text |
+|---|---|
+| button | Filters |
+| all | {n} rounds |
+| left | {k} of {n} rounds |
+| few | Few rounds: treat these as hints. |
+| clear | Clear |
+| when | When |
+| recent | Last 6 months |
+| players | Players |
+| agents | Agents |
+| comp | Line-up |
+| patch | Patch |
+| weapon | Weapon |
+| ability | Ability |
+| only | Only {label} |
+
+## coach
+
+| Key | Text |
+|---|---|
+| views.habits | Habits |
+| views.op | Operator |
+| views.watch | Watch |
+| defend | defend |
+| attack | attack |
+| beat | Beat this setup |
+| opHead | Operator in {k} of {n} rounds |
+| opSub | {pct}% of their rounds; every team {league}%. |
+| odin | Odin in {k} of {n} rounds. |
+| holders | Who holds it |
+| changed | Changed hands mid-round in {k} of {n}. |
+| where | Where it stands |
+| whereRow | {k} of {n} |
+| secIn | {t} s in |
+| forward | How far forward |
+| forwardLine | Holds back more than NaN of NaN teams, 15 s in. |
+| back | Holds back |
+| up | Plays forward |
+| noOp | They rarely had the Operator in these rounds. |
+| opMapNote | Where their Operator stood {t} s in. Pick a time on the right. |
+| noHabits | No habit shows up in enough of these rounds. |
+| noData | No details for this team on this map. |
+| watchHead | {n} rounds to watch |
+| watchSaved | {min} min of play instead of {hours} of {games} matches. |
+| watchRow | Round {n}, map {num} vs {opp} · {clock} |
+| noWatch | No habit is strong enough to pick rounds for. |
+| replayOff | No replay: their opponent's file isn't on this site. |
+| play | Play |
+| pause | Pause |
+| report | Get report |
+
+## problem
+
+| Key | Text |
+|---|---|
+| retry | Try again |
+| home | Back to the Lab |
+| loading | Loading {what} |
+| slow | Still loading {what}. The connection seems slow. |
+| missingTitle | No match data here yet |
+| missingLine | This copy of Crash Test has no processed data for this. Build it with the pipeline (see Run it in the README), or open a team from the menus. |
+| networkTitle | Couldn't reach the match data |
+| networkLine | Check your connection and try again. |
+| errorTitle | Something broke on this page |
+| errorLine | Reloading usually fixes it. Your plan in the Lab isn't saved, so it starts fresh. |
+| browserTitle | This browser is too old for Crash Test |
+| browserLine | It needs {what}. Any recent Chrome, Edge, Firefox or Safari works. |
 
 ## Dropdowns
 
@@ -178,11 +233,4 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | label | Change map or team |
 | search | Search teams |
 | rounds | {n} rounds |
-| more | More teams |
 | none | No team by that name |
-
-## Units
-
-| Key | Text |
-|---|---|
-| seconds | {s} seconds |

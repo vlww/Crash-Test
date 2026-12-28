@@ -134,6 +134,7 @@ export function FilterBody({ coach, side, pick, onChange, left, extra }: { coach
         <span className="fp-k">{copy.filters.ability}</span>
         {chips("abilities", opts.abilities, abilityLabel, 8)}
       </div>
+      <p className="fp-note">{copy.scout.ults}</p>
     </>
   );
 }

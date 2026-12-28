@@ -53,9 +53,9 @@ const states = [
   ["scout-menu-map", async (p) => { await p.click(".split-side .dd-btn >> nth=2"); await p.waitForTimeout(400); }, async (p) => { await p.keyboard.press("Escape"); await p.mouse.click(5, 300); await p.waitForTimeout(200); }],
   ["scout-filters", async (p) => { await p.click(".fp-btn"); await p.waitForTimeout(400); }, async (p) => { await p.keyboard.press("Escape"); await p.mouse.click(5, 300); await p.waitForTimeout(200); }],
   ["scout-more", async (p) => { if (await p.$(".more .chip2")) { await p.click(".more .chip2"); await p.waitForTimeout(400); } }, async (p) => { if (await p.$(".more-panel")) await p.click(".more .chip2"); await p.waitForTimeout(200); }],
-  ["scout-op", async (p) => { await p.click("[role=tab] >> nth=1"); await p.waitForTimeout(800); }],
-  ["scout-watch", async (p) => { await p.click("[role=tab] >> nth=2"); await p.waitForTimeout(2500); }],
-  ["scout-attack", async (p) => { await p.click(".split-side .dd-btn >> nth=1"); await p.waitForTimeout(300); await p.click(".dd-menu li >> nth=1"); await p.click("[role=tab] >> nth=0"); await p.waitForTimeout(1200); }],
+  ["scout-op", async (p) => { await p.click(".view-btn >> nth=1"); await p.waitForTimeout(800); }],
+  ["scout-watch", async (p) => { await p.click(".view-btn >> nth=2"); await p.waitForTimeout(2500); }],
+  ["scout-attack", async (p) => { await p.click(".split-side .dd-btn >> nth=1"); await p.waitForTimeout(300); await p.click(".dd-menu li >> nth=1"); await p.click(".view-btn >> nth=0"); await p.waitForTimeout(1200); }],
   ["scout-every", async (p) => { await p.click(".split-side .dd-btn >> nth=0"); await p.waitForTimeout(300); await p.click("text=Every team"); await p.waitForTimeout(1200); }],
   ["lab-beat", async (p) => {
     await p.goto(base + "/#/lab");

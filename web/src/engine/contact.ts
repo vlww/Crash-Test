@@ -16,9 +16,6 @@ import type { MapData, RoundResult, Smoke, TeamData, TrapZone } from "./types";
  * it went up is spotted too (defender -1, `trap` set). Smokes don't hide you from a trap.
  */
 
-export function visBit(map: MapData, a: number, b: number): boolean {
-  return ((map.vis[a * map.words + (b >> 5)] >>> (b & 31)) & 1) === 1;
-}
 
 /** Attacker cell per step for a timed route. */
 export function attackerCells(map: MapData, pos: Float32Array, steps: number): Int16Array {

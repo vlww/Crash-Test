@@ -15,7 +15,7 @@ from collections import Counter
 from concurrent.futures import ProcessPoolExecutor, as_completed
 
 from ct import config
-from ct.extract import cache_path, extract_series, load_games_meta, load_series_index, read_cache, write_cache
+from ct.extract import extract_series, load_games_meta, read_cache, write_cache
 
 
 def _extract_one(sid: str, force: bool) -> tuple[str, dict, float]:

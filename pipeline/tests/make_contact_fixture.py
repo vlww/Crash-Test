@@ -73,7 +73,7 @@ def build(seed: int = 3) -> dict:
             x0, y0 = grid["x0"] + rng.uniform(0, span_x), grid["y0"] + rng.uniform(0, span_y)
             ang = rng.uniform(0, 2 * np.pi)
             pts = []
-            for k in range(steps):
+            for _k in range(steps):
                 ang += rng.normal(0, 0.15)
                 x0 = float(np.clip(x0 + np.cos(ang) * 135, grid["x0"] - 100, grid["x0"] + span_x + 100))
                 y0 = float(np.clip(y0 + np.sin(ang) * 135, grid["y0"] - 100, grid["y0"] + span_y + 100))
@@ -83,7 +83,9 @@ def build(seed: int = 3) -> dict:
         if c % 3 == 1:
             for _s in range(int(rng.integers(1, 3))):
                 t0 = float(rng.uniform(0, 15))
-                smokes.append({"id": f"s{_s}", "x": grid["x0"] + float(rng.uniform(0, span_x)), "y": grid["y0"] + float(rng.uniform(0, span_y)), "r": 420.0, "t0": t0, "t1": t0 + 15})
+                sx = grid["x0"] + float(rng.uniform(0, span_x))
+                sy = grid["y0"] + float(rng.uniform(0, span_y))
+                smokes.append({"id": f"s{_s}", "x": sx, "y": sy, "r": 420.0, "t0": t0, "t1": t0 + 15})
         route_ends = [(len(rt) - 1) * contact.STEP for rt in routes]
         expected = []
         rts = [np.asarray(rt, dtype=np.float32) for rt in routes]

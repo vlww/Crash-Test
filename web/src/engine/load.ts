@@ -41,24 +41,43 @@ export function decodeMap(j: MapJson, visBuf: ArrayBuffer): MapData {
 
 const mapCache = new Map<string, Promise<MapData>>();
 
-/** loadMap, fetched once per map. */
+/** Why the data didn't load: not built (or not on this site), or the connection failed. */
+export class DataError extends Error {
+  constructor(
+    public kind: "missing" | "network",
+    what: string,
+  ) {
+    super(`${kind === "missing" ? "missing" : "couldn't fetch"} ${what}`);
+  }
+}
+
+/** fetch with the two ways data can fail told apart; a page served instead of a file counts as missing. */
+async function get(url: string): Promise<Response> {
+  let r: Response;
+  try {
+    r = await fetch(url);
+  } catch {
+    throw new DataError("network", url);
+  }
+  if (!r.ok || (r.headers.get("content-type") ?? "").includes("text/html")) throw new DataError("missing", url);
+  return r;
+}
+export const getJson = <T,>(url: string) => get(url).then((r) => r.json() as Promise<T>);
+export const getBytes = (url: string) => get(url).then((r) => r.arrayBuffer());
+
+/** loadMap, fetched once per map (a failed load is forgotten, so it can be retried). */
 export function loadMapCached(name: string): Promise<MapData> {
   let p = mapCache.get(name);
   if (!p) {
     p = loadMap(name);
     mapCache.set(name, p);
+    p.catch(() => mapCache.delete(name));
   }
   return p;
 }
 
 export async function loadMap(name: string, root = DATA_ROOT): Promise<MapData> {
-  const [j, v] = await Promise.all([
-    fetch(`${root}/${name}/map.json`).then((r) => {
-      if (!r.ok) throw new Error(`map ${name}: ${r.status}`);
-      return r.json() as Promise<MapJson>;
-    }),
-    fetch(`${root}/${name}/vis.bin`).then((r) => r.arrayBuffer()),
-  ]);
+  const [j, v] = await Promise.all([getJson<MapJson>(`${root}/${name}/map.json`), getBytes(`${root}/${name}/vis.bin`)]);
   return decodeMap(j, v);
 }
 
@@ -163,9 +182,6 @@ export function cellAt(map: MapData, x: number, y: number, cell = map.grid.cell,
 }
 
 export async function loadTeam(map: MapData, teamId: string, root = DATA_ROOT): Promise<TeamData> {
-  const [meta, buf] = await Promise.all([
-    fetch(`${root}/${map.map}/teams/${teamId}.json`).then((r) => r.json()),
-    fetch(`${root}/${map.map}/teams/${teamId}.bin`).then((r) => r.arrayBuffer()),
-  ]);
+  const [meta, buf] = await Promise.all([getJson<{ team: string; rounds: TeamData["rounds"] }>(`${root}/${map.map}/teams/${teamId}.json`), getBytes(`${root}/${map.map}/teams/${teamId}.bin`)]);
   return decodeTeam(map, meta, buf);
 }

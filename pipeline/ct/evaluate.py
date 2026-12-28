@@ -113,7 +113,7 @@ def calibration(W, n_ref, moments, bins=(0, .2, .4, .6, .8, 1.0001)):
     fought = np.array([m[2] for m in moments])
     died = np.array([m[3] for m in moments])
     rows = []
-    for lo, hi in zip(bins[:-1], bins[1:]):
+    for lo, hi in zip(bins[:-1], bins[1:], strict=True):
         sel = (risk >= lo) & (risk < hi)
         if sel.sum():
             rows.append({"lo": lo, "hi": min(hi, 1.0), "n": int(sel.sum()),
@@ -220,7 +220,6 @@ def evaluate_maps(maps, log=print):
             res["killLines"] = [[round(ks[i][3]), round(ks[i][4]), round(ks[i][5]), round(ks[i][6])] for i in idx]
             res["grid"] = {"x0": grid.x0, "y0": grid.y0}
         out["maps"][m] = res
-    total = {"series": 0}
     out["built"] = time.strftime("%Y-%m-%d")
     path = config.BUILD_DIR / "how.json"
     path.write_text(json.dumps(out, separators=(",", ":")))

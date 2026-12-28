@@ -1,0 +1,177 @@
+// Every published number, reproduced and checked.
+//
+//   npm run numbers          re-runs every test that produces a number (about 25 minutes on a
+//                            14-core laptop), then writes docs/numbers.md and checks the docs
+//   npm run numbers:check    only writes docs/numbers.md from the last run and checks the docs
+//
+// The check fails if README.md, docs/methodology.md or docs/submission/devpost.md quote a number
+// that the tests no longer produce. The app reads its numbers from the same files at run time.
+import { execSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+
+const root = path.resolve(import.meta.dirname, "..", "..");
+const build = path.join(root, "data", "build");
+const web = path.join(root, "web");
+const run = process.argv.includes("--run");
+
+if (run) {
+  const steps = [
+    ["sightline tests", "uv run python run.py evaluate --maps haven,lotus,pearl", path.join(root, "pipeline")],
+    ["Black Box replays", "npm run task:blackbox", web],
+    ["Improve this attack", "npm run task:search", web],
+    ["Find the best way in", "npm run task:ways", web],
+    ["where they spot you", "npm run task:score", web],
+    ["coach numbers", "npm run task:coach", web],
+  ];
+  for (const [name, cmd, cwd] of steps) {
+    const t = Date.now();
+    console.log(`running ${name}: ${cmd}`);
+    execSync(cmd, { cwd, stdio: ["ignore", "ignore", "inherit"] });
+    console.log(`  done in ${Math.round((Date.now() - t) / 1000)} s`);
+  }
+}
+
+const read = (f) => {
+  const p = path.join(build, f);
+  if (!fs.existsSync(p)) {
+    console.error(`missing ${p}: run "npm run numbers" first (it needs the data built, see the README)`);
+    process.exit(1);
+  }
+  return JSON.parse(fs.readFileSync(p, "utf8"));
+};
+const how = read("how.json");
+const se = read("search-eval.json");
+const ways = read("ways-eval.json");
+const score = read("score-eval.json");
+const coach = read("coach-eval.json");
+
+const pct = (x) => `${Math.round(x * 100)}%`;
+const pct1 = (x) => `${(x * 100).toFixed(1)}%`;
+const int = (x) => Math.round(x).toLocaleString("en-US");
+const MAPS = ["haven", "lotus", "pearl"];
+const Cap = (m) => m.charAt(0).toUpperCase() + m.slice(1);
+const thinRule = (r) => r.tested < 15 || r.rounds - r.tested < 30;
+const rows = se.rows;
+const thin = rows.filter(thinRule);
+const enough = rows.filter((r) => !thinRule(r));
+const pairs = (rs) => new Set(rs.map((r) => `${r.map}|${r.team}`)).size;
+const S = se.summary;
+const sc = (m) => score.maps[m];
+
+const README = "README.md";
+const METHOD = "docs/methodology.md";
+const DEVPOST = "docs/submission/devpost.md";
+
+// [id, what, value as printed, files that must print it, source]
+const N = [
+  ...MAPS.map((m) => [`auc-${m}`, `Sightline AUC on ${Cap(m)}'s later matches`, how.maps[m].auc.toFixed(3), [README, METHOD], "how.json (evaluate)"]),
+  ...MAPS.map((m) => [`recall-${m}`, `Later real duels covered by a learned sightline, ${Cap(m)}`, pct1(how.maps[m].duelRecall), [README, METHOD], "how.json"]),
+  ...MAPS.map((m) => [`testrounds-${m}`, `Later rounds tested, ${Cap(m)}`, int(how.maps[m].testRounds), [README, METHOD], "how.json"]),
+  ["win-died", "Haven: attackers dead in the first 30 s when their real path was most exposed, against the rest", `${pct(how.maps.haven.winCheck.top.diedBy30)} of the time (vs ${pct(how.maps.haven.winCheck.rest.diedBy30)})`, [README, METHOD], "how.json"],
+  ["win-won", "Haven: attackers' win rate in those rounds, against the rest", `${pct1(how.maps.haven.winCheck.top.attackWin)} (vs ${pct1(how.maps.haven.winCheck.rest.attackWin)})`, [README, METHOD], "how.json"],
+  ["search-tests", "Improve: searches on the 30 opponents with the most rounds", `${S.tests} searches`, [README, METHOD], "search-eval.json (task:search)"],
+  ["search-unseen", "Improve: newer rounds the searches never used", `${int(S.unseenRounds)} newer rounds`, [README, METHOD], "search-eval.json"],
+  ["search-original", "Improve: original routes, on those rounds", pct(S.original), [README, METHOD, DEVPOST], "search-eval.json"],
+  ["search-best", "Improve: the better plans", pct(S.best), [README, METHOD, DEVPOST], "search-eval.json"],
+  ["search-routes", "Improve: route and timing only, no smokes", pct(S.routesOnly), [README, METHOD], "search-eval.json"],
+  ["search-average", "Improve: an average alternative from the same search", pct(S.average), [README, METHOD], "search-eval.json"],
+  ["search-won", "Improve: searches where the better plan beat the original", `${S.improved} of ${S.tests}`, [README, METHOD], "search-eval.json"],
+  ["search-all", "Improve: searches against every team in the picker", `${int(rows.length)} searches`, [README, METHOD], "search-eval.json"],
+  ["search-thin", "Improve: searches with too few rounds to test", `${thin.length} have too few rounds`, [README, METHOD], "search-eval.json"],
+  ["search-thin-teams", "Improve: team and map pairs with too few rounds", `${pairs(thin)} of the ${pairs(rows)} teams`, [README, METHOD], "search-eval.json"],
+  ["search-found", "Improve: searches with enough rounds that found a better plan", `${enough.filter((r) => r.found).length} of the other ${enough.length}`, [README, METHOD], "search-eval.json"],
+  ["search-nothing", "Improve: searches with enough rounds that found nothing better", `nothing in ${enough.filter((r) => !r.found).length}`, [README, METHOD], "search-eval.json"],
+  ["ways-older", "Best way in: the route leading on older rounds, on newer rounds", pct(ways.summary.olderTop), [README, METHOD], "ways-eval.json (task:ways)"],
+  ["ways-percentile", "Best way in: where that route lands among all routes on newer rounds", `top ${100 - Math.round(ways.summary.teamPickPercentile * 100)}%`, [README, METHOD], "ways-eval.json"],
+  ["ways-top3", "Best way in: leading way still in the top three on newer rounds", `${ways.summary.topGroupInTop3} of ${ways.summary.teams}`, [README, METHOD], "ways-eval.json"],
+  ["ways-league", "Best way in: the route best against the other 29 teams, on this team's newer rounds", pct(ways.summary.leaguePickTest), [README, METHOD], "ways-eval.json"],
+  ["ways-old-panel", "Best way in: the old panel, picked and scored on the same rounds", pct(ways.summary.oldPanel), [METHOD], "ways-eval.json"],
+  ["place-hit", "Where they spot you: right place, Haven / Lotus / Pearl", MAPS.map((m) => pct(sc(m).placeHit[0] / sc(m).placeHit[1])).join(" / "), [README, METHOD], "score-eval.json (task:score)"],
+  ["place-base", "Where they spot you: always guessing the most common place", MAPS.map((m) => pct(sc(m).placeBaseline[0] / sc(m).placeBaseline[1])).join(" / "), [README, METHOD], "score-eval.json"],
+  ["auc-moment", "Per moment on Haven: new building block against the old exposure measure", `AUC ${sc("haven").aucNewHazard.toFixed(2)} vs ${sc("haven").aucOldExposure.toFixed(2)}`, [README, METHOD], "score-eval.json"],
+  ["calib-low", "Haven moments rated under 5%: a kill within 6 s", pct1(sc("haven").hazardCalibration[0].fight6), [README, METHOD], "score-eval.json"],
+  ["calib-high", "Haven moments rated 40% or more: a kill within 6 s", pct1(sc("haven").hazardCalibration[sc("haven").hazardCalibration.length - 1].fight6), [README, METHOD], "score-eval.json"],
+  ["coach-teams", "Teams with 40 or more defense rounds (coach checks)", `${coach.summary.teams} teams`, [README, METHOD], "coach-eval.json (task:coach)"],
+  ["watch-time", "Rounds to watch: play time against match time, on average", `${coach.summary.watch.watchMinutes.toFixed(1)} minutes of play instead of ${coach.summary.watch.matchHours.toFixed(1)} hours`, [README, METHOD, DEVPOST], "coach-eval.json"],
+  ["watch-covered", "Rounds to watch: teams whose main habits are all shown", `${coach.summary.watch.allHabitsShown} of ${coach.summary.watch.teams}`, [METHOD], "coach-eval.json"],
+  ["op-ranked", "Operator: teams that can be ranked for how far forward they play", `${coach.summary.operatorRanked} of ${coach.summary.teams}`, [METHOD], "coach-eval.json"],
+  ["change-real", "What changed lately (left out): habits marked on the real order of matches", pct1(coach.summary.changes.rate), [METHOD], "coach-eval.json"],
+  ["change-null", "What changed lately (left out): habits marked with the matches shuffled", pct1(coach.summary.changes.nullRate), [METHOD], "coach-eval.json"],
+];
+
+// docs/numbers.md: every number, where it comes from
+const lines = [
+  "# Every published number",
+  "",
+  "Generated by `npm run numbers` (re-runs every test) or `npm run numbers:check` (from the last run). Do not edit by hand.",
+  "",
+  `Built from the data on ${how.built ?? se.built}.`,
+  "",
+  "| Number | Value | Source |",
+  "|---|---:|---|",
+  ...N.map(([, what, v, , src]) => `| ${what} | ${v} | ${src} |`),
+  "",
+];
+// the detail tables behind them
+const row = (label, f) => `| ${label} | ${MAPS.map(f).join(" | ")} |`;
+lines.push(
+  "## Sightlines, learned on older matches, tested on newer ones",
+  "",
+  "| | Haven | Lotus | Pearl |",
+  "|---|---:|---:|---:|",
+  row("Matches before the cut", (m) => `${int(how.maps[m].trainRounds)} rounds`),
+  row("Shots learned from", (m) => int(how.maps[m].trainShots)),
+  row("Hours of \"stood there and nothing happened\"", (m) => int(how.maps[m].exposureHours)),
+  row("Later rounds", (m) => int(how.maps[m].testRounds)),
+  row("Later real duels", (m) => int(how.maps[m].testDuels)),
+  row("AUC: a real duel against another opponent pair at the same moment", (m) => how.maps[m].auc.toFixed(3)),
+  row("Real duels covered by a learned sightline", (m) => pct1(how.maps[m].duelRecall)),
+  "",
+  "## Where they spot you, against the old score (newest third of 15 teams per map)",
+  "",
+  "| | Haven | Lotus | Pearl |",
+  "|---|---:|---:|---:|",
+  row("Moments (every 2 s of a real path)", (m) => int(sc(m).moments)),
+  row("AUC per moment, new building block", (m) => sc(m).aucNewHazard.toFixed(3)),
+  row("AUC per moment, old exposure measure", (m) => sc(m).aucOldExposure.toFixed(3)),
+  row("Whole route, concordance: distance before spotted", (m) => sc(m).cNewDistance.toFixed(3)),
+  row("Whole route, concordance: old \"never spotted\" score", (m) => sc(m).cOldClean.toFixed(3)),
+  row("Whole route, concordance: route length alone", (m) => sc(m).cRouteLengthOnly.toFixed(3)),
+  row("Right place for the first fight", (m) => `${sc(m).placeHit[0]} of ${int(sc(m).placeHit[1])} (${pct(sc(m).placeHit[0] / sc(m).placeHit[1])})`),
+  row("Always guessing the most common place", (m) => `${sc(m).placeBaseline[0]} (${pct(sc(m).placeBaseline[0] / sc(m).placeBaseline[1])})`),
+  ...sc("haven").hazardCalibration.map((c, i) => row(`Moments rated ${Math.round(c.lo * 100)} to ${Math.round(c.hi * 100)}%: a kill within 6 s`, (m) => pct1(sc(m).hazardCalibration[i].fight6))),
+  "",
+  "## Improve this attack, by team size (every team in the picker)",
+  "",
+  "| Team rounds | Searches | Original | Better plan | Found a better plan |",
+  "|---|---:|---:|---:|---:|",
+  ...Object.entries(S.bySize ?? {}).map(([k, v]) => `| ${k} | ${int(v.tests)} | ${pct(v.original)} | ${pct(v.best)} | ${int(v.tests - v.foundNothing)} |`),
+  "",
+);
+fs.writeFileSync(path.join(root, "docs", "numbers.md"), lines.join("\n"));
+
+// every doc quotes the same values
+let bad = 0;
+const texts = {};
+for (const [id, what, v, files] of N) {
+  for (const f of files) {
+    const p = path.join(root, f);
+    if (!fs.existsSync(p)) {
+      if (texts[f] === undefined) {
+        bad++;
+        console.log(`✗ ${f} doesn't exist`);
+      }
+      texts[f] = "";
+      continue;
+    }
+    if (texts[f] === "") continue;
+    texts[f] ??= fs.readFileSync(p, "utf8").replace(/\s+/g, " ");
+    if (!texts[f].includes(v)) {
+      bad++;
+      console.log(`✗ ${f} doesn't say "${v}" (${id}: ${what})`);
+    }
+  }
+}
+console.log(`${N.length} numbers written to docs/numbers.md; ${bad ? `${bad} missing or different in the docs` : "every doc agrees"}`);
+process.exit(bad ? 1 : 0);
