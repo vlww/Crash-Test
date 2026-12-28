@@ -3334,3 +3334,7 @@ a.btn:focus {
 .tool-panel.filters {
   box-sizing: border-box;
 }
+/* How It Works: the result card is solid, so clouds always pass behind it */
+.how2 .proof {
+  background: #0d2457;
+}

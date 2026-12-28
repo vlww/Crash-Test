@@ -135,6 +135,7 @@ export const copy = {
     intro: "Crash Test rehearses VALORANT attacks against rounds pro teams really played.",
     proofSmall: (rounds: string, teams: number) => `${rounds} rounds from ${teams} teams, newer than any the search used. Smokes are modeled.`,
     try: "Try it in the Lab",
+    closing: "Now test a plan of your own.",
     next: "Next step",
     stepsLabel: "Story steps",
     stepLabel: (n: number, of: number) => `Step ${n} of ${of}`,

@@ -12,7 +12,7 @@ import { defenderPos } from "../lab/danger";
 import { straighten } from "../lab/store";
 import { copy } from "../copy";
 import { Header } from "../ui/Header";
-import { WheelSteps, wheelDelta } from "../ui/stepper";
+import { WheelSteps, stepMs, wheelDelta } from "../ui/stepper";
 import { Loader, loadProblem, Problem } from "../ui/Problem";
 
 const STEPS = 11;
@@ -104,21 +104,28 @@ export function How() {
   }, []);
 
   // one gesture, one step: wheel (trackpad momentum included), keys, touch and the dots
+  // one lock for every input: the wheel waits for any slide animation to finish
+  const wheel = useRef(new WheelSteps());
   const go = (n: number) => {
     const s = clamp(Math.round(n), 0, STEPS - 1);
+    wheel.current.moved(performance.now(), stepMs(Math.abs(s - progress.current), reducedMotion()));
     progress.current = s;
     setStep(s);
   };
   useEffect(() => {
     const el = root.current!;
-    const wheel = new WheelSteps();
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      const d = wheel.feed(wheelDelta(e, el.clientHeight), e.timeStamp || performance.now());
+      const d = wheel.current.feed(wheelDelta(e, el.clientHeight), e.timeStamp || performance.now(), stepMs(1, reducedMotion()));
       if (d) go(progress.current + d);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // one press, one slide: holding a key down doesn't run through them
+      if (e.repeat && !["Home", "End"].includes(e.key)) {
+        if (["ArrowDown", "ArrowRight", "PageDown", "ArrowUp", "ArrowLeft", "PageUp", " "].includes(e.key)) e.preventDefault();
+        return;
+      }
       const t = e.target as HTMLElement | null;
       if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
       const onControl = !!t?.closest("button, a");
@@ -204,7 +211,8 @@ export function How() {
       t += dt;
       if (progress.current !== tween.to) {
         const far = Math.abs(progress.current - shown);
-        Object.assign(tween, { from: shown, to: progress.current, t0: now, dur: reduced ? 0 : Math.min(1700, 1000 + 250 * (far - 1)) });
+        Object.assign(tween, { from: shown, to: progress.current, t0: now, dur: stepMs(Math.max(1, far), reduced) });
+        wheel.current.moved(now, tween.dur); // the lock holds until this tween is done
       }
       const u = tween.dur ? clamp((now - tween.t0) / tween.dur) : 1;
       shown = tween.from + (tween.to - tween.from) * (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
@@ -427,6 +435,7 @@ export function How() {
               )}
               {i === 10 && (
                 <div className="how2-end">
+                  <h2 className="how2-line wide">{copy.how.closing}</h2>
                   <a className="btn primary big" href="#/lab">
                     {copy.how.try}
                   </a>
@@ -444,13 +453,14 @@ export function How() {
         ))}
       </nav>
       <p className="sr-only" aria-live="polite">
-        {copy.how.stepLabel(step + 1, STEPS)}. {i10(step) ? copy.how.try : text(step)}
+        {copy.how.stepLabel(step + 1, STEPS)}. {i10(step) ? `${copy.how.closing} ${copy.how.try}` : text(step)}
       </p>
     </div>
   );
 }
 
 const i10 = (i: number) => i === STEPS - 1;
+const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
 /** The kill lines drawn once into a sharp layer and a blurred bloom, reused while n stays the same. */
 let glowCache: { n: number; key: string; sharp: HTMLCanvasElement; bloom: HTMLCanvasElement } | null = null;

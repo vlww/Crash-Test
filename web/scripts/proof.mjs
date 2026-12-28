@@ -108,6 +108,20 @@ const SETS = {
       await p.waitForTimeout(1200);
     }],
   ],
+  steps: [
+    ["how-result-card", async (p) => {
+      await p.goto(base + "/#/how");
+      await p.waitForTimeout(2500);
+      await p.click(".how2-dots button >> nth=9");
+      await p.waitForTimeout(1800);
+    }],
+    ["how-last-slide", async (p) => {
+      await p.goto(base + "/#/how");
+      await p.waitForTimeout(2500);
+      await p.click(".how2-dots button >> nth=10");
+      await p.waitForTimeout(1800);
+    }],
+  ],
   review2: [
     ["lab-ways", async (p) => {
       await p.goto(base + "/#/lab");

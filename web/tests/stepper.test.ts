@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { WheelSteps, wheelDelta } from "../src/ui/stepper";
+import { STEP_MS, WheelSteps, stepMs, wheelDelta } from "../src/ui/stepper";
 
 /** A seeded random source so the noisy streams are the same every run. */
 function rng(seed: number) {
@@ -9,93 +9,96 @@ function rng(seed: number) {
 
 type Ev = [number, number]; // [time ms, deltaY px]
 
-/**
- * A trackpad swipe as macOS sends it: about 60 Hz, a finger phase that rises to a peak, then
- * momentum that decays for a second or more, with some jitter on every value.
- */
-function swipe(t0: number, peak: number, dir = 1, seed = 1, fingerEvents = 8, decay = 0.94): Ev[] {
+/** A quick trackpad flick as macOS sends it: a short finger phase, then a second of decaying momentum. */
+function flick(t0: number, dir: number, seed = 1): Ev[] {
   const r = rng(seed);
   const out: Ev[] = [];
   let t = t0;
-  for (let i = 1; i <= fingerEvents; i++) {
-    const d = peak * Math.sin((i / fingerEvents) * (Math.PI / 2)) * (0.85 + 0.3 * r());
-    out.push([t, dir * Math.max(1, d)]);
+  for (let i = 1; i <= 5; i++) {
+    out.push([t, dir * 160 * Math.sin((i / 5) * (Math.PI / 2)) * (0.85 + 0.3 * r())]);
     t += 14 + 5 * r();
   }
-  let d = peak;
-  while (d >= 1) {
-    d *= decay;
+  for (let d = 160; d >= 1; d *= 0.94) {
     out.push([t, dir * Math.max(1, Math.round(d * (0.9 + 0.2 * r())))]);
     t += 15 + 3 * r();
   }
   return out;
 }
+/** A steady scroll: the same small delta every frame for `ms`. */
+const steady = (t0: number, dir: number, ms: number, d = 6): Ev[] => Array.from({ length: Math.floor(ms / 16) }, (_, i) => [t0 + i * 16, dir * d] as Ev);
+/** The slow uneven trackpad scroll that used to move two: 75 events 33 ms apart, deltaY = 4 + 4 sin(i/6). */
+const uneven = (t0: number, dir: number): Ev[] => Array.from({ length: 75 }, (_, i) => [t0 + i * 33, dir * (4 + 4 * Math.sin(i / 6))] as Ev);
+/** A five-second scroll that speeds up and slows down, with jitter. */
+function long(t0: number, dir: number, seed = 3): Ev[] {
+  const r = rng(seed);
+  const out: Ev[] = [];
+  for (let t = 0; t < 5000; t += 12 + 10 * r()) out.push([t0 + t, dir * (1 + 30 * Math.abs(Math.sin(t / 700)) * r())]);
+  return out;
+}
+/** One huge delta: a hard mouse spin reported as a single event. */
+const huge = (t0: number, dir: number): Ev[] => [[t0, dir * 5000]];
+
+const GESTURES: [string, (t0: number, dir: number) => Ev[]][] = [
+  ["a quick flick with momentum", flick],
+  ["a steady 2 s scroll", (t0, dir) => steady(t0, dir, 2000)],
+  ["the slow uneven scroll", uneven],
+  ["a 5 s scroll", (t0, dir) => long(t0, dir)],
+  ["one huge delta", huge],
+];
 
 const run = (events: Ev[], s = new WheelSteps()) => {
   const moves: number[] = [];
   for (const [t, d] of events.sort((a, b) => a[0] - b[0])) {
-    const m = s.feed(d, t);
+    const m = s.feed(d, t, STEP_MS);
     if (m) moves.push(m);
   }
   return moves;
 };
+const end = (ev: Ev[]) => ev[ev.length - 1][0];
 
-describe("one wheel gesture moves one step", () => {
-  it("a hard trackpad swipe with long momentum is one step", () => {
-    for (let seed = 1; seed <= 40; seed++) {
-      const ev = swipe(0, 120 + seed * 6, 1, seed);
-      expect(ev.length).toBeGreaterThan(60); // a second or more of momentum
-      expect(run(ev)).toEqual([1]);
-    }
+describe("one wheel gesture moves exactly one slide", () => {
+  for (const [name, g] of GESTURES) {
+    it(`${name}, down and up`, () => {
+      expect(run(g(0, 1))).toEqual([1]);
+      expect(run(g(0, -1))).toEqual([-1]);
+    });
+    it(`${name}, then another gesture 600 ms later, is two`, () => {
+      const a = g(0, 1);
+      expect(run([...a, ...g(end(a) + 600, 1)])).toEqual([1, 1]);
+      const b = g(0, -1);
+      expect(run([...b, ...g(end(b) + 600, -1)])).toEqual([-1, -1]);
+    });
+  }
+  it("the uneven scroll really is uneven: near zero, then 8 px", () => {
+    const d = uneven(0, 1).map(([, v]) => v);
+    expect(Math.min(...d)).toBeLessThan(0.1);
+    expect(Math.max(...d)).toBeGreaterThan(7.9);
   });
-  it("a tiny swipe still moves one step", () => {
-    expect(run([[0, 1], [16, 2], [33, 2], [50, 1]])).toEqual([1]);
-    expect(run([[0, -1.2], [17, -1]])).toEqual([-1]);
+  it("a surge or a change of direction during a gesture doesn't unlock", () => {
+    const a = flick(0, 1, 7).filter(([t]) => t < 500);
+    expect(run([...a, ...flick(end(a) + 30, 1, 8)])).toEqual([1]);
+    expect(run([...a, ...flick(end(a) + 30, -1, 9)])).toEqual([1]);
   });
-  it("two separate swipes are two steps, backwards too", () => {
-    expect(run([...swipe(0, 90, 1, 3), ...swipe(3000, 90, 1, 4)])).toEqual([1, 1]);
-    expect(run([...swipe(0, 90, -1, 5), ...swipe(3000, 40, -1, 6)])).toEqual([-1, -1]);
+  it("nothing moves until the slide animation ends, even after a quiet gap", () => {
+    // at 300 ms it has been quiet long enough, but the 520 ms animation is still playing;
+    // each notch restarts the wait, so 500 and 700 don't move either
+    expect(run([[0, 100], [300, 100], [500, 100], [700, 100]])).toEqual([1]);
+    // 300 ms after the last notch, with the animation long done, the next one moves
+    expect(run([[0, 100], [300, 100], [500, 100], [700, 100], [1000, -100]])).toEqual([1, -1]);
   });
-  it("a second swipe during the first one's momentum is a second step", () => {
-    const first = swipe(0, 140, 1, 7);
-    // the hand comes back after 600 ms, while momentum still runs: the OS stops it, the new swipe begins
-    const cut = first.filter(([t]) => t < 600);
-    const lastT = cut[cut.length - 1][0];
-    expect(run([...cut, ...swipe(lastT + 30, 120, 1, 8)])).toEqual([1, 1]);
+  it("tiny deltas before the first clear one don't block it", () => {
+    expect(run([[0, 0.3], [16, 0.5], [33, 2]])).toEqual([1]);
   });
-  it("a swipe back during momentum goes back", () => {
-    const cut = swipe(0, 140, 1, 9).filter(([t]) => t < 500);
-    const lastT = cut[cut.length - 1][0];
-    expect(run([...cut, ...swipe(lastT + 25, 60, -1, 10)])).toEqual([1, -1]);
+  it("a key, a swipe or a dot locks the wheel for its animation too", () => {
+    const s = new WheelSteps();
+    s.moved(0, STEP_MS);
+    expect(s.feed(100, 300, STEP_MS)).toBe(0);
+    expect(s.feed(100, 900, STEP_MS)).toBe(1);
   });
-  it("jitter at the very end of a swipe doesn't step back", () => {
-    const ev = swipe(0, 100, 1, 11);
-    const end = ev[ev.length - 1][0];
-    ev.push([end + 16, -1], [end + 32, -1]);
-    expect(run(ev)).toEqual([1]);
-  });
-  it("a mouse wheel: one notch is one step, a fast spin is one step, slow notches each step", () => {
-    expect(run([[0, 100]])).toEqual([1]);
-    expect(run([[0, 100], [40, 100], [80, 100], [120, 100], [160, 100]])).toEqual([1]);
-    expect(run([[0, 100], [400, 100], [800, -100]])).toEqual([1, 1, -1]);
-  });
-  it("a swipe right after the last one's momentum ends, and slow late momentum events, still work", () => {
-    const a = swipe(0, 110, 1, 12);
-    // late momentum often arrives slower: stretch the tail to 40-90 ms between events
-    let t = a[a.length - 1][0];
-    for (let i = 0; i < 6; i++) a.push([(t += 40 + 10 * i), 1]);
-    expect(run(a)).toEqual([1]);
-    expect(run([...a, ...swipe(t + 120, 70, 1, 13)])).toEqual([1, 1]);
-  });
-  it("many swipes in a row, each after the last one's momentum, are as many steps", () => {
-    const ev: Ev[] = [];
-    let t = 0;
-    for (let i = 0; i < 10; i++) {
-      const s = swipe(t, 60 + 20 * (i % 4), 1, 20 + i, 6, 0.9);
-      ev.push(...s);
-      t = s[s.length - 1][0] + 260;
-    }
-    expect(run(ev)).toEqual(Array(10).fill(1));
+  it("reduced motion: no animation, so only the 250 ms quiet gap counts", () => {
+    const s = new WheelSteps();
+    expect(s.feed(100, 0, stepMs(1, true))).toBe(1);
+    expect(s.feed(100, 300, stepMs(1, true))).toBe(1);
   });
 });
 
