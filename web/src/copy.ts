@@ -76,6 +76,7 @@ export const copy = {
     copyLink: "Copy link",
     copied: "Copied",
     missingTeam: "That team isn't in this demo.",
+    brokenLink: "That link couldn't be opened, so this is the usual plan.",
     setupLine: (label: string, k: number, n: number) => `Against their ${label}, ${k} of ${n} rounds, as an area.`,
     setupRemove: "Remove",
     beatLine: (label: string, k: number, n: number, team: string, t: number) => `Around their ${label} (${k} of ${n} rounds), on ${poss(team)} newest ${t} rounds, which the search never used.`,

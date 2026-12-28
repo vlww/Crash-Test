@@ -1,8 +1,7 @@
 import type { Filters, LabStore } from "./store";
 import { SMOKE_RADIUS } from "./store";
 import type { Route, RoutePoint, Smoke } from "../engine/types";
-
-const MAPS = ["haven", "lotus", "pearl"];
+import { MAPS } from "../ui/Picker";
 const VERSION = 1;
 
 export interface SharedRoute {
@@ -22,7 +21,7 @@ export interface SharedPlan {
 function filterData(filters: Filters) {
   const p = filters.pick;
   return [
-    [p.side, p.recent ? 1 : 0, p.players, p.agents, p.comp, p.patches, p.weapons, p.abilities],
+    [p.side, p.recent ? 1 : 0, p.players, p.agents, p.comp, p.patches, p.weapons, p.abilities, p.buy],
     filters.subset ? [filters.subset.keys, filters.subset.label] : null,
     filters.before ? [filters.before.date, filters.before.series, filters.before.label] : null,
   ];
@@ -62,8 +61,10 @@ function strings(value: unknown, maxCount = 100): value is string[] {
 function readFilters(value: unknown): Filters | null {
   if (!Array.isArray(value) || value.length !== 3) return null;
   const [pick, subset, before] = value;
-  if (!Array.isArray(pick) || pick.length !== 8) return null;
-  const [side, recent, players, agents, comp, patches, weapons, abilities] = pick;
+  // links made before the buy filter have 8 fields
+  if (!Array.isArray(pick) || (pick.length !== 8 && pick.length !== 9)) return null;
+  const [side, recent, players, agents, comp, patches, weapons, abilities, buy = null] = pick;
+  if (buy !== null && buy !== "pistol" && buy !== "full" && buy !== "eco") return null;
   if ((side !== "d" && side !== "a") || (recent !== 0 && recent !== 1)) return null;
   if (!strings(players) || !strings(agents) || !strings(patches) || !strings(weapons) || !strings(abilities)) return null;
   if (comp !== null && !string(comp)) return null;
@@ -81,7 +82,7 @@ function readFilters(value: unknown): Filters | null {
   }
 
   return {
-    pick: { side, recent: recent === 1, players, agents, comp, patches, weapons, abilities },
+    pick: { side, recent: recent === 1, buy, players, agents, comp, patches, weapons, abilities },
     subset: decodedSubset,
     before: decodedBefore,
   };
@@ -149,19 +150,25 @@ export function decodePlan(hash: string): SharedPlan | null {
   }
 }
 
-/** Apply a validated plan; if its team is absent, use this map's first available team. */
-export async function restorePlan(store: LabStore, shared: SharedPlan): Promise<boolean> {
+/** A link with a plan in it, whether or not the plan can be read. */
+export const hasPlanLink = (hash: string) => /[?&]p=/.test(hash);
+
+/**
+ * Apply a validated plan; if its team is absent, use this map's first available team.
+ * "broken" means the plan couldn't be placed on the map and the Lab keeps its usual plan.
+ */
+export async function restorePlan(store: LabStore, shared: SharedPlan): Promise<"ok" | "missingTeam" | "broken"> {
   try {
     await store.open(shared.map, shared.teamId, 0);
-    if (!store.map) return false;
+    if (!store.map) return "broken";
     let missingTeam = !store.map.teams.some((team) => team.id === shared.teamId);
     if (missingTeam || !store.team || store.error) {
       const first = store.map.teams[0];
-      if (!first) return missingTeam;
+      if (!first) return "broken";
       await store.open(shared.map, first.id, 0);
       missingTeam = true;
     }
-    if (!store.map || !store.team || !store.walker) return missingTeam;
+    if (!store.map || !store.team || !store.walker) return "broken";
 
     const { x0, y0, nx, ny, fine } = store.map.grid;
     const inside = (x: number, y: number) => x >= x0 && y >= y0 && x < x0 + nx * fine && y < y0 + ny * fine;
@@ -191,8 +198,8 @@ export async function restorePlan(store: LabStore, shared: SharedPlan): Promise<
     store.selectedPoint = -1;
     store.selectedSmoke = -1;
     store.setFilters(shared.filters);
-    return missingTeam;
+    return missingTeam ? "missingTeam" : "ok";
   } catch {
-    return false;
+    return "broken";
   }
 }

@@ -2,7 +2,7 @@
 import { chromium } from "playwright";
 import path from "node:path";
 const times = process.argv.slice(2).map(Number);
-const base = process.env.CT_URL ?? "http://localhost:5399";
+const base = process.env.CT_URL ?? "http://localhost:5199";
 const out = path.resolve(import.meta.dirname, "..", "..", "shots");
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });

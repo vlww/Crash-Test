@@ -87,6 +87,7 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | copyLink | Copy link |
 | copied | Copied |
 | missingTeam | That team isn't in this demo. |
+| brokenLink | That link couldn't be opened, so this is the usual plan. |
 | setupLine | Against their {label}, {k} of {n} rounds, as an area. |
 | setupRemove | Remove |
 | beatLine | Around their {label} ({k} of {n} rounds), on {team}'s newest {t} rounds, which the search never used. |

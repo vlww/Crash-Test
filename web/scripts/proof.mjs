@@ -6,7 +6,7 @@ import path from "node:path";
 
 const [set, when = "after", size = "1359x769"] = process.argv.slice(2);
 const [w, h] = size.split("x").map(Number);
-const base = process.env.CT_URL ?? "http://localhost:5399";
+const base = process.env.CT_URL ?? "http://localhost:5199";
 const out = path.resolve(import.meta.dirname, "..", "..", "docs", "proof");
 fs.mkdirSync(out, { recursive: true });
 

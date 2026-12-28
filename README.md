@@ -117,7 +117,7 @@ cd ../web
 npm install
 npm run task:blackbox     # every team's attacks, replayed -> data/build/<map>/blackbox/
 npm run task:search       # Improve this attack on unseen rounds -> data/build/search-eval.json
-npm run dev               # http://localhost:5399
+npm run dev               # http://localhost:5199
 ```
 
 In WebStorm, the shared run configurations in `.run/` do the same (see Built with JetBrains above).

@@ -12,7 +12,7 @@ import { Icon, type IconName } from "../ui/Icon";
 import { Dropdown, keepInside, MapMenu, RouteMenu, TeamMenu, cap, type RouteChoice } from "../ui/Sentence";
 import { pickerTeams, shortName } from "../ui/teams";
 import type { Preset, Route } from "../engine/types";
-import { decodePlan, encodePlan, restorePlan } from "./share";
+import { decodePlan, encodePlan, hasPlanLink, restorePlan } from "./share";
 
 const DEFAULT_MAP = "haven";
 const DEFAULT_TEAM = "96"; // G2 Esports
@@ -49,7 +49,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
   const [reporting, setReporting] = useState(false);
   const [copied, setCopied] = useState(false);
   const [fallbackLink, setFallbackLink] = useState("");
-  const [shareWarning, setShareWarning] = useState(false);
+  const [shareWarning, setShareWarning] = useState("");
   const [, setWave] = useState(0);
   const [hasTools, setHasTools] = useState(returning());
   const shareInputRef = useRef<HTMLInputElement>(null);
@@ -127,11 +127,13 @@ export function Lab({ visible = true }: { visible?: boolean }) {
       opened = true;
       const shared = decodePlan(window.location.hash);
       if (shared) {
-        void restorePlan(lab, shared).then((missingTeam) => {
+        void restorePlan(lab, shared).then((how) => {
           if (!lab.map || !lab.team) void lab.open(DEFAULT_MAP, DEFAULT_TEAM, 0);
-          if (missingTeam) setShareWarning(true);
+          if (how !== "ok") setShareWarning(how === "missingTeam" ? copy.lab.missingTeam : copy.lab.brokenLink);
         });
       } else {
+        // a link that can't be read opens the usual Lab, and says so
+        if (hasPlanLink(window.location.hash)) setShareWarning(copy.lab.brokenLink);
         void lab.open(DEFAULT_MAP, DEFAULT_TEAM, 0);
       }
     }
@@ -528,7 +530,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
       <div className="side-band" style={{ left: L.side.x - 90 }} aria-hidden="true" />
       {map && team && plan && (
         <section className={`lab-side${L.compact ? " compact" : ""}`} style={{ left: L.side.x, top: L.side.y, width: L.side.w, height: L.side.h }} aria-live="polite">
-          {shareWarning && <p className="share-warning" role="status">{copy.lab.missingTeam}</p>}
+          {shareWarning && <p className="share-warning" role="status">{shareWarning}</p>}
           {sentence}
           {lab.setup && !(search.phase === "done" && search.result && isBetter(search.result)) && (
             <p className="setup-line">

@@ -3,7 +3,7 @@
 // huge delta, down and up; two gestures 600 ms apart move two; keys, a held key, dots and touch.
 // node scripts/how-steps.mjs   (needs the app running; exits 1 on any failure)
 import { chromium } from "playwright";
-const base = process.env.CT_URL ?? "http://localhost:5399";
+const base = process.env.CT_URL ?? "http://localhost:5199";
 const b = await chromium.launch({ channel: "chrome", headless: true });
 const p = await b.newPage({ viewport: { width: 1359, height: 769 }, hasTouch: true });
 p.on("pageerror", (e) => console.log("pageerror", e.message));

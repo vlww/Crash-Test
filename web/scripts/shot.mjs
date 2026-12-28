@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const [, , route = "/", name = "lab", ...waits] = process.argv;
-const base = process.env.CT_URL ?? "http://localhost:5399";
+const base = process.env.CT_URL ?? "http://localhost:5199";
 const out = path.resolve(import.meta.dirname, "..", "..", "shots");
 fs.mkdirSync(out, { recursive: true });
 const sizes = (process.env.CT_SIZES ?? "1440x900,1920x1080").split(",").map((s) => s.split("x").map(Number));

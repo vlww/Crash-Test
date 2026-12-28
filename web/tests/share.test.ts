@@ -3,7 +3,7 @@ import type { Filters, LabStore } from "../src/lab/store";
 import { decodePlan, encodePlan } from "../src/lab/share";
 
 const filters: Filters = {
-  pick: { side: "d", recent: true, players: ["Player One"], agents: ["Jett"], comp: null, patches: ["10.01"], weapons: [], abilities: [] },
+  pick: { side: "d", recent: true, buy: "full", players: ["Player One"], agents: ["Jett"], comp: null, patches: ["10.01"], weapons: [], abilities: [] },
   subset: { keys: ["round-a", "round-b"], label: "Scout finding" },
   before: { date: "2025-01-01", series: "series-a", label: "Before match" },
 };
@@ -48,6 +48,19 @@ describe("shared Lab plans", () => {
       { x: 3460, y: 7890, t0: 2.25, t1: 17 },
       { x: 6540, y: 9880, t0: 4.25, t1: 19.25 },
     ]);
+  });
+
+  it("opens links made before the buy filter, and rejects unknown maps", () => {
+    const data = JSON.parse(atob(encodePlan(fakeStore()).replace(/-/g, "+").replace(/_/g, "/"))) as unknown[];
+    const older = structuredClone(data) as unknown[][];
+    (older[5] as unknown[][])[0] = (older[5] as unknown[][])[0].slice(0, 8);
+    expect(decodePlan(hashFor(older))?.filters.pick.buy).toBeNull();
+    const badBuy = structuredClone(data) as unknown[][];
+    (badBuy[5] as unknown[][])[0][8] = "free";
+    expect(decodePlan(hashFor(badBuy))).toBeNull();
+    const other = structuredClone(data);
+    other[1] = "nowhere";
+    expect(decodePlan(hashFor(other))).toBeNull();
   });
 
   it("keeps a five-player plan with two smokes under 1,000 characters", () => {
