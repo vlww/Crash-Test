@@ -7,7 +7,7 @@ import { chromium } from "playwright";
 import fs from "node:fs";
 import path from "node:path";
 
-const base = process.env.CT_URL ?? "http://localhost:5199";
+const base = process.env.CT_URL ?? "http://localhost:5399";
 const out = path.resolve(import.meta.dirname, "..", "..", "shots", "audit");
 fs.mkdirSync(out, { recursive: true });
 const sizes = (process.argv[2] ?? "1359x769,1440x760,1395x760,1512x827,1920x970,2560x1300").split(",").map((s) => s.split("x").map(Number));

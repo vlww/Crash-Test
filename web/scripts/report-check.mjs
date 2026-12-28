@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const only = process.argv[2] ?? "";
-const base = process.env.CT_URL ?? "http://localhost:5199";
+const base = process.env.CT_URL ?? "http://localhost:5399";
 const build = path.resolve(import.meta.dirname, "..", "..", "data", "build");
 const out = path.resolve(import.meta.dirname, "..", "..", "shots", "report");
 fs.mkdirSync(out, { recursive: true });

@@ -5,7 +5,7 @@ import { chromium } from "playwright";
 import fs from "node:fs";
 import path from "node:path";
 
-const base = process.env.CT_URL ?? "http://localhost:5199";
+const base = process.env.CT_URL ?? "http://localhost:5399";
 const out = path.resolve(import.meta.dirname, "..", "..", "shots", "break");
 fs.mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ channel: "chrome", headless: true });
