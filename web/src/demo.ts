@@ -31,7 +31,12 @@ function scrollHow(step: number) {
   el?.scrollTo({ top: el.clientHeight * step, behavior: "smooth" });
 }
 
+let started = false;
+
 export async function runDemo(caption: (text: string) => void) {
+  // React runs effects twice in development; the sequence must run once
+  if (started) return;
+  started = true;
   seedRandom();
   await waitFor(() => !!lab.map && !!lab.team && !lab.loading);
   const best = () => lab.search.result?.best.smokes.find((q) => q.id.startsWith("auto")) ?? null;

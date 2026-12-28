@@ -429,14 +429,15 @@ export class LabStore {
     this.wayTitle = "";
     if (this.playback.mode === "flying") this.playback = { ...this.playback, mode: "done" };
     if (this.playback.mode !== "done" && this.search.phase !== "done") return;
-    if (this.editFrom === null) this.editFrom = this.share;
     if (this.search.phase === "done") {
-      // the plan is yours again: its numbers are on all rounds, like any launch
+      // the plan is yours again: its numbers are on all rounds, like any launch, and "before" too
       this.search = { phase: "idle", result: null, original: null, originalXY: null, t: 0, error: null };
       this.showing = "mine";
       this.evalSet = "all";
       this.playback = { ...this.playback, mode: "done" };
+      this.recompute();
     }
+    if (this.editFrom === null) this.editFrom = this.share;
   }
 
   /** After an edit has been recomputed. */
@@ -562,8 +563,8 @@ export class LabStore {
   addSmoke(x: number, y: number) {
     if (!this.walker) return;
     const [sx, sy] = this.walker.snap(x, y);
-    const [t0, t1] = this.smokeTiming(sx, sy);
     this.beforeEdit("smoke");
+    const [t0, t1] = this.smokeTiming(sx, sy);
     const before = this.results.map((r) => ({ ...r }));
     const from = this.share;
     const sm = { id: `s${Date.now()}`, x: sx, y: sy, r: SMOKE_RADIUS, t0, t1 };

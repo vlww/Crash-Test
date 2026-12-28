@@ -200,6 +200,7 @@ export class Sky {
     const sink = alt * h * 0.12;
     // clouds and planes go on their own layer, which is then faded out toward the text
     const dpr = ctx.getTransform().a || 1;
+    if (w < 1 || h < 1) return;
     if (!this.layer) this.layer = document.createElement("canvas");
     const L = this.layer;
     if (L.width !== Math.round(w * dpr) || L.height !== Math.round(h * dpr)) {
