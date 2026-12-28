@@ -95,7 +95,7 @@ const CATS: { id: Cat; label: string; color: string }[] = [
 const color = (c: string) => CATS.find((x) => x.id === c)?.color ?? SPOT;
 const INK_TEXT = "#0B1F4B";
 const ABILITY: Record<string, string> = {
-  trapwire: "trapwire", alarmbot: "Alarmbot", turret: "Turret", nanoswarm: "Nanoswarm", shear: "Shear", razorvine: "Razorvine",
+  trapwire: "Trapwire", alarmbot: "Alarmbot", turret: "Turret", nanoswarm: "Nanoswarm", shear: "Shear", razorvine: "Razorvine",
   trademark: "Trademark", "sonic-sensor": "Sonic Sensor", "recon-bolt": "Recon Bolt", "owl-drone": "Owl Drone", spycam: "Spycam",
   haunt: "Haunt", prowler: "Prowler", "dark-cover": "Dark Cover", "cyber-cage": "Cyber Cage", "poison-cloud": "Poison Cloud",
   "toxic-screen": "Toxic Screen", "nebula-dissipate": "Nebula", "snake-bite": "Snake Bite", "fault-line": "Fault Line",
@@ -382,28 +382,35 @@ export function Scout() {
     }
     if (!data || !map) return;
     if (view === "op") {
-      names(ctx, v, "op", []);
       const counts = new Map<string, number>();
       for (const o of data.operator) {
         const s = o[opT];
         if (s) counts.set(s[0], (counts.get(s[0]) ?? 0) + 1);
       }
       const max = Math.max(1, ...counts.values());
+      const marks: { x: number; y: number; r: number; n: number }[] = [];
       for (const [name, n] of counts) {
         const c = map.callouts.find((q) => q.name === name);
         if (!c) continue;
-        const [x, y] = v.toScreen(c.x, c.y);
+        const [fx, fy] = snapFloor(map, c.x, c.y) ?? [c.x, c.y];
+        const [x, y] = v.toScreen(fx, fy);
+        marks.push({ x, y, r: 5 + Math.sqrt(n / max) * 16, n });
+      }
+      // names first, kept clear of the circles
+      names(ctx, v, `op:${opT}`, marks.map((m) => ({ x: m.x, y: m.y, w: m.r * 2 + 6, h: m.r * 2 + 6 })));
+      for (const m of marks) {
         ctx.beginPath();
-        ctx.arc(x, y, 5 + Math.sqrt(n / max) * 16, 0, Math.PI * 2);
+        ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
         ctx.fillStyle = DEF;
-        ctx.globalAlpha = 0.85;
         ctx.fill();
-        ctx.globalAlpha = 1;
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#FFFFFF";
+        ctx.stroke();
         ctx.fillStyle = "#FFFFFF";
         ctx.font = `800 ${fz(12)}px "Archivo Variable", sans-serif`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(String(n), x, y);
+        ctx.fillText(String(m.n), m.x, m.y);
       }
       return;
     }
@@ -528,7 +535,7 @@ export function Scout() {
               </div>
             ) : (
               <label className="op-slider">
-                <span>0:{opT.padStart(2, "0")}</span>
+                <span>{opT} s in</span>
                 <input
                   type="range"
                   min={0}
@@ -647,7 +654,7 @@ export function Scout() {
                       )}
                     </button>
                     {sel === h.id && h.keys.length > 0 && (
-                      <button className="btn primary small try" onClick={() => lab.send({ map: mapName, team: teamId, launch: false, filters: { subset: { keys: h.keys, label: h.label } } })}>
+                      <button className="btn primary try" onClick={() => lab.send({ map: mapName, team: teamId, launch: false, filters: { subset: { keys: h.keys, label: h.label } } })}>
                         {copy.scout.try}
                       </button>
                     )}
@@ -655,11 +662,15 @@ export function Scout() {
                   </li>
                 ))}
               </ol>
-              {data.defenseRounds < 40 && (
-                <p className="legend-line">
-                  <b className="small-tag">{copy.scout.smallTeam(data.defenseRounds)}</b>
-                </p>
-              )}
+              <p className="legend-line">
+                {copy.scout.squares}
+                {data.defenseRounds < 40 && (
+                  <>
+                    {" "}
+                    <b className="small-tag">{copy.scout.smallTeam(data.defenseRounds)}</b>
+                  </>
+                )}
+              </p>
             </>
           )}
           {data && !every && view === "op" && (
@@ -667,7 +678,7 @@ export function Scout() {
               <h1 className="page-h wide">{copy.scout.opShare(data.operator.length, data.defenseRounds)}</h1>
               <p className="lab-line">{copy.scout.opLeague(Math.round((map?.league.opRate ?? 0) * 100))}</p>
               <p className="lab-small">
-                {copy.scout.opWhere}, 0:{opT.padStart(2, "0")}
+                {copy.scout.opWhere(opT)}
               </p>
             </div>
           )}

@@ -102,6 +102,8 @@ export interface WaysState {
   hover: number;
 }
 
+export type EditKind = "route" | "timing" | "smoke" | "team";
+
 type Listener = () => void;
 
 export class LabStore {
@@ -150,7 +152,8 @@ export class LabStore {
   beatIt = false;
   search: SearchState = { phase: "idle", result: null, original: null, originalXY: null, t: 0, error: null };
   /** the result just before the last edit, and after it ("43% to 52%") */
-  change: { from: number; to: number } | null = null;
+  change: { from: number; to: number; what: EditKind } | null = null;
+  private editKind: EditKind = "route";
   private editFrom: number | null = null;
   /** the last smoke effect to show */
   smokeFx: SmokeFx | null = null;
@@ -387,19 +390,25 @@ export class LabStore {
     const used = new Set(this.plans.map((p) => p.route.points[p.route.points.length - 1]));
     const pick = this.map.presets.find((p) => !this.plans.some((q) => Math.hypot(q.route.points.at(-1)!.x - p.points.at(-1)!.x, q.route.points.at(-1)!.y - p.points.at(-1)!.y) < 500)) ?? this.map.presets[0];
     void used;
+    this.beforeEdit("team");
     this.plans.push(this.makePlan({ leave: pick.leave, points: pick.points.map((q) => ({ ...q })) }));
     this.active = this.plans.length - 1;
     this.presetId = null;
     this.recompute();
+    this.afterEdit();
+    this.commitEdit();
     this.emit();
   }
 
   removePlayer(i: number) {
     if (this.plans.length <= 1) return;
+    this.beforeEdit("team");
     this.plans.splice(i, 1);
     this.active = Math.min(this.active, this.plans.length - 1);
     this.presetId = null;
     this.recompute();
+    this.afterEdit();
+    this.commitEdit();
     this.emit();
   }
 
@@ -415,7 +424,8 @@ export class LabStore {
   }
 
   /** Before an edit: remember the result on screen, once per gesture. */
-  private beforeEdit() {
+  private beforeEdit(kind: EditKind = "route") {
+    this.editKind = kind;
     this.wayTitle = "";
     if (this.playback.mode === "flying") this.playback = { ...this.playback, mode: "done" };
     if (this.playback.mode !== "done" && this.search.phase !== "done") return;
@@ -431,7 +441,7 @@ export class LabStore {
 
   /** After an edit has been recomputed. */
   private afterEdit() {
-    if (this.editFrom !== null) this.change = { from: this.editFrom, to: this.share };
+    if (this.editFrom !== null) this.change = { from: this.editFrom, to: this.share, what: this.editKind };
   }
 
   /** A drag or a slider gesture has ended: the next edit compares against this result. */
@@ -481,7 +491,7 @@ export class LabStore {
   setLeave(leave: number) {
     const plan = this.plan;
     if (!plan) return;
-    this.beforeEdit();
+    this.beforeEdit("timing");
     this.plans[this.active] = { ...this.makePlan({ ...plan.route, leave: Math.max(0, Math.min(60, leave)) }), label: plan.label };
     this.retimeSmokes();
     this.recompute();
@@ -492,7 +502,7 @@ export class LabStore {
   setHold(i: number, hold: number) {
     const plan = this.plan;
     if (!plan) return;
-    this.beforeEdit();
+    this.beforeEdit("timing");
     const points = plan.route.points.map((p, k) => (k === i ? { ...p, hold: Math.max(0, Math.min(30, hold)) } : p));
     this.plans[this.active] = { ...this.makePlan({ ...plan.route, points }), label: plan.label };
     this.retimeSmokes();
@@ -553,7 +563,7 @@ export class LabStore {
     if (!this.walker) return;
     const [sx, sy] = this.walker.snap(x, y);
     const [t0, t1] = this.smokeTiming(sx, sy);
-    this.beforeEdit();
+    this.beforeEdit("smoke");
     const before = this.results.map((r) => ({ ...r }));
     const from = this.share;
     const sm = { id: `s${Date.now()}`, x: sx, y: sy, r: SMOKE_RADIUS, t0, t1 };
@@ -567,7 +577,7 @@ export class LabStore {
   }
 
   moveSmoke(i: number, x: number, y: number) {
-    this.beforeEdit();
+    this.beforeEdit("smoke");
     const [t0, t1] = this.smokeTiming(x, y);
     this.smokes = this.smokes.map((s, k) => (k === i ? { ...s, x, y, t0, t1, id: s.id.startsWith("auto") ? `s${s.id}` : s.id } : s));
     this.recompute();
@@ -576,7 +586,7 @@ export class LabStore {
   }
 
   removeSmoke(i: number) {
-    this.beforeEdit();
+    this.beforeEdit("smoke");
     this.smokes = this.smokes.filter((_, k) => k !== i);
     this.selectedSmoke = -1;
     this.recompute();
@@ -816,6 +826,9 @@ export class LabStore {
       this.emit();
       return;
     }
+    // from here on, everything on screen (numbers, marks, dots, the report) uses the newest rounds
+    // the search never used, the same rounds as "Against G2's latest 42 rounds"
+    this.evalSet = "unseen";
     // the better route first, without the search's smokes, so the smokes can be seen landing
     const added = res.best.smokes.filter((q) => q.id.startsWith("auto"));
     this.plans[this.active] = this.makePlan(res.best.route);

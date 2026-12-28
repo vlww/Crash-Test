@@ -21,6 +21,11 @@ export function routeLabel(p: Pick<Preset, "title" | "site">): string {
   return /^(Mid|A|B|C)\b/.test(via) ? via : `${p.site} ${via}`;
 }
 
+// a focus ring after Launch only for people using the keyboard
+let keyboardUser = false;
+window.addEventListener("keydown", () => (keyboardUser = true), true);
+window.addEventListener("pointerdown", () => (keyboardUser = false), true);
+
 function returning(): boolean {
   try {
     return window.localStorage.getItem("ct-launched") === "1";
@@ -71,7 +76,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
       // Launch disappears while flying; give keyboard users a place to land
       requestAnimationFrame(() => {
         if (document.activeElement && document.activeElement !== document.body) return;
-        (document.querySelector(".lab-side .lab-actions .btn") as HTMLElement | null)?.focus({ preventScroll: true });
+        (document.querySelector(".lab-side .lab-actions .btn") as HTMLElement | null)?.focus({ preventScroll: true, focusVisible: keyboardUser } as FocusOptions);
       });
       try {
         window.localStorage.setItem("ct-launched", "1");
@@ -233,6 +238,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
         <div className="live">
           <span className="live-n wide" ref={countRef} />
           <span className="live-l">{copy.lab.stillUnseen(lab.progress?.rounds ?? lab.score.tested)}</span>
+          <span className="live-key">{copy.lab.flyingKey}</span>
         </div>
       );
     }
@@ -282,6 +288,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
         return (
           <>
             <h1 className="lab-h wide">{thin ? copy.lab.thin : copy.lab.noBetter}</h1>
+            <BigShare share={lab.share} team={!!lab.teamStats} />
             <p className="lab-line">{thin ? copy.lab.thinLine(name, res.split.trainCount + res.split.testCount) : copy.lab.noBetterLine(name, res.split.testCount)}</p>
             <div className="lab-actions">
               <button className="btn primary" onClick={() => lab.findWays()}>
@@ -337,7 +344,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
     const change = lab.change;
     const changeLine = change && (
       <>
-        <p className="lab-line">{copy.lab.afterChange}</p>
+        <p className="lab-line">{copy.lab.afterChange[change.what]}</p>
         <FromTo from={change.from} to={change.to} delay={lab.smokeFx && lab.smokeFx.to === change.to ? 1.4 : 0} key={`c${change.from}:${change.to}`} />
       </>
     );
@@ -360,11 +367,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
       <>
         <h1 className="lab-h wide">{rare ? copy.lab.rarelySpots(name) : top ? copy.lab.usuallySpots(name, top.place) : copy.lab.allAlong(name)}</h1>
         {top && !rare && <p className="lab-line">{copy.lab.spotsThere(top.count, total)}</p>}
-        {changeLine || (
-          <p className="lab-line" title={info ? `${info.rounds} rounds on ${info.games} maps, ${fmtMonth(info.first)} to ${fmtMonth(info.last)}` : undefined}>
-            {copy.lab.howFar(share)}
-          </p>
-        )}
+        {changeLine || <BigShare share={share / 100} team={!!ts} title={info ? `${info.rounds} rounds on ${info.games} maps, ${fmtMonth(info.first)} to ${fmtMonth(info.last)}` : undefined} />}
         {pr && <p className="lab-line soft">{copy.lab.reached(pr.reached, pr.rounds)}</p>}
         {lab.smokes.length > 0 && <p className="lab-line soft">{copy.lab.smokesModeled}</p>}
         <div className="lab-actions">
@@ -470,6 +473,15 @@ function Tool({ icon, label, on, busy, onClick }: { icon: IconName; label: strin
 /** "A Long", or "Mid Courtyard to B" when the place doesn't name the site. */
 function wayLabel(g: { name: string; site: string }) {
   return g.name.startsWith(`${g.site} `) ? g.name : `${g.name} to ${g.site}`;
+}
+
+/** The headline number, big: "42% of the way to the site, on average, before they spot you". */
+function BigShare({ share, team, title }: { share: number; team: boolean; title?: string }) {
+  return (
+    <p className="big-share" title={title}>
+      <b>{Math.round(share * 100)}%</b> <span>{team ? copy.lab.shareTeam : copy.lab.shareLine}</span>
+    </p>
+  );
 }
 
 /** "43% to 52% of the way", counting up so the change is felt. */

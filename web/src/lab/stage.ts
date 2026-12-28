@@ -8,6 +8,7 @@ import { copy } from "../copy";
 import { defenderPos } from "./danger";
 import type { LabStore } from "./store";
 import { fz, uiScale } from "../ui/scale";
+import { calloutLabel } from "../render/labels";
 
 export const INK = "#0B1F4B";
 export const SPOT = "#FF6A1F";
@@ -612,7 +613,7 @@ export class Stage {
       const sites = this.siteCenters.map((c) => view.toScreen(c.x, c.y));
       for (const c of map.callouts) {
         if (c.region === "Site") continue;
-        const text = c.super === "Attacker Side" ? "Attacker spawn" : c.super === "Defender Side" ? "Defender spawn" : c.region;
+        const text = calloutLabel(map, c);
         const w = ctx.measureText(text).width + 6;
         const h = 14;
         let best: Label | null = null;
@@ -874,9 +875,9 @@ export class Stage {
     ctx.fillText(copy.lab.stripStart, B.x - 4, y + 10);
     ctx.textAlign = "right";
     ctx.fillText(copy.lab.stripEnd, B.x + B.w + 6, y + 10);
+    if (pb.mode === "idle" || s.search.phase === "animating") return;
     ctx.textAlign = "center";
     ctx.fillText(copy.lab.strip, B.x + B.w / 2, y + 10);
-    if (pb.mode === "idle" || s.search.phase === "animating") return;
     // one dot for every round that spotted you, where along the route it happened. Dots stack up
     // to a few rows; past that they spread sideways, so every round keeps its own dot.
     const ds: number[] = [];
@@ -919,7 +920,7 @@ export class Stage {
     } else if (s.progress) {
       const x = B.x + s.progress.share * B.w;
       ctx.fillStyle = "#FFFFFF";
-      ctx.fillRect(x - 1.5, y - 12, 3, 24);
+      ctx.fillRect(x - 1.5, y - 14, 3, 18);
     }
   }
 

@@ -2368,3 +2368,63 @@ a.btn:focus {
   padding: 8px 12px;
   font-size: 15px;
 }
+/* the headline number, big in every state */
+.big-share {
+  margin: 0;
+  color: var(--white);
+  font-size: clamp(17px, calc(1.25vw / var(--z)), 21px);
+  font-weight: 600;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.big-share b {
+  display: block;
+  font-size: 3.1em;
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.live-key {
+  margin-top: 6px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--white-soft);
+}
+/* what changed: a plain list, not buttons */
+.lab-changes {
+  flex-direction: column;
+  gap: 6px;
+}
+.lab-changes li {
+  background: none;
+  color: var(--white);
+  padding: 0 0 0 20px;
+  border-radius: 0;
+  position: relative;
+  font-size: 16px;
+}
+.lab-changes li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.45em;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--gold);
+}
+.lab-h,
+.how2-line,
+.page-h {
+  text-wrap: balance;
+}
+.small-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(11, 31, 75, 0.55);
+  color: var(--white);
+}
+.habits li > .try {
+  margin-top: 6px;
+}

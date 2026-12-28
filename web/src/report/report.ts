@@ -9,11 +9,12 @@ import { simulate } from "../engine/contact";
 import type { MapData, RoundResult, Smoke } from "../engine/types";
 import { classifyRings } from "../render/island";
 import { spotsByPlace, defenderPos, nearestCallout } from "../lab/danger";
-import { clock, describeChange } from "../lab/describe";
+import { describeChange } from "../lab/describe";
 import type { LabStore, Plan } from "../lab/store";
 import { wayName } from "../engine/ways";
 import { isBetter } from "../engine/search";
 import { H, M, overlaps, W, type Box } from "./boxes";
+import { calloutLabel } from "../render/labels";
 
 export type { Box };
 
@@ -48,6 +49,7 @@ const BLOCK = rgb(0.79, 0.85, 0.93);
 const CW = W - 2 * M;
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
 interface Fonts {
   black: PDFFont;
@@ -172,7 +174,7 @@ export async function buildReport(lab: LabStore): Promise<BuiltReport> {
     bold: await doc.embedFont(bo, { subset: true }),
     reg: await doc.embedFont(re, { subset: true }),
   };
-  doc.setTitle(`Crash Report: ${teamInfo.name} on ${cap(map.map)}`);
+  doc.setTitle(`Crash Report: ${teamInfo.name.replace(/\s*\(\d+\)\s*$/, "")} on ${cap(map.map)}`);
   doc.setProducer("Crash Test");
   doc.setCreator("Crash Test");
   const page = doc.addPage([W, H]);
@@ -190,7 +192,14 @@ export async function buildReport(lab: LabStore): Promise<BuiltReport> {
   const ymd = `${String(today.getFullYear()).slice(2)}${String(today.getMonth() + 1).padStart(2, "0")}${String(today.getDate()).padStart(2, "0")}`;
   const fileNo = `CT-${map.map.slice(0, 3).toUpperCase()}-${lab.teamId.padStart(5, "0")}-${ymd}`;
   const N = lab.progress?.rounds ?? lab.score.tested;
-  const games = new Set(team.rounds.filter((_, r) => lab.incl[r]).map((m) => m.game)).size;
+  const used = team.rounds.filter((_, r) => lab.incl[r]);
+  const games = new Set(used.map((m) => m.game)).size;
+  const dates = used.map((m) => m.date).sort();
+  const d0 = dates[0] ?? "";
+  const d1 = dates[dates.length - 1] ?? "";
+  const span = !dates.length ? "" : fmtDate(d0) === fmtDate(d1) ? fmtDate(d0) : d0.slice(0, 4) === d1.slice(0, 4) ? `${fmtDay(d0)} to ${fmtDate(d1)}` : `${fmtDate(d0)} to ${fmtDate(d1)}`;
+  const secs = (t: number) => `${Math.max(0, Math.round(t))} s in`;
+  const teamName = teamInfo.name.replace(/\s*\(\d+\)\s*$/, "");
 
   // ---- header
   drawMark(page, M + 13, 30, 30);
@@ -232,7 +241,7 @@ export async function buildReport(lab: LabStore): Promise<BuiltReport> {
     sh.text(l, M, y, 20, f.xbold);
     y += 24;
   }
-  y = sh.para(`Attacking ${teamInfo.name} on ${cap(map.map)}, ${fmtDate(today.toISOString())}`, M, y + 2, 10.5, f.reg, titleW, INK_SOFT);
+  y = sh.para(`Attacking ${teamName} on ${cap(map.map)}, ${fmtDate(today.toISOString())}`, M, y + 2, 10.5, f.reg, titleW, INK_SOFT);
   y = Math.max(y + 10, stampBottom);
 
   // ---- the number and the line beside it
@@ -249,24 +258,23 @@ export async function buildReport(lab: LabStore): Promise<BuiltReport> {
   // ---- the plan: everything that went into this result
   const chips: string[] = [];
   if (lab.plans.length > 1) {
-    lab.plans.forEach((p, i) => chips.push(`${p.label ? cap(p.label) : `Player ${i + 1}`}: ${wayName(map, p.path.xy, siteOf(map, p))}, leave ${clock(p.route.leave)}`));
+    lab.plans.forEach((p, i) => chips.push(`${p.label ? cap(p.label) : `Player ${i + 1}`}: ${wayName(map, p.path.xy, siteOf(map, p))}, leave ${secs(p.route.leave)}`));
   } else {
     const p = lab.plan!;
-    chips.push(`Leave ${clock(p.route.leave)}`);
+    chips.push(`Leave ${secs(p.route.leave)}`);
     const waits = new Map<string, number>();
     p.route.points.forEach((q) => {
       if (q.hold >= 0.5) waits.set(nearestCallout(map, q.x, q.y).name, (waits.get(nearestCallout(map, q.x, q.y).name) ?? 0) + q.hold);
     });
     for (const [at, s] of waits) chips.push(`Wait ${Math.round(s)} s at ${at}`);
   }
-  for (const s of lab.smokes) chips.push(`Smoke ${nearestCallout(map, s.x, s.y).name}, ${clock(s.t0)} to ${clock(s.t1)}`);
+  for (const s of [...lab.smokes].sort((a, b) => a.t0 - b.t0)) chips.push(`Smoke ${nearestCallout(map, s.x, s.y).name}, ${Math.round(s.t0)} to ${Math.round(s.t1)} s in`);
+  // the rounds: filters go with the sample line at the bottom
   const fl = lab.filters;
-  if (fl.recentOnly) chips.push("Last 6 months only");
-  if (fl.operatorOnly) chips.push("Operator rounds only");
-  if (fl.subset) chips.push(fl.subset.label);
-  if (fl.before) chips.push(fl.before.label);
+  const filters = [fl.recentOnly && "their last 6 months", fl.operatorOnly && "only rounds with an Operator", fl.subset && fl.subset.label, fl.before && fl.before.label].filter(Boolean) as string[];
   sh.text("The plan", M, y, 9, f.bold, INK_SOFT);
-  let cx = M + f.bold.widthOfTextAtSize("The plan", 9) + 10;
+  const chipX = M + f.bold.widthOfTextAtSize("The plan", 9) + 10;
+  let cx = chipX;
   let cy = y - 3;
   for (const c of chips) {
     const size = 8.5;
@@ -274,7 +282,7 @@ export async function buildReport(lab: LabStore): Promise<BuiltReport> {
     const label = tw < f.bold.widthOfTextAtSize(c, size) ? wrap(c, f.bold, size, CW - 16)[0] : c;
     const w = f.bold.widthOfTextAtSize(label, size) + 14;
     if (cx + w > W - M) {
-      cx = M;
+      cx = chipX;
       cy += 20;
     }
     page.drawRectangle({ x: cx, y: H - cy - 16, width: w, height: 16, color: rgb(1, 1, 1), borderColor: rgb(0.82, 0.85, 0.9), borderWidth: 0.6 });
@@ -308,6 +316,8 @@ export async function buildReport(lab: LabStore): Promise<BuiltReport> {
   for (const s of lab.smokes) {
     const [sx1, sy1] = P(s.x, s.y);
     page.drawCircle({ x: sx1, y: H - sy1, size: s.r * ppc, color: SMOKE, opacity: 0.5, borderColor: rgb(1, 1, 1), borderWidth: 0.8 });
+    const rr = s.r * ppc;
+    sh.reserve(sx1 - rr, sy1 - rr, rr * 2, rr * 2, "smoke");
   }
   // where each round spotted you
   lab.results.forEach((res, r) => {
@@ -365,8 +375,8 @@ export async function buildReport(lab: LabStore): Promise<BuiltReport> {
   };
   for (const c of map.callouts) {
     if (c.region === "Site") continue;
-    const label = c.super === "Attacker Side" ? "Attacker spawn" : c.super === "Defender Side" ? "Defender spawn" : c.region;
-    const size = 5.8;
+    const label = calloutLabel(map, c);
+    const size = 6.4;
     const w = f.reg.widthOfTextAtSize(label, size);
     const h = size * 0.96;
     const [px, py] = P(c.x, c.y);
@@ -401,9 +411,16 @@ export async function buildReport(lab: LabStore): Promise<BuiltReport> {
         page.drawText(String(s.rank), { x: rx + 3.6, y: H - ry - 10, size: 9, font: f.black, color: rgb(1, 1, 1) });
         sh.reserve(rx, ry, 13, 13, `rank ${s.rank}`);
       });
-      const head = `${s.at} at ${clock(s.t)}`;
+      const head = `${s.at}, ${secs(s.t)}`;
       ry = dry ? ry + wrap(head, f.bold, 11.5, rw - 20).length * 14 : T.para(head, rx + 20, ry, 11.5, f.bold, rw - 20, INK, 1.2);
-      const line = `${s.rounds.length} of ${N} rounds${s.from ? `, mostly from ${s.from}` : ""}`;
+      // with several players, say who they spot there most
+      const who = lab.plans.length > 1 ? (() => {
+        const n = new Map<number, number>();
+        for (const r of s.rounds) n.set(lab.results[r].route, (n.get(lab.results[r].route) ?? 0) + 1);
+        const q = [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
+        return lab.plans[q]?.label ? cap(lab.plans[q].label!) : `player ${q + 1}`;
+      })() : "";
+      const line = `${s.rounds.length} of ${N} rounds${who ? `, mostly ${who}` : ""}${s.from ? `, ${who ? "from" : "mostly from"} ${s.from}` : ""}`;
       ry = dry ? ry + 2 + wrap(line, f.reg, 9, rw - 20).length * 9 * 1.32 : T.para(line, rx + 20, ry + 2, 9, f.reg, rw - 20);
       // real rounds behind it: one or two, from different matches, newest first
       // newest first, a different match for each example, and other matches than earlier spots when possible
@@ -465,7 +482,7 @@ export async function buildReport(lab: LabStore): Promise<BuiltReport> {
 
   // ---- rounds where you're still unseen, along the route (one line per plan)
   const ct = chartTop;
-  sh.text(team5 ? "Rounds where nobody has been spotted yet" : "Rounds where you're still unseen", M, ct, 10, f.bold, INK_SOFT);
+  sh.text(team5 ? "Rounds where each player is still unseen, on average" : "Rounds where you're still unseen", M, ct, 10, f.bold, INK_SOFT);
   const gx = M + 26;
   const gw = W - M - gx - 62;
   const gTop = ct + 22;
@@ -497,7 +514,29 @@ export async function buildReport(lab: LabStore): Promise<BuiltReport> {
     pts.push([gx + gw, gBase - (left / Math.max(1, N)) * gH]);
     return { pts, left };
   };
-  const mine = curve(lab.results, lab.plans);
+  // with several players: each player's own count of rounds still unseen, averaged (like the headline)
+  const teamCurve = () => {
+    const P = lab.plans.length;
+    const ds: number[] = [];
+    for (const pl of lab.plans) {
+      const { results } = simulate(map, team, lab.incl, [pl.sim], lab.smokes);
+      results.forEach((res, r) => {
+        if (lab.incl[r] && res.outcome === "crash") ds.push(pl.dist[Math.min(pl.dist.length - 1, res.step)] / Math.max(1, pl.length));
+      });
+    }
+    ds.sort((a, b) => a - b);
+    const pts: [number, number][] = [[gx, gTop]];
+    let left = N;
+    for (const d of ds) {
+      const x = gx + Math.min(1, d) * gw;
+      pts.push([x, gBase - (left / Math.max(1, N)) * gH]);
+      left -= 1 / P;
+      pts.push([x, gBase - (left / Math.max(1, N)) * gH]);
+    }
+    pts.push([gx + gw, gBase - (left / Math.max(1, N)) * gH]);
+    return { pts, left: Math.round(left) };
+  };
+  const mine = team5 ? teamCurve() : curve(lab.results, lab.plans);
   let legendX = W - M;
   const legend = (label: string, color: typeof INK, dashed: boolean) => {
     const lw = f.bold.widthOfTextAtSize(label, 8);
@@ -542,7 +581,8 @@ export async function buildReport(lab: LabStore): Promise<BuiltReport> {
 
   // ---- footer: one line on the sample, then the credits
   page.drawRectangle({ x: M, y: H - footTop, width: CW, height: 0.6, color: INK_SOFT, opacity: 0.45 });
-  const sample = `Based on ${N} real rounds from ${games} game${games === 1 ? "" : "s"}. Defenders can't react to you, so each round stops when they first see you.${lab.smokes.length || other?.smokes.length ? " Smokes are modeled." : ""}`;
+  const which = lab.evalSet === "unseen" && lab.search.result ? `${teamName}'s latest ${N} rounds, which the search never used` : `${N} real rounds`;
+  const sample = `Based on ${which}, from ${games} game${games === 1 ? "" : "s"}${span ? `, ${span}` : ""}${filters.length ? ` (${filters.join(", ")})` : ""}. Recorded defenders can't react, so each round stops at the first sighting.${lab.smokes.length || other?.smokes.length ? " Smokes are modeled." : ""}`;
   const fy = sh.para(sample, M, footTop + 9, 8.5, f.reg, CW, INK);
   const credit = "Match data provided by GRID. Not endorsed by Riot Games, Cloud9 or JetBrains.";
   const lastLine = Math.max(fy + 6, H - 30);
@@ -552,7 +592,7 @@ export async function buildReport(lab: LabStore): Promise<BuiltReport> {
   sh.text(fileNo, W - M - fw, M + cwid + 12 > W - M - fw ? lastLine + 10 : lastLine, 7, f.reg, INK_SOFT);
 
   const bytes = await doc.save();
-  return { bytes, boxes: sh.boxes, problems: overlaps(sh.boxes.filter((b2) => !b2.s.startsWith("site "))) };
+  return { bytes, boxes: sh.boxes, problems: overlaps(sh.boxes.filter((b2) => !b2.s.startsWith("site ") && b2.s !== "smoke")) };
 }
 
 function siteOf(map: MapData, p: Plan): string {

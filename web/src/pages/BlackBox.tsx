@@ -139,30 +139,40 @@ export function BlackBox() {
       pts.forEach(([x, y], j) => (j ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
       ctx.stroke();
     });
-    places.forEach((s, i) => {
+    places.forEach((_s, i) => {
       const { x, y, r } = marks[i];
       const on = i === sel || i === hover;
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fillStyle = on ? "rgba(255,106,31,0.9)" : "rgba(255,106,31,0.38)";
+      ctx.fillStyle = on ? "#FF6A1F" : "#FFC2A1";
       ctx.fill();
       ctx.lineWidth = 2;
       ctx.strokeStyle = "#FFFFFF";
       ctx.stroke();
-      if (on) {
-        const text = `${s.place}  ${s.n}`;
-        ctx.font = `700 ${fz(12.5)}px "Archivo Variable", sans-serif`;
-        const tw = ctx.measureText(text).width + 14;
-        ctx.fillStyle = "#FF6A1F";
-        ctx.beginPath();
-        ctx.roundRect(x + r + 4, y - 11, tw, 22, 11);
-        ctx.fill();
-        ctx.fillStyle = "#FFFFFF";
-        ctx.textAlign = "left";
-        ctx.textBaseline = "middle";
-        ctx.fillText(text, x + r + 11, y + 0.5);
-      }
     });
+    // every place named on the map, the chosen one in orange; a name that would cover another is left out
+    const tags: { x: number; y: number; w: number; h: number }[] = [];
+    const order = [...places.keys()].sort((a, b) => Number(b === sel || b === hover) - Number(a === sel || a === hover));
+    for (const i of order) {
+      const s = places[i];
+      const { x, y, r } = marks[i];
+      const on = i === sel || i === hover;
+      const text = on ? `${s.place}  ${s.n}` : s.place;
+      ctx.font = `700 ${fz(on ? 12.5 : 11.5)}px "Archivo Variable", sans-serif`;
+      const tw = ctx.measureText(text).width + 14;
+      const th = on ? 22 : 19;
+      const box = { x: x + r + 4, y: y - th / 2, w: tw, h: th };
+      if (!on && tags.some((t) => box.x < t.x + t.w && box.x + box.w > t.x && box.y < t.y + t.h && box.y + box.h > t.y)) continue;
+      tags.push(box);
+      ctx.fillStyle = on ? "#FF6A1F" : "rgba(11,31,75,0.85)";
+      ctx.beginPath();
+      ctx.roundRect(box.x, box.y, tw, th, th / 2);
+      ctx.fill();
+      ctx.fillStyle = "#FFFFFF";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, box.x + 7, y + 0.5);
+    }
     // the newest of them, replayed by an attacker dot
     if (newest) {
       const xy = newest.xy;
@@ -246,7 +256,7 @@ export function BlackBox() {
                 </ol>
               </figure>
               <div className="bb-try" style={{ visibility: newest ? "visible" : "hidden" }}>
-                <p className="lab-line soft">{newest ? copy.bb.newest(fmtDay(newest.r.date), shortName({ name: newest.r.opp })) : " "}</p>
+                <p className="lab-line soft">{newest ? copy.bb.newest(fmtDay(newest.r.date), shortName({ name: newest.r.opp }), newest.r.n) : " "}</p>
                 {canTry && (
                   <button className="btn primary" onClick={tryIt}>
                     {copy.bb.open}

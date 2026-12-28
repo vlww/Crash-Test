@@ -42,4 +42,22 @@ Short notes on choices made without asking, and why.
 - **Crash Report.** US Letter with 40 pt margins, so it also fits A4 when printed to fit (97%). It lists everything in the plan (leave time, waits, smokes with their times, each teammate's route, filters), shows both routes after Improve, puts the stamp in line with the printed number (50% is "halfway or further"), merges "Where along the route" into one chart of rounds still unseen along the route (one line per plan), shows one or two example rounds per spot from different matches (newest first), and replaces "Sample and limits" with one line; the rest is in the README. `node scripts/report-check.mjs` builds 18 reports (long names and event names, 0%, 50%, 100%, five players, two smokes, filters, thin team, three maps), checks that no two pieces of text overlap or leave the margins, and renders each to PNG.
 - **Scout:** crisp 2 m squares on the floor in one color, one ability at a time (the strongest habit first), the top three places marked with the ability's glyph and a count. The filled and empty dots are gone: each habit says "9 of the newest 12". The empty dot appeared because utility habits had no "still true" value at all and that was drawn like "no longer true". Sites are listed A, B, C.
 - **How It Works:** a title screen, then the story; one sentence of about ten words per step; Before and After instead of pros against better routes (their routes were part of a full team plan); the fights glow with a bloom layer; no Credits on the page.
+- **Second fresh-eyes pass (screenshots and report pages only, three reviewers).** Changed:
+  - After Improve, everything on screen, the bar and the report uses the newest rounds the search never used, so the headline, the bar's mark and "Original 39%, Improved 63%" agree; the sentence says "which the search never used".
+  - Times read "13 s in" instead of "0:13", which looked like the round clock counting down; smokes are listed in time order.
+  - The result shows its share as a big number in every state; the before-and-after line says what changed ("After your smoke").
+  - "Too few rounds to test a better plan" keeps the route's own number and says you can still try a change yourself.
+  - The route menu's choice reads "Attack Haven through every route against G2", and each row is "the strongest route through that place".
+  - A short key under the live count explains the faint dots and lines.
+  - The focus ring after Launch shows only for keyboard users.
+  - Place names that repeat ("Link") carry their site letter, on every map and in the report.
+  - Black Box names every place on the map and gives the newest attack's round; its circles are solid.
+  - Scout says "9 of their last 12 rounds", explains its squares, keeps names off the Operator circles and gives the Operator share as a percentage too.
+  - How It Works' proof step says "Improve took plans from 36% to 74% of the way", the winner's path is gone before the last step, and planes stay above the text.
+  - The report gives the data's dates and filters in its sample line, says which player each spot catches with five players, averages each player's own count in the chart, aligns the second row of plan steps, prints place names at 6.4 pt and keeps them off smokes, and drops "(2)" from team names.
+  
+  Not changed:
+  - the note that the ways ranking is about the map (it is what the test showed);
+  - Scout's view switch moving the question;
+  - forcing 0% in a test report.
 

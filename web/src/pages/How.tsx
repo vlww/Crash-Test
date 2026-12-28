@@ -270,7 +270,7 @@ export function How() {
         const u = clamp((p - 7) / 0.6);
         // the others fade once the proof comes up; the winner stays until the last step
         const fade = clamp(1 - (p - 7.9) / 0.4);
-        const winFade = clamp(1 - (p - 9.1) / 0.5);
+        const winFade = clamp(1 - (p - 8.8) / 0.5);
         scene.swarm.forEach((s, i) => {
           if (fade <= 0 && i !== scene.best) return;
           const pts: [number, number][] = [];

@@ -45,7 +45,10 @@ function segDist(px: number, py: number, ax: number, ay: number, bx: number, by:
 /** What changed between two plans, in plain words. */
 export function describeChange(map: MapData, a: Route, axy: Float64Array, b: Route, bxy: Float64Array, smokes: Smoke[] = []): string[] {
   const out: string[] = [];
-  const added = smokes.filter((q) => q.id.startsWith("auto")).map((q) => `Smoke ${nearestCallout(map, q.x, q.y).name} at ${clock(q.t0)}`);
+  const added = smokes
+    .filter((q) => q.id.startsWith("auto"))
+    .sort((p, q) => p.t0 - q.t0)
+    .map((q) => `Smoke ${nearestCallout(map, q.x, q.y).name} ${Math.round(q.t0)} s in`);
   const dl = Math.round((b.leave - a.leave) * 2) / 2;
   if (Math.abs(dl) >= 2) out.push(dl > 0 ? `Leave ${fmt(dl)} later` : `Leave ${fmt(-dl)} sooner`);
   const ra = regionsAlong(map, axy);

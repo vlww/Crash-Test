@@ -194,7 +194,7 @@ export class Sky {
     }
 
     // pixel clouds; they sink as the scene climbs
-    const cloudA = 1 - starA * 0.8;
+    const cloudA = 1 - starA * 0.92;
     this.px += (this.pointer[0] - this.px) * 0.04;
     this.py += (this.pointer[1] - this.py) * 0.04;
     const sink = alt * h * 0.12;
@@ -255,7 +255,7 @@ export class Sky {
   private drawPlanes(ctx: CanvasRenderingContext2D, time: number, a: number) {
     const { w, h } = this;
     const top = (this.cloudArea?.top ?? 0) + 40;
-    const box = { x: 0, y: top, w: this.cloudArea ? this.cloudArea.right : w, h: h * 0.62 - top };
+    const box = { x: 0, y: top, w: this.cloudArea ? this.cloudArea.right : w, h: (this.cloudArea?.bottom !== undefined ? this.cloudArea.bottom - 120 : h * 0.62) - top };
     const last = Math.floor(time / PLANE_EVERY);
     for (let k = last - 2; k <= last; k++) {
       const u = (time - k * PLANE_EVERY) / PLANE_DUR;

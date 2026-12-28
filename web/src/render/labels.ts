@@ -15,12 +15,20 @@ export interface LabelBox {
  * Place names that sit on open floor, clear of each other and of `avoid` (screen boxes, centre x/y),
  * so no name lands on a wall, an edge or a mark.
  */
+/** What a map shows for a callout: the short name ("Long"), or the full one ("A Link") when the short one repeats. */
+export function calloutLabel(map: MapData, c: MapData["callouts"][number]): string {
+  if (c.super === "Attacker Side") return "Attacker spawn";
+  if (c.super === "Defender Side") return "Defender spawn";
+  const dup = map.callouts.filter((o) => o.region === c.region && o.region !== "Site").length > 1;
+  return dup ? c.name : c.region;
+}
+
 export function placeLabels(ctx: CanvasRenderingContext2D, map: MapData, view: View, walker: Walker, avoid: { x: number; y: number; w: number; h: number }[] = []): LabelBox[] {
   ctx.font = `600 ${fz(11)}px "Archivo Variable", sans-serif`;
   const placed: LabelBox[] = [];
   for (const c of map.callouts) {
     if (c.region === "Site") continue;
-    const text = c.super === "Attacker Side" ? "Attacker spawn" : c.super === "Defender Side" ? "Defender spawn" : c.region;
+    const text = calloutLabel(map, c);
     const w = ctx.measureText(text).width + 6;
     const h = 14;
     const [cx, cy] = view.toScreen(c.x, c.y);
