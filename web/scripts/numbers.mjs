@@ -1,6 +1,6 @@
 // Every published number, reproduced and checked.
 //
-//   npm run numbers          re-runs every test that produces a number (about 8 minutes on a
+//   npm run numbers          re-runs every test that produces a number (about 10 minutes on a
 //                            14-core laptop), then writes docs/numbers.md and checks the docs
 //   npm run numbers:check    only writes docs/numbers.md from the last run and checks the docs
 //
