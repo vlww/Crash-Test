@@ -2,9 +2,9 @@
 
 > **Crash Test** lets VALORANT teams test an attack against every round their opponent defended on that map. It shows where they would get spotted, suggests a better plan and scouts the opponent.
 
-| 🚀 Live demo | 🎬 Video | 💻 Code | 🔬 Methodology | 🤖 AI workflow |
-|:---:|:---:|:---:|:---:|:---:|
-| [**Open Crash Test**](LIVE_DEMO_URL) | [Watch on YouTube](VIDEO_URL) | [GitHub](https://github.com/vlww/Crash-Test) | [How the numbers were tested](https://github.com/vlww/Crash-Test/blob/main/docs/methodology.md) | [How the agents were used](https://github.com/vlww/Crash-Test/blob/main/AI_SHOWCASE.md) |
+| Live Demo | Project Code | Bonus Prize |
+|:---:|:---:|:---:|
+| [**Open Crash Test**](https://crash-test-cloud9.vercel.app) | [GitHub Repository](https://github.com/vlww/Crash-Test) | [AI Workflow Story](https://github.com/vlww/Crash-Test/blob/main/AI_SHOWCASE.md) |
 
 ![Launching an attack](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/clips/launch.avif)
 *Testing an attack on Haven against 130 rounds G2 defended*
@@ -163,7 +163,7 @@ I built Crash Test in **WebStorm**. I used **JetBrains Air** to run Claude Code,
 
 ### Results
 
-I tested Improve on 280 attacks against the 50 teams with the most rounds. The search only used older rounds, and every score below comes from newer ones.
+I tested Improve on 280 attacks against the 50 teams with the most rounds. The search only used older rounds, and every score below comes from newer ones. The [methodology page](https://github.com/vlww/Crash-Test/blob/main/docs/methodology.md) explains how each number was tested.
 
 ![Results](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/img/results.jpg)
 *Average distance reached on rounds the search never used*
@@ -338,7 +338,7 @@ Most of my challenges came from numbers that looked right but weren't.
 
 ## Try It Yourself
 
-**[Open Crash Test](LIVE_DEMO_URL)** in Chrome on a computer. You don't need an account.
+**[Open Crash Test](https://crash-test-cloud9.vercel.app)** in Chrome on a computer. You don't need an account.
 
 | Step | What to do | What you'll see |
 |:---:|---|---|
