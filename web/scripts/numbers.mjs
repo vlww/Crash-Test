@@ -25,6 +25,7 @@ if (run) {
     ["coach numbers", "npm run task:coach", web],
     ["opponent check", "npm run task:opponent", web],
     ["team against the league average", "npm run task:league", web],
+    ["the demo in the production build", "node scripts/build-numbers.mjs --build", web],
   ];
   for (const [name, cmd, cwd] of steps) {
     const t = Date.now();
@@ -49,6 +50,8 @@ const score = read("score-eval.json");
 const coach = read("coach-eval.json");
 const opp = read("opponent-eval.json").summary;
 const lg = read("league-eval.json").summary;
+// the demo as judges see it: read from the production build (web/dist), not the full data
+const bd = read("build-demo.json");
 const f4 = (x) => x.toFixed(4);
 const f5 = (x) => x.toFixed(5);
 const headTeams = se.rows.filter((r) => r.headline).length ? new Set(se.rows.filter((r) => r.headline).map((r) => `${r.map}|${r.team}`)).size : S.opponents;
@@ -69,6 +72,8 @@ const sc = (m) => score.maps[m];
 const README = "README.md";
 const METHOD = "docs/methodology.md";
 const DEVPOST = "docs/submission/devpost.md";
+const VIDEO = "docs/submission/video-script.md";
+const DEVPOST_PAGE = "devpost/DEVPOST.md";
 
 // [id, what, value as printed, files that must print it, source]
 const N = [
@@ -101,6 +106,15 @@ const N = [
   ["demo-league", "The demo attack: league average", `League average: ${pct(lg.demo.league)}`, [METHOD, DEVPOST], "league-eval.json"],
   ["demo-diff", "The demo attack: G2's difference after the pull toward the league average", `about ${Math.abs(Math.round(lg.demo.diff * 100))} points ${lg.demo.diff < 0 ? "harder" : "easier"}`, [METHOD, DEVPOST], "league-eval.json"],
   ["demo-crossfire", "The demo attack: rounds where two or more defenders see you", `${lg.demo.crossfire} of ${lg.demo.rounds} rounds`, [METHOD, DEVPOST], "league-eval.json"],
+  ["build-routes", "Production build: pro routes on Haven (the full data has more, so Improve can differ)", `${bd.libraryRoutes} pro routes`, [README, METHOD], "build-demo.json (build-numbers.mjs)"],
+  ["build-launch", "Production build, the demo attack after Launch", pct(bd.launch.share), [README, VIDEO], "build-demo.json"],
+  ["build-league", "Production build, the demo attack: league average", `League average: ${pct(bd.launch.league.share)}`, [README, VIDEO], "build-demo.json"],
+  ["build-crossfire", "Production build, the demo attack: crossfires after Launch", `${bd.launch.crossfire.k} of ${bd.launch.crossfire.n} rounds`, [README, VIDEO], "build-demo.json"],
+  ["build-improve", "Production build, Beat this setup and Improve: your route to the better plan, G2's newest rounds", `${pct(bd.improve.original)} to ${pct(bd.improve.best)}`, [README, VIDEO, DEVPOST_PAGE], "build-demo.json"],
+  ["build-improve-rounds", "Production build: G2's newest rounds the search never used", `newest ${bd.improve.newest} rounds`, [README, VIDEO], "build-demo.json"],
+  ["build-without", "Production build: the better plan without the smokes it added", `Without smokes: ${pct(bd.improve.without)}`, [VIDEO], "build-demo.json"],
+  ["build-without-page", "Production build: the better plan without the smokes it added (Devpost page wording)", `Without the smokes it's ${pct(bd.improve.without)}`, [DEVPOST_PAGE], "build-demo.json"],
+  ["build-crossfire-better", "Production build: crossfires for the better plan, newest rounds", `${bd.improve.crossfireBetter.k} of ${bd.improve.crossfireBetter.n}`, [VIDEO], "build-demo.json"],
   ["opp-teams", "Opponent check: teams with enough rounds (comparisons)", `${opp.teams} teams (${int(opp.rows)} comparisons)`, [METHOD], "opponent-eval.json (task:opponent)"],
   ["opp-own", "Opponent check: plan tuned on the team, on its unseen rounds", pct(opp.teamTuned), [README, METHOD], "opponent-eval.json"],
   ["opp-others", "Opponent check: plan tuned on all other teams, same rounds", pct(opp.othersTuned), [README, METHOD], "opponent-eval.json"],

@@ -47,6 +47,15 @@ Built from the data on 2026-12-28.
 | The demo attack: league average | League average: 36% | league-eval.json |
 | The demo attack: G2's difference after the pull toward the league average | about 5 points harder | league-eval.json |
 | The demo attack: rounds where two or more defenders see you | 22 of 130 rounds | league-eval.json |
+| Production build: pro routes on Haven (the full data has more, so Improve can differ) | 360 pro routes | build-demo.json (build-numbers.mjs) |
+| Production build, the demo attack after Launch | 28% | build-demo.json |
+| Production build, the demo attack: league average | League average: 36% | build-demo.json |
+| Production build, the demo attack: crossfires after Launch | 22 of 130 rounds | build-demo.json |
+| Production build, Beat this setup and Improve: your route to the better plan, G2's newest rounds | 27% to 85% | build-demo.json |
+| Production build: G2's newest rounds the search never used | newest 42 rounds | build-demo.json |
+| Production build: the better plan without the smokes it added | Without smokes: 66% | build-demo.json |
+| Production build: the better plan without the smokes it added (Devpost page wording) | Without the smokes it's 66% | build-demo.json |
+| Production build: crossfires for the better plan, newest rounds | 7 of 42 | build-demo.json |
 | Opponent check: teams with enough rounds (comparisons) | 141 teams (780 comparisons) | opponent-eval.json (task:opponent) |
 | Opponent check: plan tuned on the team, on its unseen rounds | 68% | opponent-eval.json |
 | Opponent check: plan tuned on all other teams, same rounds | 70% | opponent-eval.json |

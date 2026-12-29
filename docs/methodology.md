@@ -51,6 +51,8 @@ For real attack paths that ran into a fight (the newest third of 15 teams per ma
 
 Against every team in the picker (2,169 searches): 1,389 have too few rounds to test, from 245 of the 384 teams, and the Lab says so. Of the others, it finds a better plan in 730 of the other 780, and nothing in 50; the Lab then says the plan is already strong. The search's settings were tuned on teams ranked 11 to 22 by rounds on the first three maps, not on these.
 
+**The build judges open.** The production build ships 120 pro routes per site (360 pro routes on Haven, against 1,200 in the full data), so Improve there can find a different plan from these evaluations, which use them all. For the demo's attack around G2's Razorvine it goes from 27% to 85% on G2's newest 42 rounds (66% without the smokes it added), where the full data gives 83% (59%). `npm run numbers` plays the demo on the build and checks the README and the video script against what it shows.
+
 **Without the smokes.** Across all 280 searches, the better plans with the smokes the search added taken out get 57% of the way on the same newer rounds, against 71% with them; How It Works shows it beside the 33% and 71%. The search added smokes to 274 of the 280 better plans. The same plans with those smokes taken out, on the same newer rounds, got 57% of the way, against 71% with them; in 88 of 274 the smokes make up most of the gain. The Lab and the Crash Report show this number for every better plan with added smokes ("Without smokes: 51%"), and say so plainly when the smokes do most of the work. Smokes are modeled: the recorded players never saw them and can't react, which is why a well-placed smoke helps so much.
 
 ### It isn't about the opponent

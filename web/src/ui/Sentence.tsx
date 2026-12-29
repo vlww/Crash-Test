@@ -68,7 +68,21 @@ export function keepInside(m: HTMLElement, pad = 12) {
   m.style.transform = "";
   m.style.marginTop = "";
   m.style.maxHeight = "";
-  const r = m.getBoundingClientRect();
+  m.style.overflowY = "";
+  m.style.top = "";
+  m.style.bottom = "";
+  let r = m.getBoundingClientRect();
+  // one that opens upward with little room above (a scrolled narrow page): open it downward instead
+  const H0 = document.documentElement.clientHeight;
+  const anchor = m.parentElement?.getBoundingClientRect();
+  const opensUp = !!anchor && r.bottom <= anchor.top + 1;
+  const above = r.bottom - popupTop(pad);
+  const below = H0 - pad - (anchor?.bottom ?? r.bottom);
+  if (opensUp && r.top < popupTop(pad) && above < 160 && below > above) {
+    m.style.top = "calc(100% + 8px)";
+    m.style.bottom = "auto";
+    r = m.getBoundingClientRect();
+  }
   const W = document.documentElement.clientWidth;
   const H = document.documentElement.clientHeight;
   // on big screens the interface is zoomed: the box is measured in screen pixels, styles are in CSS pixels
@@ -82,6 +96,12 @@ export function keepInside(m: HTMLElement, pad = 12) {
   // up with a margin, not a transform: a transform leaves the old box in the page's height (it would scroll)
   if (dy) m.style.marginTop = `${Math.round(dy / zoom)}px`;
   if (r.bottom + dy > H - pad) m.style.maxHeight = `${Math.max(160, (H - pad - r.top - dy) / zoom)}px`;
+  // one that opens upward (a tool panel above the toolbar) and would run over the header: it keeps its
+  // bottom, ends just under the header, and scrolls
+  if (r.top < minTop && r.bottom > minTop + 120) {
+    m.style.maxHeight = `${(r.bottom - minTop) / zoom}px`;
+    m.style.overflowY = "auto";
+  }
 }
 
 /** Keyboard-friendly list: arrows move, Enter or Space picks. Starts on `start` (the current choice). */

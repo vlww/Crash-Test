@@ -66,9 +66,10 @@ const pdfs = await p.evaluate(async () => {
     return btoa(bin);
   };
   const L = window.__lab;
-  const crash = await (await import("/src/report/report.ts")).buildReport(L);
-  const M = await import("/src/coach/model.ts");
-  const R = await import("/src/report/scoutReport.ts");
+  // the app's own report modules (they load in a build as well as on the dev server)
+  const crash = await (await window.__ctModules.report()).buildReport(L);
+  const M = await window.__ctModules.coach();
+  const R = await window.__ctModules.scoutReport();
   const coach = await M.loadCoach(L.mapName, L.teamId);
   const casts = (await (await fetch(`/data/${L.mapName}/teams/${L.teamId}.scout.json`)).json()).abilities;
   const league = await (await fetch("/data/league.json")).json();

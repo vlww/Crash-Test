@@ -1209,3 +1209,9 @@ export const lab = new LabStore();
 
 // handy for scripted checks and the demo recorder
 (globalThis as unknown as { __lab: LabStore }).__lab = lab;
+// for the check and screenshot scripts: the report modules, loaded on demand (they work in a build too)
+(globalThis as unknown as { __ctModules: Record<string, () => Promise<unknown>> }).__ctModules = {
+  report: () => import("../report/report"),
+  scoutReport: () => import("../report/scoutReport"),
+  coach: () => import("../coach/model"),
+};

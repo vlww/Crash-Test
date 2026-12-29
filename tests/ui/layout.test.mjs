@@ -19,7 +19,13 @@ const viewports = [
   [1512, 827],
   [1920, 970],
   [2560, 1300],
+  // narrow windows: the pages stack and may scroll, but nothing may be covered, cut off or grayed out
+  [1089, 771],
+  [1024, 768],
+  [900, 800],
+  [768, 1024],
 ];
+const NARROW = 1100;
 
 function rawDataDir() {
   if (process.env.STL_DATA_DIR) return path.resolve(process.env.STL_DATA_DIR);
@@ -65,14 +71,27 @@ async function startServer(dataDir) {
   throw new Error(`Vite did not start on port ${port}:\n${output}`);
 }
 
-const layoutCheck = () => {
+const layoutCheck = (narrow) => {
   const issues = [];
   const width = window.innerWidth;
   const height = window.innerHeight;
   const isHow = location.hash.includes("how");
   const scroller = document.querySelector(".page.fixed") ?? document.querySelector(".app");
-  if (!isHow && scroller && scroller.scrollHeight > scroller.clientHeight + 2) {
+  // on a narrow window the page may scroll; on a wide one it must not
+  if (!narrow && !isHow && scroller && scroller.scrollHeight > scroller.clientHeight + 2) {
     issues.push(`page scrolls (${scroller.scrollHeight}px content in ${scroller.clientHeight}px)`);
+  }
+  // on a narrow window the panel stacks under the map: its dark band must not reach up over the map
+  if (narrow) {
+    const bandTop = (el) => el.getBoundingClientRect().top + parseFloat(getComputedStyle(el, "::before").top || "0");
+    const vis = (el) => el && el.getClientRects().length && getComputedStyle(el).display !== "none";
+    const lab = document.querySelector(".lab-side.compact");
+    const tools = document.querySelector(".toolbar-wrap");
+    if (vis(lab) && vis(tools) && bandTop(lab) < tools.getBoundingClientRect().top - 6 - 1) issues.push("the side panel's band covers the map");
+    const side = document.querySelector(".page.fixed .split-side");
+    const map = document.querySelector(".page.fixed .split-map");
+    if (vis(side) && vis(map) && side.getBoundingClientRect().top > map.getBoundingClientRect().bottom && bandTop(side) < map.getBoundingClientRect().bottom - 1) issues.push("the side panel's band covers the map");
+    if (document.querySelector(".side-band") && vis(document.querySelector(".side-band"))) issues.push("the wide layout's band is showing on a narrow window");
   }
 
   const active = (el) => {
@@ -105,8 +124,14 @@ const layoutCheck = () => {
         let bottom = raw.bottom;
         let fullyClipped = false;
         let clippedBy = "";
+        let inScroller = false;
         for (let ancestor = parent; ancestor; ancestor = ancestor.parentElement) {
           const style = getComputedStyle(ancestor);
+          // on a narrow window, text in a container that scrolls can be scrolled to: it isn't cut off
+          if (narrow && /(auto|scroll)/.test(style.overflowY) && ancestor.scrollHeight > ancestor.clientHeight + 2) {
+            inScroller = true;
+            break;
+          }
           const clipsX = /(hidden|clip)/.test(style.overflowX);
           const clipsY = /(hidden|clip)/.test(style.overflowY);
           if (!clipsX && !clipsY) continue;
@@ -128,7 +153,7 @@ const layoutCheck = () => {
         }
         if (fullyClipped || right <= left || bottom <= top) continue;
         if (clippedBy) issues.push(`text is clipped by ${clippedBy}: “${match[0].slice(0, 36)}”`);
-        if (raw.left < -1 || raw.right > width + 1 || raw.top < -1 || raw.bottom > height + 1) {
+        if (raw.left < -1 || raw.right > width + 1 || (!inScroller && (raw.top < -1 || raw.bottom > height + 1))) {
           issues.push(`text leaves viewport: “${match[0].slice(0, 36)}” (${Math.round(raw.left)},${Math.round(raw.top)})`);
         }
         textRects.push({ node, text: match[0], layer: parent.closest(".dd-menu, .more-panel, .tool-panel, .fp-panel"), left, right, top, bottom });
@@ -223,7 +248,7 @@ test("all pages, menus, and panels fit and work by keyboard at every target view
         try {
           if (action) await action();
           await page.waitForTimeout(140);
-          const layout = await page.evaluate(layoutCheck);
+          const layout = await page.evaluate(layoutCheck, width < NARROW);
           const count = await page.evaluate(keyboardCheck);
           const reached = new Set();
           for (let i = 0; i < count + 1; i++) {

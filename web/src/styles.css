@@ -1950,8 +1950,11 @@ li,
 .map-filters {
   zoom: var(--z);
 }
-.split {
-  grid-template-columns: minmax(0, 1fr) clamp(380px, 32vw, calc(560px * var(--z)));
+/* the zoomed two columns are for wide windows only: under 1100 px the panel stacks under the map */
+@media (min-width: 1100px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr) clamp(380px, 32vw, calc(560px * var(--z)));
+  }
 }
 .lab-h {
   font-size: clamp(28px, calc(2.3vw / var(--z)), 42px);
@@ -3509,4 +3512,42 @@ a.btn:focus {
 }
 .proof-row.without .proof-lab {
   color: #f7d79a;
+}
+/* stacked Lab (under 1100 px): the page scrolls, and the band is the panel's own background, starting
+   above the text and fading in downward, never over the map */
+.lab-side.compact {
+  padding-bottom: 32px;
+}
+.lab-side.compact::before {
+  content: "";
+  position: absolute;
+  top: -40px;
+  bottom: 0;
+  left: -20px;
+  right: -20px;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(to bottom, rgba(8, 24, 66, 0), rgba(8, 24, 66, 0.5) 40px);
+}
+/* the scrolled part of the stacked Lab continues the sky's bottom colour, so there is no seam */
+.app.scroll {
+  background: rgb(113, 179, 246);
+}
+/* stacked Scout and Black Box (under 1100 px): the band starts just above the panel and fades in
+   downward, never over the map */
+@media (max-width: 1099px) {
+  .split-side::before {
+    top: -28px;
+    bottom: -24px;
+    left: -36px;
+    right: -48px;
+    background: linear-gradient(to bottom, rgba(8, 24, 66, 0), rgba(8, 24, 66, 0.5) 28px);
+  }
+}
+/* stacked Lab: the toolbar is centred on the window and gets its full width, so it stays one row */
+@media (max-width: 1099px) {
+  .toolbar-wrap {
+    width: max-content;
+    max-width: calc(100vw - 24px);
+  }
 }

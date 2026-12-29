@@ -88,3 +88,8 @@ Short factual notes. Tool: Claude Code (Claude Opus 5.5) unless noted.
 - The league test was planned in `docs/methodology.md` and committed before it ran (`c553c80`, then `e2bf25d` with the results). It takes 9 s (`npm run task:league`): 141 teams, 28 routes, 2,000 bootstrap draws per measure. Both passed: distance 0.00071 (0.00037 to 0.00090), places 0.00061 (0.00022 to 0.00090).
 - The same task writes the precomputed league averages for the standard routes (about 240 KB for five maps) and a 400-round league sample per map (8.0 MB, defenders only), and the demo attack's numbers so `npm run numbers` checks every doc that quotes them (now 69 numbers).
 - `npm run build` gives `web/dist` with its data (86 MB, 292 files); served by `python3 -m http.server`, every page loads with no errors and the Lab shows the league line.
+
+## Narrow windows and the build's numbers (Dec 29)
+
+- At 1089x771 the Lab's band covered the map and its filter panel ran over the header. Checking every page at 1089x771, 1024x768, 900x800 and 768x1024 found more: the stacked Lab's text ran past the window with nothing to scroll (870 px of content in 771), its toolbar wrapped over the sentence, Scout and Black Box never stacked at all (a later two-column rule overrode the narrow one), Scout's More panel opened off the top of a scrolled page, and text at the bottom of Scout's panel at 768x1024 was 2.5:1 against light sky. All fixed; Junie's suite now runs at those four sizes too and passes at nine.
+- The demo's Improve numbers in the docs (83%, 59%) came from the full data; the build gives 85% and 66% because it ships 360 of Haven's 1,200 pro routes. The docs now quote the build, and `npm run numbers` reads the build itself.

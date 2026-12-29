@@ -1,7 +1,8 @@
 // Text contrast measured on the rendered page, not the CSS: the sky behind the text is a canvas,
 // which an accessibility checker can't see. For every visible piece of text, the background is the
 // median of the pixels in its box that aren't text-coloured; the ratio is WCAG's.
-// Flags text under 4.5:1 (3:1 for large text).   node scripts/contrast.mjs   (app running)
+// Flags text under 4.5:1 (3:1 for large text).   node scripts/contrast.mjs [WxH]   (app running)
+// On a narrow window the page scrolls: each state is measured a screen at a time down to its end.
 import { chromium } from "playwright";
 
 const base = process.env.CT_URL ?? "http://localhost:5199";
@@ -28,7 +29,8 @@ const ratio = (a, b) => {
 };
 
 const b = await chromium.launch({ channel: "chrome", headless: true });
-const p = await b.newPage({ viewport: { width: 1512, height: 827 } });
+const [VW, VH] = (process.argv[2] ?? "1512x827").split("x").map(Number);
+const p = await b.newPage({ viewport: { width: VW, height: VH } });
 let bad = 0;
 const measure = async (name, root) => {
   const items = await p.evaluate((root) => {
@@ -97,11 +99,37 @@ const measure = async (name, root) => {
   console.log(u.length ? `✗ ${name}: ${u.length}\n    ${u.slice(0, 12).join("\n    ")}` : `✓ ${name}`);
 };
 
+// measure a state, and on a page that scrolls, each further screen of it down to its end
+const measureAll = async (name) => {
+  const scroller = () =>
+    p.evaluate(() => {
+      // only the visible page's scroller is marked (the Lab stays mounted, hidden, on other pages)
+      document.querySelectorAll("[data-contrast-scroller]").forEach((e) => e.removeAttribute("data-contrast-scroller"));
+      const s = [...document.querySelectorAll(".app.scroll, .page.fixed")].find((e) => e.getBoundingClientRect().height > 0 && e.scrollHeight > e.clientHeight + 2);
+      if (!s) return null;
+      s.setAttribute("data-contrast-scroller", "");
+      return { top: s.scrollTop, max: s.scrollHeight - s.clientHeight, step: Math.round(s.clientHeight * 0.8) };
+    });
+  await measure(name, null);
+  let s = await scroller();
+  let k = 1;
+  while (s && s.top < s.max && k < 12) {
+    await p.evaluate((step) => (document.querySelector("[data-contrast-scroller]").scrollTop += step), s.step);
+    await p.waitForTimeout(250);
+    await measure(`${name} (scrolled ${k++})`, null);
+    s = await scroller();
+  }
+  await p.evaluate(() => {
+    const e = document.querySelector("[data-contrast-scroller]");
+    if (e) e.scrollTop = 0;
+  });
+};
+
 // rows that change on hover: hover one that isn't selected, and one that is
 const ROWS = [".habit", ".way", ".watch-list button", ".op-where button", ".places button", ".view-btn", ".fchip"];
 for (const [name, go] of states) {
   await go(p);
-  await measure(name, null);
+  await measureAll(name);
   for (const sel of ROWS) {
     const n = await p.$$eval(sel, (els) => els.filter((e) => e.getBoundingClientRect().width > 0).length);
     if (!n) continue;

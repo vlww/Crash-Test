@@ -13,9 +13,9 @@ For a coach, in three lines:
 
 Built for Sky's The Limit 2026, the Cloud9 x JetBrains hackathon (Category 1, VALORANT scouting).
 
-![One example: an attack into C around G2's Razorvine, from 27% to 83% of the way on their newest 42 rounds](docs/submission/img/5-lab-beat-setup.jpg)
+![One example: an attack into C around G2's Razorvine, from 27% to 85% of the way on their newest 42 rounds](docs/submission/img/5-lab-beat-setup.jpg)
 
-*One example (above): around G2's Razorvine at C Window, the attack goes from 27% to 83% of the way on G2's newest 42 rounds. The 33% to 71% above is the average over 280 attacks.*
+*One example (above), as the build shows it: through C Garage against G2, Launch gets 28% of the way (League average: 36%), and two or more defenders see you in 22 of 130 rounds. Around their Razorvine at C Window, Improve takes it from 27% to 85% of the way on G2's newest 42 rounds, or 66% without the smokes it added. The 33% to 71% above is the average over 280 attacks.*
 
 | Category 1 asks for | Where it is |
 |---|---|
@@ -129,7 +129,7 @@ Add `?demo=1` to the URL for a fixed, repeatable sequence for recording the vide
 
 **Tests:** `npm run check` (types, lint, and unit tests: engine parity, the score and its exploit test, the winner pick, setup areas, the coach numbers, How It Works' one-step scrolling, the report's overlap check) and, in `pipeline/`, `uv run ruff check . && uv run pytest`. Both run in CI (`.github/workflows/checks.yml`) without the match data.
 
-With the data built: `npm run numbers` re-runs every test that produces a published number (about 8 minutes for five maps on a 14-core laptop) and checks that the README and docs agree, `npm run task:walls` checks that nothing sits on a wall, and `npm run test:ui` (Junie's suite, `tests/ui/`) opens every page, menu, panel and How It Works step at five window sizes and checks scrolling, clipped or overlapping text and keyboard reach. With the app running (`web/scripts/`):
+With the data built: `npm run numbers` re-runs every test that produces a published number (about 8 minutes for five maps on a 14-core laptop) and checks that the README and docs agree, `npm run task:walls` checks that nothing sits on a wall, and `npm run test:ui` (Junie's suite, `tests/ui/`) opens every page, menu, panel and How It Works step at nine window sizes (five wide, and four narrow ones down to 768x1024 where pages stack and may scroll) and checks scrolling, clipped, covered or overlapping text, the side panel's band staying off the map, and keyboard reach. With the app running (`web/scripts/`):
 
 | Script | Checks |
 |---|---|
@@ -144,7 +144,7 @@ With the data built: `npm run numbers` re-runs every test that produces a publis
 | `first-minute.mjs` | the first minute as a new visitor, five times, with real clicks |
 | `perf.mjs` | frame times of every animation and the speed of edits, Improve and the best way in (on the production build) |
 
-**Build:** `npm run build` copies only the processed files for the teams in `demo.config.json` (never GRID's originals) into `web/public/data` and builds `web/dist`, a folder that runs from any static server at its root (for example `cd web/dist && python3 -m http.server`) with its data included: about 86 MB, 84 MB of it data. The first screen fetches about 2 MB; each matchup loads when picked. Without the data built (as in CI) it builds the app alone. Nothing is deployed automatically.
+**Build:** `npm run build` copies only the processed files for the teams in `demo.config.json` (never GRID's originals) into `web/public/data` and builds `web/dist`. It ships 120 pro routes per site (360 pro routes on Haven, against 1,200 in the full data), so Improve there can find a different plan than the evaluations, which use them all; the demo's numbers above are the build's, and `npm run numbers` reads them from the build itself. The folder runs from any static server at its root (for example `cd web/dist && python3 -m http.server`) with its data included: about 86 MB, 84 MB of it data. The first screen fetches about 2 MB; each matchup loads when picked. Without the data built (as in CI) it builds the app alone. Nothing is deployed automatically.
 
 **Recording:** `?demo=1` plays the video's sequence by itself; `?demo=1&captions=0` plays it with no captions. `window.__demo` gives `{ step, of, name, done }`. All its timing comes from `setTimeout`, `requestAnimationFrame` and `performance.now`, so a recorder that controls the clock controls the demo, and a step that waits (for the search worker or the report) pushes the rest back instead of rushing them. `node scripts/demo-repeat.mjs` plays it twice and checks both runs say and show the same at every step.
 
