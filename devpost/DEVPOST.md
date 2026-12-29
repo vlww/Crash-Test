@@ -234,6 +234,15 @@ An opponent could prepare for the first one. For the second, the team could open
 ![Black Box](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/clips/black-box.avif)
 *Where Sentinels' attacks get spotted on Lotus*
 
+### Feedback from a player
+
+I interviewed a player from my university's esports club, who asked to stay anonymous. He had two main suggestions, and I added both.
+
+| Suggestion | What I added |
+|---|---|
+| Show what's different about the team you're facing | Launch now compares the opponent to the league average |
+| Treat getting seen by two defenders as worse than getting seen by one | Launch now counts the rounds where two or more defenders can see you |
+
 ### Limitations
 
 - Crash Test measures how far an attack gets before it's spotted. It doesn't predict who wins the round.
