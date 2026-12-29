@@ -1,6 +1,6 @@
 # Video script (2:32)
 
-Record `http://localhost:5199/?demo=1` at 1440x900 in Chrome with the full data built. `?demo=1` plays every shot below by itself; its captions can be kept or cropped. Don't edit the app while recording: a change reloads the page and restarts the demo. The numbers in the spoken lines are the ones the app shows with the full data; if a take shows different ones, say those. No game footage, no logos but our own, no music you don't own (silence, or a royalty-free track you have the licence for).
+Record `http://localhost:5199/?demo=1` at 1440x900 in Chrome with the full data built. `?demo=1` plays every shot below by itself; its captions sit in the header, one line each, so they can be kept or cropped without losing anything else. Don't edit the app while recording: a change reloads the page and restarts the demo. The numbers in the spoken lines are the ones the app shows with the full data; if a take shows different ones, say those. No game footage, no logos but our own, no music you don't own (silence, or a royalty-free track you have the licence for).
 
 One thread from start to end: an attack into C against G2 Esports on Haven.
 
@@ -15,8 +15,8 @@ One thread from start to end: an attack into C against G2 Esports on Haven.
 | 0:56 | Back to Habits; "Beat this setup". | "Let's beat that Razorvine." |
 | 0:59 | The Lab opens with the Razorvine as a red area (we only know where the player stood, so it's an area), keeps the C Garage route and launches into it. | "The trap becomes an area in the Lab. The same route runs straight into it." |
 | 1:10 | Improve starts by itself: candidate routes pulled through the map, weak ones dropping out, smokes landing and cutting sightlines. | "Improve this attack tries hundreds of plans, routes, timing and smokes, chosen on older rounds only." |
-| 1:24 | "Found a better way": 27% to 83% of the way, on G2's newest 42 rounds, which the search never used. Your route, then the better route, then the list of changes. | "Then it's scored on their newest rounds, which it never saw: 27% to 83% of the way. Leave sooner, go through C Lobby and C Long, two smokes at C." |
-| 1:37 | Get report: the one-page Crash Report fills the screen. | "One page, with the evidence, to take into the meeting." |
+| 1:24 | "Found a better way": 27% to 83% of the way, on G2's newest 42 rounds, which the search never used, and under it "Without smokes: 59%". Your route, then the better route, then the list of changes. | "Then it's scored on their newest rounds, which it never saw: 27% to 83% of the way. Leave sooner, go through C Lobby and C Long, two smokes at C." |
+| 1:37 | Get report: the one-page Crash Report (stamped FLIGHT TESTED), then close-ups of the headline, the map and the before and after. | "One page, with the evidence, to take into the meeting." |
 | 1:47 | Black Box switches to G2 on Haven: where G2's own attacks get spotted, from their real matches; a place is picked. | "Black Box turns it around: where G2's own attacks really get spotted." |
 | 1:59 | How It Works: "We never gave this app a map." Kill lines appear, then thousands glow into Haven, and the glow becomes the map. | "We never gave it a map. It learned who can see whom from thousands of real fights, and from the moments players stood in sight of each other and nothing happened." |
 | 2:18 | "Before and After": 33% to 71% of the way on 10,626 rounds from 50 teams the search never saw. | "Across the fifty teams with the most rounds, it took plans from 33% to 71% of the way, on rounds it never saw. A plan tuned on other teams does as well: it finds what works on the map." |

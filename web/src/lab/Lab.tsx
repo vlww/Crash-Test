@@ -381,7 +381,11 @@ export function Lab({ visible = true }: { visible?: boolean }) {
           <h1 className="lab-h wide">{copy.lab.found}</h1>
           <p className="lab-line">{lab.setup ? copy.lab.beatLine(lab.setup.label, lab.setup.k, lab.setup.n, name, res.split.testCount) : copy.lab.latest(name, res.split.testCount)}</p>
           <FromTo from={o} to={b} delay={lab.smokeFx ? 1.4 : 0} key={`ft${res.ms}`} />
-          {res.withoutAdded && <p className="lab-line without-smokes">{withoutSmokesLine(o, b, res.withoutAdded.test)}</p>}
+          {res.withoutAdded && (
+            <p className="lab-line without-smokes">
+              {withoutSmokesLine(o, b, res.withoutAdded.test)} <span className="soft">{copy.lab.smokesModeled}</span>
+            </p>
+          )}
           <div className="seg2" role="group" aria-label="Which route to show">
             <button aria-pressed={lab.showing === "mine"} onClick={() => lab.useOriginal()}>
               {copy.lab.mine}
@@ -397,7 +401,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
               ))}
             </ul>
           )}
-          {smoked && <p className="lab-line soft">{copy.lab.smokesModeled}</p>}
+          {smoked && !res.withoutAdded && <p className="lab-line soft">{copy.lab.smokesModeled}</p>}
           <div className="lab-actions">
             <button className="btn quiet" onClick={launch}>
               {copy.lab.launchAgain}

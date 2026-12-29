@@ -141,15 +141,19 @@ const check = () => {
       }
     }
     if (tops.length < 4) continue;
+    // words whose tops differ by less than about a third of the text size share a line (smaller
+    // text beside bigger text starts lower); the interface is zoomed on big screens, so in screen px
+    const zoom = el.offsetHeight ? el.getBoundingClientRect().height / el.offsetHeight : 1;
+    const tol = Math.max(4, parseFloat(getComputedStyle(el).fontSize) * zoom * 0.35);
     const lines = [...new Set(tops)].sort((a, b) => a - b);
     const merged = [];
-    for (const t of lines) if (!merged.length || t - merged[merged.length - 1] > 4) merged.push(t);
+    for (const t of lines) if (!merged.length || t - merged[merged.length - 1] > tol) merged.push(t);
     if (merged.length < 2) continue;
     const last = merged[merged.length - 1];
-    const n = tops.filter((t) => Math.abs(t - last) <= 4).length;
+    const n = tops.filter((t) => Math.abs(t - last) <= tol).length;
     // one or two words left alone on a short last line (a balanced two-line title is fine)
     const lineW = (t) => {
-      const on = spans.filter((q) => Math.abs(q[0] - t) <= 4);
+      const on = spans.filter((q) => Math.abs(q[0] - t) <= tol);
       return Math.max(...on.map((q) => q[2])) - Math.min(...on.map((q) => q[1]));
     };
     const widest = Math.max(...merged.map(lineW));

@@ -53,6 +53,12 @@ export function Dropdown({ label, value, children, size }: { label: string; valu
   );
 }
 
+/** The highest a popup may move up to: just under the header. */
+export function popupTop(pad = 12): number {
+  const header = [...document.querySelectorAll(".header")].map((h) => h.getBoundingClientRect()).find((b) => b.height > 0);
+  return Math.max(pad, (header?.bottom ?? 0) + 8);
+}
+
 /**
  * Moves a popup that opened off the window's edge back inside it (12 px margin). One that is too
  * tall for the space below moves up first (never over the header), so it shows whole without
@@ -60,6 +66,7 @@ export function Dropdown({ label, value, children, size }: { label: string; valu
  */
 export function keepInside(m: HTMLElement, pad = 12) {
   m.style.transform = "";
+  m.style.marginTop = "";
   m.style.maxHeight = "";
   const r = m.getBoundingClientRect();
   const W = document.documentElement.clientWidth;
@@ -69,10 +76,11 @@ export function keepInside(m: HTMLElement, pad = 12) {
   let dx = 0;
   if (r.right > W - pad) dx = W - pad - r.right;
   if (r.left + dx < pad) dx = pad - r.left;
-  const header = [...document.querySelectorAll(".header")].map((h) => h.getBoundingClientRect()).find((b) => b.height > 0);
-  const minTop = Math.max(pad, (header?.bottom ?? 0) + 8);
+  const minTop = popupTop(pad);
   const dy = r.bottom > H - pad ? -Math.min(r.bottom - (H - pad), Math.max(0, r.top - minTop)) : 0;
-  if (dx || dy) m.style.transform = `translate(${Math.round(dx / zoom)}px, ${Math.round(dy / zoom)}px)`;
+  if (dx) m.style.transform = `translateX(${Math.round(dx / zoom)}px)`;
+  // up with a margin, not a transform: a transform leaves the old box in the page's height (it would scroll)
+  if (dy) m.style.marginTop = `${Math.round(dy / zoom)}px`;
   if (r.bottom + dy > H - pad) m.style.maxHeight = `${Math.max(160, (H - pad - r.top - dy) / zoom)}px`;
 }
 
@@ -221,18 +229,23 @@ export function TeamMenu({
   useLayoutEffect(() => {
     const el = ul.current;
     if (!el) return;
-    // measured where the menu opens (not where an earlier fit may have moved it)
+    // measured where the menu opens (not where an earlier fit may have moved it); the menu may move
+    // up as far as just under the header, so a row fits if it ends within that much room
     const menu = el.closest<HTMLElement>(".dd-menu");
-    const moved = menu?.style.transform ?? "";
-    if (menu) menu.style.transform = "";
+    const moved = menu ? [menu.style.transform, menu.style.marginTop] : ["", ""];
+    if (menu) {
+      menu.style.transform = "";
+      menu.style.marginTop = "";
+    }
     const pad = menu ? parseFloat(getComputedStyle(menu).paddingBottom) + 2 : 14;
-    const limit = document.documentElement.clientHeight - 12 - pad;
+    const top = menu ? menu.getBoundingClientRect().top : el.getBoundingClientRect().top;
+    const limit = top + (document.documentElement.clientHeight - 12 - popupTop()) - pad;
     const rows = [...el.querySelectorAll("li")];
     // first pass, every row on the page: keep those that end above the window's bottom margin;
     // then, with the rows chosen (some wrap onto two lines), drop one while the last still doesn't fit
     const n = !fit || fit.q !== q ? rows.filter((li) => li.getBoundingClientRect().bottom <= limit).length : fit.n;
     const over = !!fit && fit.q === q && rows.length > 0 && rows[rows.length - 1].getBoundingClientRect().bottom > limit;
-    if (menu) menu.style.transform = moved;
+    if (menu) [menu.style.transform, menu.style.marginTop] = moved;
     if (!fit || fit.q !== q) setFit({ q, n: Math.max(4, n) });
     else if (over && fit.n > 4) setFit({ q, n: fit.n - 1 });
   }, [q, fit, shown]);
@@ -258,7 +271,11 @@ export function TeamMenu({
           >
             <span className="team-name">
               {t.label}
-              {"gc" in t && t.gc ? <small>{copy.picker.gc}</small> : null}
+              {"gc" in t && t.gc && !/Game Changers/.test(t.label) ? (
+                <abbr className="gc-tag" title={copy.picker.gc}>
+                  GC
+                </abbr>
+              ) : null}
             </span>
             <span className="dim">{copy.picker.rounds(t.rounds)}</span>
           </li>

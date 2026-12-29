@@ -127,7 +127,7 @@ Add `?demo=1` to the URL for a fixed, repeatable sequence for recording the vide
 
 **Tests:** `npm run check` (types, lint, and unit tests: engine parity, the score and its exploit test, the winner pick, setup areas, the coach numbers, How It Works' one-step scrolling, the report's overlap check) and, in `pipeline/`, `uv run ruff check . && uv run pytest`. Both run in CI (`.github/workflows/checks.yml`) without the match data.
 
-With the data built: `npm run numbers` re-runs every test that produces a published number (about 3 minutes, timed in a fresh clone) and checks that the README and docs agree, `npm run task:walls` checks that nothing sits on a wall, and `npm run test:ui` (Junie's suite, `tests/ui/`) opens every page, menu, panel and How It Works step at five window sizes and checks scrolling, clipped or overlapping text and keyboard reach. With the app running (`web/scripts/`):
+With the data built: `npm run numbers` re-runs every test that produces a published number (about 8 minutes for five maps on a 14-core laptop) and checks that the README and docs agree, `npm run task:walls` checks that nothing sits on a wall, and `npm run test:ui` (Junie's suite, `tests/ui/`) opens every page, menu, panel and How It Works step at five window sizes and checks scrolling, clipped or overlapping text and keyboard reach. With the app running (`web/scripts/`):
 
 | Script | Checks |
 |---|---|

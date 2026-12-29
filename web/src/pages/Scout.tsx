@@ -565,7 +565,14 @@ export function Scout() {
               onBlur={() => setHover(null)}
             >
               <GlyphIcon cat={h.cat} />
-              <span className="habit-label">{h.label}</span>
+              <span className="habit-label">
+                {h.label}
+                {h.sites?.some((s) => s.league !== null) && (
+                  <span className="tick-key" aria-hidden="true">
+                    <em /> {copy.scout.leagueTick}
+                  </span>
+                )}
+              </span>
               {h.sites ? (
                 <span className="sites-mini" aria-label={h.sites.map((s) => `${s.letter} ${s.k} of ${s.n}${s.league !== null ? `, league ${Math.round(s.league * 100)}%` : ""}`).join("; ")}>
                   {h.sites.map((s) => (
@@ -578,11 +585,6 @@ export function Scout() {
                       <span>{Math.round((s.k / Math.max(1, s.n)) * 100)}%</span>
                     </span>
                   ))}
-                  {h.sites.some((s) => s.league !== null) && (
-                    <span className="tick-key" aria-hidden="true">
-                      <em /> {copy.scout.leagueTick}
-                    </span>
-                  )}
                 </span>
               ) : (
                 <>
