@@ -15,7 +15,7 @@
 
 ## Inspiration
 
-VALORANT coaches spend hours watching an opponent's matches before they play them. They use what they see to plan attacks on a whiteboard, but they don't find out if a plan works until the match starts.
+VALORANT coaches spend hours watching an opponent's matches before they play them. They use what they see to plan their attacks, but it's hard to know if a plan works until the match starts.
 
 The data to check a plan already exists. G2 has 130 recorded rounds defending Haven, and those rounds show where the players were and what abilities they used. Most tools turn that data into stats. I wanted to use it to test a plan before the match.
 
