@@ -326,7 +326,8 @@ export function Lab({ visible = true }: { visible?: boolean }) {
         <>
           <h1 className="lab-h wide">{copy.lab.waysTitle(cap(lab.mapName))}</h1>
           <ol className="ways" onMouseLeave={() => ((w.hover = -1), lab.emit())}>
-            {res.groups.slice(0, 6).map((g, i) => (
+            {/* five rows when each carries its league average line, so the panel still fits without scrolling */}
+            {res.groups.slice(0, w.league ? 5 : 6).map((g, i) => (
               <li key={`${g.site}${g.name}`}>
                 <button
                   className={`way${i === 0 ? " top" : ""}`}
@@ -338,13 +339,17 @@ export function Lab({ visible = true }: { visible?: boolean }) {
                   <span className="way-name">
                     <b>{wayLabel(g)}</b> {copy.lab.wayGets} {Math.round(g.share * 100)}% {copy.lab.ofTheWay}
                     <small className="way-reach">{copy.lab.wayReach(g.reached, g.tested)}</small>
+                    {w.league?.[i] != null && <small className="way-league">{copy.lab.wayLeague(Math.round(w.league[i]! * 100))}</small>}
                   </span>
                   {res.yours && res.yours.site === g.site && res.yours.name === g.name && <span className="way-yours">{copy.lab.yours(Math.round(res.yours.share * 100))}</span>}
                 </button>
               </li>
             ))}
           </ol>
-          <p className="lab-line soft">{copy.lab.waysNote(res.routes.length, name, res.rounds)}</p>
+          <p className="lab-line soft">
+            {copy.lab.waysNote(res.routes.length, name, res.rounds)}
+            {w.league && lab.leagueSample ? ` ${copy.lab.waysLeagueNote(lab.leagueSample.rounds.length)}` : ""}
+          </p>
         </>
       );
     }
@@ -412,6 +417,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
       );
     }
     const top = lab.usualSpot;
+    const lg = lab.league;
     const pr = lab.progress;
     const ts = lab.teamStats;
     const share = Math.round((ts ? ts.rate : (pr?.share ?? 0)) * 100);
@@ -443,9 +449,24 @@ export function Lab({ visible = true }: { visible?: boolean }) {
     return (
       <>
         <h1 className="lab-h wide">{rare ? copy.lab.rarelySpots(name) : top ? copy.lab.usuallySpots(name, top.place) : copy.lab.allAlong(name)}</h1>
-        {top && !rare && <p className="lab-line">{copy.lab.spotsThere(top.count, total, mostFrom(top))}</p>}
+        {top && !rare && (
+          <p className="lab-line">
+            {lg?.placesPass ? copy.lab.spotsThereLeague(top.count, total, mostFrom(top), lg.places?.[top.place] ?? null) : copy.lab.spotsThere(top.count, total, mostFrom(top))}
+          </p>
+        )}
         {changeLine || <BigShare share={share / 100} team={!!ts} title={info ? `${info.rounds} rounds on ${info.games} maps, ${fmtMonth(info.first)} to ${fmtMonth(info.last)}` : undefined} />}
-        {pr && <p className="lab-line soft">{lab.endsOnSite ? copy.lab.reached(pr.reached, pr.rounds) : copy.lab.reachedEnd(pr.reached, pr.rounds)}{lab.opFirst >= 3 ? ` ${copy.lab.opFirst(lab.opFirst)}` : ""}</p>}
+        {lg && !changeLine && (
+          <p className="lab-line league-line">
+            {lg.distancePass ? copy.lab.leagueLine(Math.round(lg.share * 100), name, Math.round(lg.diff * 100), lg.sample) : copy.lab.leagueApart(name)}
+          </p>
+        )}
+        {pr && (
+          <p className="lab-line soft">
+            {lab.endsOnSite ? copy.lab.reached(pr.reached, pr.rounds) : copy.lab.reachedEnd(pr.reached, pr.rounds)}
+            {lab.crossfire ? ` ${copy.lab.crossfire(lab.crossfire.k, lab.crossfire.n)}` : ""}
+            {lab.opFirst >= 3 ? ` ${copy.lab.opFirst(lab.opFirst)}` : ""}
+          </p>
+        )}
         {lab.evalSet === "unseen" && lab.unseenBy === "way" && <p className="lab-line soft">{copy.lab.waysUnseen(name, lab.unseenCount)}</p>}
         {lab.smokes.length > 0 && <p className="lab-line soft">{copy.lab.smokesModeled}</p>}
         <div className="lab-actions">

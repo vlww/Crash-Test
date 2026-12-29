@@ -1,4 +1,4 @@
-import { poss } from "../copy";
+import { copy, poss } from "../copy";
 import fontkit from "@pdf-lib/fontkit";
 import { pickWords } from "../coach/model";
 import { degrees, PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
@@ -249,8 +249,17 @@ export async function buildReport(lab: LabStore): Promise<BuiltReport> {
   const pw = f.black.widthOfTextAtSize("%", 34);
   const lineX = M + bw + 2 + pw + 18;
   const sline = team5 ? "of the way, on average, before they spot each player" : "of the way to the site, on average, before they spot you";
-  sh.para(sline, lineX, y + 26, 14, f.bold, Math.min(300, W - M - lineX), INK, 1.25);
-  y += 92;
+  const afterLine = sh.para(sline, lineX, y + 26, 14, f.bold, Math.min(300, W - M - lineX), INK, 1.25);
+  // the league average (as in the Lab, only where its comparison passed its test) and crossfires
+  const lg = lab.league;
+  const extra = [
+    lg ? (lg.distancePass ? copy.lab.leagueLine(Math.round(lg.share * 100), teamName, Math.round(lg.diff * 100), lg.sample) : copy.lab.leagueApart(teamName)) : "",
+    lab.crossfire ? copy.lab.crossfire(lab.crossfire.k, lab.crossfire.n) : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const afterExtra = extra ? sh.para(extra, lineX, afterLine + 4, 9, f.reg, Math.min(300, W - M - lineX), INK_SOFT, 1.3) : afterLine;
+  y = Math.max(y + 92, afterExtra + 8);
   reportLayout.head = { x: M, y: headTop, w: W - 2 * M, h: y - headTop };
 
   // ---- the plan: everything that went into this result
@@ -426,7 +435,10 @@ export async function buildReport(lab: LabStore): Promise<BuiltReport> {
         const q = [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
         return lab.plans[q]?.label ? cap(lab.plans[q].label!) : `player ${q + 1}`;
       })() : "";
-      const line = `${s.rounds.length} of ${N} rounds${who ? `, mostly ${who}` : ""}${s.from ? `, ${who ? "from" : "mostly from"} ${s.from}` : ""}`;
+      // the league average beside it, as in the Lab (one player, where the places comparison passed its test)
+      const lgp = lab.league?.placesPass && lab.league.places ? (lab.league.places[s.at] ?? (lab.league.sample ? 0 : null)) : undefined;
+      const lgText = lgp === undefined ? "" : `. League average: ${lgp === null ? "under 2" : Math.round(lgp * 100)}%`;
+      const line = `${s.rounds.length} of ${N} rounds${who ? `, mostly ${who}` : ""}${s.from ? `, ${who ? "from" : "mostly from"} ${s.from}` : ""}${lgText}`;
       ry = dry ? ry + 2 + wrap(line, f.reg, 9, rw - 20).length * 9 * 1.32 : T.para(line, rx + 20, ry + 2, 9, f.reg, rw - 20);
       // real rounds behind it: one or two, from different matches, newest first
       // newest first, a different match for each example, and other matches than earlier spots when possible

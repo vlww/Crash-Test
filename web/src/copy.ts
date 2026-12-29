@@ -18,6 +18,16 @@ export const copy = {
     drawOwn: "Draw your own",
     stillUnseen: (total: number) => `of ${total} rounds, you're still unseen`,
     spotsThere: (n: number, total: number, from: string | null) => `They spot you there in ${n} of ${total} rounds${from ? `, mostly from ${from}` : ""}.`,
+    /** the place line with the league average beside it (when the places comparison passed its test) */
+    spotsThereLeague: (n: number, total: number, from: string | null, league: number | null) =>
+      `They spot you there in ${n} of ${total} rounds, ${Math.round((n / Math.max(1, total)) * 100)}%${from ? `, mostly from ${from}` : ""}. League average: ${league === null ? "under 2" : Math.round(league * 100)}%.`,
+    /** the league average after Launch: the team's difference is after the pull toward the league average */
+    leagueLine: (league: number, team: string, pts: number, sample: number) =>
+      `${sample ? `League average, from a sample of ${sample} rounds` : "League average"}: ${league}%. ${
+        pts <= -2 ? `${team} is about ${-pts} points harder.` : pts >= 2 ? `${team} is about ${pts} points easier.` : `${team} is about the same.`
+      }`,
+    leagueApart: (team: string) => `On how far you get, ${team} can't be told apart from the league average.`,
+    crossfire: (k: number, n: number) => `Two or more defenders see you in ${k} of ${n} rounds.`,
     opFirst: (n: number) => `Their Operator saw you first in ${n}.`,
     allAlong: (team: string) => `${team} spots you all along this route.`,
     latest: (team: string, n: number) => `Against ${poss(team)} latest ${n} rounds, which the search never used`,
@@ -70,6 +80,8 @@ export const copy = {
     waysTitle: (map: string) => `The best ways into ${map}`,
     wayGets: "gets",
     wayReach: (k: number, n: number) => `reaches the site unseen in ${k} of ${n}`,
+    waysLeagueNote: (n: number) => `League average from a sample of ${n} rounds.`,
+    wayLeague: (pts: number) => (pts <= -2 ? `${-pts} points harder than the league average` : pts >= 2 ? `${pts} points easier than the league average` : "about the league average"),
     waysNote: (routes: number, team: string, n: number) => `Each place's route is the best of ${routes.toLocaleString("en-US")} pro routes on ${poss(team)} older rounds, scored on their newest ${n}.`,
     yours: (pct: number) => `yours ${pct}%`,
     waysThinShort: "too few rounds",

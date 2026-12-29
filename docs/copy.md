@@ -28,6 +28,10 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | drawOwn | Draw your own |
 | stillUnseen | of {total} rounds, you're still unseen |
 | spotsThere | They spot you there in {n} of {total} rounds, mostly from {from}. |
+| spotsThereLeague | They spot you there in {n} of {total} rounds, NaN%, mostly from {from}. League average: NaN%. |
+| leagueLine | League average, from a sample of {sample} rounds: {league}%. {team} is about the same. |
+| leagueApart | On how far you get, {team} can't be told apart from the league average. |
+| crossfire | Two or more defenders see you in {k} of {n} rounds. |
 | opFirst | Their Operator saw you first in {n}. |
 | allAlong | {team} spots you all along this route. |
 | latest | Against {team}'s latest {n} rounds, which the search never used |
@@ -81,6 +85,8 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | waysTitle | The best ways into {map} |
 | wayGets | gets |
 | wayReach | reaches the site unseen in {k} of {n} |
+| waysLeagueNote | League average from a sample of {n} rounds. |
+| wayLeague | about the league average |
 | waysNote | Each place's route is the best of {routes} pro routes on {team}'s older rounds, scored on their newest {n}. |
 | yours | yours {pct}% |
 | waysThinShort | too few rounds |

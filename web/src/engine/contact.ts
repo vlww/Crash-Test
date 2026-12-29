@@ -133,6 +133,45 @@ export function simulateRound(
   return out;
 }
 
+/**
+ * Crossfires: how many defenders can see you within one second of the first sighting (the step that
+ * spotted you and the four quarter-second steps after it), following the same route with the same
+ * smokes. Sightlines are learned from kills and hits, so this counts the fights you could be in, not
+ * who would win them. Computed apart from the contact rule, which it doesn't change.
+ */
+export function seenWithin(map: MapData, team: TeamData, r: number, rt: SimRoute, step: number, smokes: Smoke[], window = 4): number {
+  const n = team.n;
+  const ratio = team.step / STEP;
+  const roundEnd = Math.min(team.rounds[r].end, team.lostAt[r]);
+  let seen = 0;
+  for (let k = Math.max(0, step); k <= step + window && k < rt.steps; k++) {
+    const t = k * STEP;
+    if (t > roundEnd) break;
+    const s = Math.floor(k / ratio);
+    if (s >= n) break;
+    const ca = rt.cells[k];
+    if (ca < 0) continue;
+    const rowBase = ca * map.words;
+    for (let d = 0; d < 5; d++) {
+      if (seen & (1 << d)) continue;
+      const cd = team.defCells[(r * 5 + d) * n + s];
+      if (cd < 0 || ((map.vis[rowBase + (cd >> 5)] >>> (cd & 31)) & 1) === 0) continue;
+      if (smokes.length) {
+        const ti = ((r * 10 + d) * n + s) * 2;
+        const dx = map.grid.x0 + team.tracks[ti] * 10;
+        const dy = map.grid.y0 + team.tracks[ti + 1] * 10;
+        const ax = rt.pos[2 * k];
+        const ay = rt.pos[2 * k + 1];
+        if (smokes.some((sm) => t >= sm.t0 && t < sm.t1 && segmentHitsCircle(ax, ay, dx, dy, sm.x, sm.y, sm.r))) continue;
+      }
+      seen |= 1 << d;
+    }
+  }
+  let c = 0;
+  for (let d = 0; d < 5; d++) if (seen & (1 << d)) c++;
+  return c;
+}
+
 export interface Score {
   clean: number;
   crashed: number;

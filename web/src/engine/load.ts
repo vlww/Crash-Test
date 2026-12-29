@@ -185,3 +185,40 @@ export async function loadTeam(map: MapData, teamId: string, root = DATA_ROOT): 
   const [meta, buf] = await Promise.all([getJson<{ team: string; rounds: TeamData["rounds"] }>(`${root}/${map.map}/teams/${teamId}.json`), getBytes(`${root}/${map.map}/teams/${teamId}.bin`)]);
   return decodeTeam(map, meta, buf);
 }
+
+/** Each standard route's league average per team (the team's period, the team left out), from the league test. */
+export interface LeagueRoutes {
+  /** how strongly a team's difference is pulled toward the league average: w = n / (n + k) */
+  k: { distance: number | "none"; places: number | "none" };
+  /** whether each comparison passed the test in docs/methodology.md */
+  pass: { distance: boolean; places: boolean };
+  routes: Record<string, { title: string; teams: Record<string, { n: number; league: number; leagueRounds: number; places: Record<string, number> }> }>;
+}
+
+/** The league test's output for a map, or null when it hasn't been run (the Lab then shows no league line). */
+export function loadLeagueRoutes(map: string, root = DATA_ROOT): Promise<LeagueRoutes | null> {
+  return getJson<LeagueRoutes>(`${root}/${map}/league-routes.json`).catch(() => null);
+}
+
+/**
+ * A sample of league rounds for routes you draw: defenders only on disk, expanded here to the usual
+ * ten-player layout with the attackers unknown. Null when it isn't there.
+ */
+export async function loadLeagueSample(map: MapData, root = DATA_ROOT): Promise<(TeamData & { of: number; teams: number }) | null> {
+  try {
+    const [meta, buf] = await Promise.all([
+      getJson<{ rounds: { end: number }[]; of: number; teams: number }>(`${root}/${map.map}/league-sample.json`),
+      getBytes(`${root}/${map.map}/league-sample.bin`),
+    ]);
+    const n = map.track.n;
+    const R = meta.rounds.length;
+    const five = new Int16Array(buf);
+    if (five.length !== R * 5 * n * 2) return null;
+    const ten = new Int16Array(R * 10 * n * 2).fill(map.track.unknown);
+    for (let r = 0; r < R; r++) ten.set(five.subarray(r * 5 * n * 2, (r + 1) * 5 * n * 2), r * 10 * n * 2);
+    const team = decodeTeam(map, { team: "league", rounds: meta.rounds as unknown as TeamData["rounds"] }, ten.buffer);
+    return { ...team, of: meta.of, teams: meta.teams };
+  } catch {
+    return null;
+  }
+}

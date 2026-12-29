@@ -1,5 +1,5 @@
-import { attackerCells, segmentHitsCircle, simulate, type Score, type SimRoute } from "../engine/contact";
-import { loadMap, loadMapCached, loadTeam } from "../engine/load";
+import { attackerCells, seenWithin, segmentHitsCircle, simulate, type Score, type SimRoute } from "../engine/contact";
+import { loadLeagueRoutes, loadLeagueSample, loadMap, loadMapCached, loadTeam, type LeagueRoutes } from "../engine/load";
 import { buildPath, nearestFloor, STEP, timeRoute, Walker, type BuiltPath, type Timed } from "../engine/route";
 import type { MapData, Preset, Route, RoundResult, Smoke, TeamData, TeamPreset, TrapZone } from "../engine/types";
 import { isBetter, SMOKE_EARLIEST, SMOKE_R, SMOKE_S, splitByDate, tooThin, type SearchResult } from "../engine/search";
@@ -103,6 +103,8 @@ export interface WaysState {
   phase: "running" | "done";
   result: WaysResult | null;
   hover: number;
+  /** each group's difference from the league average (after the pull toward it), from the league sample */
+  league?: (number | null)[];
 }
 
 export type EditKind = "route" | "timing" | "smoke" | "team";
@@ -140,6 +142,18 @@ export class LabStore {
   spottedRounds = 0;
   /** rounds where the first player to spot you had their Operator */
   opFirst = 0;
+  /** Crossfires: rounds where two or more defenders see you within a second of the first sighting (one player). */
+  crossfire: { k: number; n: number } | null = null;
+  /** the league test's output and the league sample for this map (null until loaded, or when absent) */
+  leagueRoutes: LeagueRoutes | null = null;
+  leagueSample: (TeamData & { of: number; teams: number }) | null = null;
+  /**
+   * This team against the league average on the current plan (one player, all rounds, no setup).
+   * `diff` is the team's difference after the pull toward the league average (w = n / (n + k));
+   * `sample` is the number of sampled league rounds when the route isn't a standard one.
+   */
+  league: { share: number; diff: number; sample: number; places: Record<string, number> | null; distancePass: boolean; placesPass: boolean } | null = null;
+  private leagueFor = "";
   /** after Improve: which of the two routes is on the map */
   showing: "mine" | "better" = "mine";
   /** team mode: several routes at once */
@@ -232,6 +246,7 @@ export class LabStore {
         this.walker = new Walker(this.map);
         this.mapName = mapName;
       }
+      this.loadLeague();
       if (!this.map.teams.some((t) => t.id === teamId)) teamId = [...this.map.teams].sort((a, b) => b.rounds - a.rounds)[0].id;
       this.team = await loadTeam(this.map, teamId);
       this.teamId = teamId;
@@ -244,6 +259,66 @@ export class LabStore {
     } catch (e) {
       this.fail(e);
     }
+  }
+
+  /** Load the league data for the current map in the background, then compare again. */
+  private loadLeague() {
+    const map = this.map;
+    if (!map || this.leagueFor === map.map) return;
+    this.leagueFor = map.map;
+    this.leagueRoutes = null;
+    this.leagueSample = null;
+    Promise.all([loadLeagueRoutes(map.map), loadLeagueSample(map)]).then(([routes, sample]) => {
+      if (this.map !== map) return;
+      this.leagueRoutes = routes;
+      this.leagueSample = sample;
+      this.computeLeague();
+      this.emit();
+    });
+  }
+
+  /** This team against the league average, for one player on all rounds (see docs/methodology.md). */
+  private computeLeague() {
+    this.league = null;
+    const lr = this.leagueRoutes;
+    const map = this.map;
+    const pr = this.progress;
+    if (!lr || !map || !pr || this.plans.length !== 1 || this.traps.length || this.evalSet === "unseen") return;
+    if (isPicked(this.filters.pick) || this.filters.subset || this.filters.before) return;
+    const plan = this.plans[0];
+    const preset = map.presets.find((p) => p.id === this.presetId);
+    const standard =
+      !!preset &&
+      !this.smokes.length &&
+      plan.route.leave === preset.leave &&
+      plan.route.points.length === preset.points.length &&
+      plan.route.points.every((q, i) => q.x === preset.points[i].x && q.y === preset.points[i].y && q.hold === preset.points[i].hold);
+    const entry = standard ? lr.routes[preset.id]?.teams[this.teamId] : undefined;
+    let share: number;
+    let places: Record<string, number> | null;
+    let sample = 0;
+    if (entry) {
+      share = entry.league;
+      places = entry.places;
+    } else if (this.leagueSample) {
+      // a route you drew or changed: a sample of league rounds, labeled as one
+      const S = this.leagueSample;
+      const all = new Uint8Array(S.rounds.length).fill(1);
+      const { results } = simulate(map, S, all, [plan.sim], this.smokes, undefined, []);
+      share = progressOf(results, all, plan.dist, plan.length).share;
+      const count = new Map<string, number>();
+      results.forEach((res) => {
+        if (res.outcome !== "crash") return;
+        const k = Math.min(plan.timed.steps - 1, res.step);
+        const name = nearestCallout(map, plan.timed.pos[2 * k], plan.timed.pos[2 * k + 1]).name;
+        count.set(name, (count.get(name) ?? 0) + 1);
+      });
+      places = Object.fromEntries([...count].map(([name, c]) => [name, c / S.rounds.length]));
+      sample = S.rounds.length;
+    } else return;
+    const k = lr.k.distance;
+    const w = k === "none" ? 0 : pr.rounds / (pr.rounds + k);
+    this.league = { share, diff: w * (pr.share - share), sample, places, distancePass: lr.pass.distance, placesPass: lr.pass.places };
   }
 
   async setMap(mapName: string) {
@@ -263,6 +338,7 @@ export class LabStore {
     this.map.presets = this.map.presets.map((p) => ({ ...p, ...straighten(p) }));
     this.walker = new Walker(this.map);
     this.mapName = mapName;
+    this.loadLeague();
     const keep = this.map.teams.find((t) => t.id === this.teamId);
     const teamId = keep ? this.teamId : this.map.teams[0].id;
     this.team = await loadTeam(this.map, teamId);
@@ -302,6 +378,7 @@ export class LabStore {
       this.walker = new Walker(this.map);
       this.mapName = opts.map;
     }
+    this.loadLeague();
     // a team that never played this map: the map's team with the most rounds instead
     if (!this.map.teams.some((t) => t.id === opts.team)) opts = { ...opts, team: [...this.map.teams].sort((a, b) => b.rounds - a.rounds)[0].id };
     this.team = await loadTeam(this.map, opts.team);
@@ -762,6 +839,18 @@ export class LabStore {
       if (res.defender >= 0 && this.team!.rounds[r].players[res.defender]?.op) opFirst++;
     });
     this.opFirst = opFirst;
+    // crossfires: one player only, so the line means the same thing every time
+    if (this.plans.length === 1) {
+      const sim = this.plans[0].sim;
+      let k = 0;
+      let n = 0;
+      results.forEach((res, r) => {
+        if (!this.incl[r]) return;
+        n++;
+        if (res.outcome === "crash" && seenWithin(this.map!, this.team!, r, sim, res.step, this.smokes) >= 2) k++;
+      });
+      this.crossfire = { k, n };
+    } else this.crossfire = null;
     // a place's mark sits at the average of its sightings, which can fall inside a wall: move it onto the floor
     this.spots = [...by.values()].sort((a, b) => b.count - a.count).map((sp) => {
       const [x, y] = nearestFloor(this.map!, sp.x, sp.y);
@@ -773,6 +862,7 @@ export class LabStore {
     const included = this.incl.reduce((n, v) => n + v, 0);
     this.usualSpot =
       top && top.count >= 3 && top.count >= 1.25 * (second?.count ?? 0) && top.count >= 0.2 * this.spottedRounds && this.spottedRounds >= 0.2 * included ? top : null;
+    this.computeLeague();
   }
 
   /**
@@ -859,8 +949,31 @@ export class LabStore {
 
   private onWays(msg: { id: number; ways: WaysResult }) {
     if (msg.id !== this.reqId || !this.ways) return;
-    this.ways = { phase: "done", result: msg.ways, hover: -1 };
+    this.ways = { phase: "done", result: msg.ways, hover: -1, league: this.waysLeague(msg.ways) };
     this.emit();
+  }
+
+  /**
+   * Each way's difference from the league average: the team on every round in view against the league
+   * sample, pulled toward the league average like the Launch line. Nothing when the distance comparison
+   * didn't pass its test, or when filters or a setup change the rounds.
+   */
+  private waysLeague(res: WaysResult): (number | null)[] | undefined {
+    const lr = this.leagueRoutes;
+    const S = this.leagueSample;
+    const map = this.map;
+    const team = this.team;
+    if (!lr?.pass.distance || lr.k.distance === "none" || !S || !map || !team || this.traps.length) return undefined;
+    if (isPicked(this.filters.pick) || this.filters.subset || this.filters.before) return undefined;
+    const k = lr.k.distance;
+    const all = new Uint8Array(S.rounds.length).fill(1);
+    return res.groups.map((g) => {
+      const plan = this.makePlan(res.routes[g.best].route);
+      const mine = progressOf(simulate(map, team, this.incl, [plan.sim], [], undefined, []).results, this.incl, plan.dist, plan.length);
+      const lg = progressOf(simulate(map, S, all, [plan.sim], [], undefined, []).results, all, plan.dist, plan.length);
+      if (!mine.rounds) return null;
+      return (mine.rounds / (mine.rounds + k)) * (mine.share - lg.share);
+    });
   }
 
   /** Load one of the ways in as your route. */
