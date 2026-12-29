@@ -1,14 +1,13 @@
 ![Crash Test](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/banners/hero.avif)
 
-> **Crash Test** runs your VALORANT attack against every round a team really defended.
-> It shows how far you'd get before they spot you, finds a better plan, and scouts the team while you're at it.
+> **Crash Test** lets VALORANT teams test an attack against every round their opponent defended on that map. It shows where they would get spotted, suggests a better plan and scouts the opponent.
 
 | 🚀 Live demo | 🎬 Video | 💻 Code | 🔬 Methodology | 🤖 AI workflow |
 |:---:|:---:|:---:|:---:|:---:|
-| [**Open Crash Test**](LIVE_DEMO_URL) | [Watch on YouTube](VIDEO_URL) | [GitHub](https://github.com/vlww/Crash-Test) | [How every number was tested](https://github.com/vlww/Crash-Test/blob/main/docs/methodology.md) | [How the agents were used](https://github.com/vlww/Crash-Test/blob/main/AI_SHOWCASE.md) |
+| [**Open Crash Test**](LIVE_DEMO_URL) | [Watch on YouTube](VIDEO_URL) | [GitHub](https://github.com/vlww/Crash-Test) | [How the numbers were tested](https://github.com/vlww/Crash-Test/blob/main/docs/methodology.md) | [How the agents were used](https://github.com/vlww/Crash-Test/blob/main/AI_SHOWCASE.md) |
 
-![A launch against G2 on Haven](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/clips/launch.avif)
-*One attack into C on Haven, run against all 130 rounds G2 defended there. Each orange mark is a round where they'd have spotted you.*
+![Launching an attack](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/clips/launch.avif)
+*Testing an attack on Haven against 130 rounds G2 defended*
 
 ---
 
@@ -16,15 +15,13 @@
 
 ## Inspiration
 
-Nobody finds out whether a plane flies by filling it with passengers. It goes in a wind tunnel first.
+VALORANT coaches spend hours watching an opponent's matches before they play them. They use what they see to plan attacks on a whiteboard, but they don't find out if a plan works until the match starts.
 
-A VALORANT attack doesn't get a wind tunnel. A coach watches hours of match video, draws a plan on a whiteboard, and the first real test happens on stage, against the team it was meant to beat.
+The data to check a plan already exists. G2 has 130 recorded rounds defending Haven, and those rounds show where the players were and what abilities they used. Most tools turn that data into stats. I wanted to use it to test a plan before the match.
 
-The strange part is that the evidence already exists. If you're about to attack Haven against G2, there are 130 recorded rounds of G2 defending Haven. We know where their players stood, where they were when they set their traps, and when they moved. People use those rounds to *describe* G2. I wanted to use them to *test* something.
+The name comes from car crash tests, where engineers find problems before anyone drives the car. The airplanes and clouds are there because the hackathon is called Sky's The Limit.
 
-So this is the whole idea: **draw the attack, then run it against every round they really played.**
-
-*New to VALORANT? Five attackers try to plant a bomb (the spike) at a site called A, B or C. Five defenders try to stop them. Getting seen early usually means getting shot early.*
+If you haven't played VALORANT, two teams of five take turns attacking and defending. The attackers try to plant a bomb at a site called A, B or C, and the defenders try to stop them. Getting spotted early often means losing players before you reach the site.
 
 ---
 
@@ -32,50 +29,52 @@ So this is the whole idea: **draw the attack, then run it against every round th
 
 ## What It Does
 
-Crash Test has three pages, and each one answers one question.
+Crash Test has three pages.
 
-| Page | The question it answers | What you get |
+| Page | What it's for | What you see |
 |---|---|---|
-| 🧪 **Lab** | *Would this attack get through?* | How far you get before they spot you, where it happens, and a better plan |
-| 🔍 **Scout** | *How does this team play?* | Traps and habits, the Operator, and the few rounds worth watching |
-| 📦 **Black Box** | *Where do our own attacks go wrong?* | The places a team's real attacks get spotted most |
+| **Lab** | Testing and improving an attack | How far you get, where you get spotted and a better plan |
+| **Scout** | Learning how a team plays | Their traps, their habits and how they use the Operator |
+| **Black Box** | Reviewing a team's own attacks | The places where their attacks get spotted most |
 
-### Start with one sentence
+### Testing an attack
 
-You fill in a sentence: *Attack **Haven** through **C Garage** against **G2 Esports***. Then you press **Launch**. For that attack, the answer is:
+You pick a map, a route and an opponent, then press **Launch**. Crash Test runs your route against every round that team defended on that map. Each round stops as soon as one of their players could have seen you.
 
-| What you learn | The answer |
+These are the results for attacking C on Haven through Garage against G2.
+
+| Result | Value |
 |---|---|
-| How far you get before they spot you | **28%** of the way to the site |
-| Where they usually spot you | **Mid Doors**, in 55 of 130 rounds |
-| Against the rest of the league | The league average is **36%**, so G2 is about **5 points harder** |
-| Rounds where two or more defenders can see you | **22** of 130 |
+| Average distance before getting spotted | **28%** of the way to the site |
+| League average for the same route | **36%** |
+| Where G2 usually spots you | **Mid Doors**, in 55 of 130 rounds |
+| Rounds where two or more defenders see you | **22** of 130 |
 
-### Change anything, see it right away
+### Editing the plan
 
-Drag the route, leave later, add teammates or drop a smoke. Every change is scored again against all 130 rounds as you make it.
+You can drag the route, change the timing, add teammates or place smokes. The score updates after every change.
 
-![Dropping two smokes](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/clips/live-edit.avif)
-*Two smokes. The first barely helps (28% to 29%). The second one does (29% to 36%).*
+![Placing two smokes](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/clips/live-edit.avif)
+*Adding two smokes raises the score from 28% to 36%*
 
-### Or ask for a better plan
+### Finding a better plan
 
-**Improve this attack** tries hundreds of routes, timings and smokes. It picks a winner using G2's older rounds, then scores it on their 42 newest, which the search never touched.
+**Improve this attack** tries hundreds of routes, timings and smokes. It picks the best plan using G2's older rounds, then scores it on their 42 newest rounds, which it never used during the search. For this attack, the plan went from 27% to 85% of the way. Without the smokes it's 66%.
 
-![Improving the attack](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/clips/improve.avif)
-*27% to 85% of the way. Without the smokes it's 66%, and the app tells you that too.*
+![Improving an attack](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/clips/improve.avif)
+*Searching for a better plan and comparing it with the original*
 
-### Find out what you're walking into
+### Scouting the opponent
 
-Scout shows a team's habits, and every habit comes with a count: *"Vyse Razorvine at C Window, 59 of 130 rounds."* It also profiles the Operator, the sniper rifle you really don't want to walk into: how often they have it, who holds it, where it stands as the round goes on, and how far forward it plays.
+Scout lists what a team does most often and how many rounds each habit appeared in. For example, G2's Vyse used Razorvine at C Window in 59 of 130 rounds. It also covers the Operator, the strongest sniper rifle in the game. You can see how often they have it, who uses it and where that player stands during the round.
 
-![Scouting G2 on Haven](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/clips/scout.avif)
-*Habits, the Operator over time, and the rounds worth watching.*
+![Scouting G2](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/clips/scout.avif)
+*G2's habits, Operator positions and a round replay*
 
-Then comes my favorite button. Pick a trap and press **Beat this setup**. The trap turns into a danger zone in the Lab, your attack runs into it, and Crash Test looks for a way around.
+If a trap is in your way, select it and press **Beat this setup**. The Lab marks that area as dangerous and searches for a plan that avoids it.
 
 ![Beating a trap](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/clips/beat-setup.avif)
-*From "they do this" to "here's a way around it" in one click.*
+*Finding a route around G2's Razorvine*
 
 ---
 
@@ -85,44 +84,42 @@ Then comes my favorite button. Pick a trap and press **Beat this setup**. The tr
 
 ![Architecture](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/img/architecture.jpg)
 
-The match data is official VALORANT data, provided for this hackathon by GRID. A Python pipeline cleans it up. Everything after that runs in your browser: there's no server, no account and no AI model making up answers.
+GRID provided official VALORANT match data for this hackathon. A Python pipeline cleans it up and builds the files for each map. The app itself is written in TypeScript with React, and all of the calculations run in the browser.
 
-### I never gave it a map
+### Learning the map
 
-This is the part I'd show someone first.
+The app needs to know where players can walk and which spots can see each other. I didn't have that information, so Crash Test works it out from the match data.
 
-![The map learns itself](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/clips/learned-map.avif)
-*One real fight tells you two spots can see each other. Add thousands more and the map draws itself.*
+![Building the map from fights](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/clips/learned-map.avif)
+*Real fights being used to build the map of Haven*
 
-To know when a defender could spot you, the app has to know who can see whom. Instead of tracing walls by hand, Crash Test learns it:
+- The floor comes from everywhere players have stood.
+- The sites come from where the bomb was planted.
+- The sightlines come from more than 500,000 shots that hit or killed someone.
 
-- **The floor** is wherever players have stood.
-- **The sites** are wherever the spike was planted.
-- **The sightlines** come from more than **500,000 real shots**. If players at two spots keep hitting each other, those spots can see each other.
-
-Shots alone weren't enough, because a few odd fights can make two spots look connected. So the app also learns from silence: more than **3,600 hours** of opponents standing in two spots at the same time while *nothing* happened. A sightline between spots *a* and *b* only counts if it has seen enough fights there for the time opponents spent in those spots, about one for every ten seconds. The extra 10 stops a pair of spots from counting just because nobody spent much time there:
+A few unusual shots can make two spots look connected when they aren't. To fix that, the app also uses more than 3,600 hours of opponents standing in two spots at the same time without fighting. Two spots count as connected when there are enough fights between them for the time players spent there.
 
 $$\frac{\mathrm{fights}(a,b)}{\mathrm{seconds}(a,b) + 10} \ge \frac{1}{10}$$
 
-### Turning 130 rounds into one number
+### Calculating the score
 
-Each round stops the first moment a defender could see you. That sounds simple until rounds start ending early. If a round finishes when you're halfway there, you weren't spotted, but you didn't make it either.
+Some rounds end before your attack would have reached the site. You weren't spotted in those rounds, but you didn't reach the site either, so counting them as a success or a failure would be wrong.
 
-Medical studies have the same problem when a patient leaves before the study ends, so I borrowed their answer, the **Kaplan–Meier curve**. At each distance *d* where someone gets spotted, *s* is the number of rounds spotted there and *n* is the number still running:
+I used a Kaplan–Meier curve, which is common in medical studies where some patients leave early. At each distance *d*, it uses the number of rounds that spotted you there, *s*, and the number of rounds still running, *n*.
 
 $$S(x) = \prod_{d \le x} \left( 1 - \frac{s(d)}{n(d)} \right)$$
 
-The headline number is the average height of that curve over a route of length *L*. In plain words, it's how much of the route you cover before being spotted. (The curve is cut off once too few rounds are left to trust it.)
+The score is the average of that curve over the full route length *L*. It tells you how much of the route you cover before getting spotted.
 
 $$\mathrm{score} = \frac{1}{L} \int_{0}^{L} S(x) dx$$
 
-### Comparing a team with the league, fairly
+### Comparing a team to the league
 
-A team with 40 rounds can look special by luck. So the difference between a team and the league average is pulled toward zero, and it's pulled harder when there are fewer rounds (*n*):
+A team with only 40 rounds can look very good or very bad by chance. To avoid that, the app shrinks the difference between a team and the league average when there are fewer rounds, *n*.
 
 $$\mathrm{shown} = \frac{n}{n + 80} \times (\mathrm{team} - \mathrm{league})$$
 
-G2 got 8 points less than the league on that C attack, but with 130 rounds the app only claims 5.
+On the C attack, G2's difference was 8 points. With 130 rounds, the app shows it as 5.
 
 ---
 
@@ -130,55 +127,53 @@ G2 got 8 points less than the league on that C attack, but with 130 rounds the a
 
 ## Technological Implementation
 
-I built Crash Test in **WebStorm**. **JetBrains Air** ran Claude Code, which wrote most of the code from my briefs, while **Junie** worked beside it on its own branches.
+I built Crash Test in **WebStorm**. I used **JetBrains Air** to run Claude Code, which wrote most of the code from my instructions. **Junie** worked on separate tasks at the same time.
 
-![Agents working in JetBrains Air](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/clips/jetbrains-air.avif)
-*Claude Code building failure checks on main in Air, then Junie's finished jobs, each in its own worktree.*
+![Agents in JetBrains Air](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/clips/jetbrains-air.avif)
+*Claude Code and Junie working on the project in JetBrains Air*
 
-### What each JetBrains tool did
+### How I used the JetBrains tools
 
-| Tool | Its job | Where to see it |
+| Tool | What it did | Where to find it |
 |---|---|---|
-| **JetBrains Air** | Ran Claude Code as the main agent on the project and gave each Junie job its own git worktree, so they could work at once without touching each other's files | The merge history on `main` |
-| **Junie** | Took three self-contained jobs from start to commit | `ccc1fca`, `f18fd4b`, `9efb02d` |
-| **WebStorm** | One place for the TypeScript app, the Python pipeline and the checks, with seven shared run configurations | `.run/` |
-| **Junie guidelines** | The project's real rules, such as "never fake a number", written down so every agent follows them | `.junie/guidelines.md` |
+| **JetBrains Air** | Ran Claude Code on the main branch and gave each Junie task its own git worktree | The merge history on `main` |
+| **Junie** | Completed three tasks, each with its own commit | `ccc1fca`, `f18fd4b`, `9efb02d` |
+| **WebStorm** | Held the app, the pipeline and seven shared run configurations | `.run/` |
+| **Junie guidelines** | Listed the project rules for data, testing and wording | `.junie/guidelines.md` |
 
-### Junie's three jobs
+### What Junie built
 
-| Job | What Junie delivered | What happened when it was merged |
+| Task | What Junie added | Result |
 |---|---|---|
-| 🔗 **Copy link** | A whole plan packed into a link, with every field checked when it's opened | Tested in a real browser: 15 checks that every part of a plan comes back, plus four broken links |
-| 🗺️ **Split and Ascent** | Two more maps, from the pipeline to the map picker | A full rebuild gave exactly the same accuracy numbers Junie had reported |
-| 🧪 **UI tests** | A test suite that opens every page, menu and panel at five screen sizes | **It caught a real bug:** Scout's attack/defend menu couldn't be used from the keyboard. Fixed, and the suite now passes |
+| **Copy link** | A link that saves and reopens a full plan | Passed 15 checks in a real browser, plus 4 tests with broken links |
+| **Split and Ascent** | Two more maps | Rebuilding the data gave the same accuracy Junie reported |
+| **UI tests** | A test suite for every page and menu at five screen sizes | Found a menu in Scout that didn't work with a keyboard, which is now fixed |
 
-That last one is why I liked this setup. Junie wasn't asked to agree with the app. It was asked to break it, and it did.
+### Project details
 
-### Under the hood
-
-| What | The number |
+| Item | Value |
 |---|---|
-| Match data processed | 857 series, about 2,080 maps |
-| Rounds processed | **26,154**, on five maps |
-| Time to score an edit against 130 rounds | **About 5 ms** |
-| Animation | 120 frames per second on my laptop |
-| Cross-check | The TypeScript engine and a Python reference give identical results on shared test cases |
-| Automated checks | Layout at six window sizes, contrast, keyboard use, broken links, 34 test reports, and no route through a wall |
-| Published numbers | One command, `npm run numbers`, re-runs every test and fails if the docs quote a number it can't reproduce |
+| Match data | 857 series, about 2,080 maps |
+| Rounds processed | **26,154** across five maps |
+| Time to score a change against 130 rounds | About **5 ms** |
+| Frame rate | 120 fps on my laptop |
+| Engine check | The TypeScript and Python versions give the same results on shared test cases |
+| Interface checks | Layout, contrast, keyboard use, broken links and reports |
+| Number checks | `npm run numbers` reruns the tests and fails if the docs don't match |
 
-### Does it actually work?
+### Results
 
-The rule is simple: **anything chosen on older rounds is only scored on newer ones.**
+I tested Improve on 280 attacks against the 50 teams with the most rounds. The search only used older rounds, and every score below comes from newer ones.
 
-![Results on unseen rounds](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/img/results.jpg)
-*280 attacks against the 50 teams with the most rounds, ten per map.*
+![Results](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/img/results.jpg)
+*Average distance reached on rounds the search never used*
 
-The map it learned holds up too. Given a real duel and another pair of opponents at the same moment, how often does it rank the real duel higher? A coin flip would get 0.5.
+I also tested the sightlines on newer matches. AUC measures how well the app can tell a real fight from two other opponents who were on the map at the same moment. A random guess would score 0.5 and a perfect score is 1.
 
 | Test | Haven | Lotus | Pearl | Split | Ascent |
 |---|:---:|:---:|:---:|:---:|:---:|
-| Accuracy (AUC) on newer matches | 0.930 | 0.932 | 0.924 | 0.940 | 0.919 |
-| Real duels on a sightline it had learned | 97.5% | 96.9% | 97.3% | 98.1% | 96.8% |
+| AUC on newer matches | 0.930 | 0.932 | 0.924 | 0.940 | 0.919 |
+| Real fights covered by a sightline | 97.5% | 96.9% | 97.3% | 98.1% | 96.8% |
 
 ---
 
@@ -186,23 +181,22 @@ The map it learned holds up too. Given a real duel and another pair of opponents
 
 ## Design
 
-A coach the night before a match doesn't want a dashboard. They want an answer. So Crash Test is built like a finished product with one rule: **one page, one question, one big number.**
+I wanted a coach to be able to open the app and understand it without a tutorial. Each page answers one question and shows the most important number first.
 
-| Choice | Why |
+| Choice | Reason |
 |---|---|
-| **A sentence instead of a form** | *"Attack Haven through C Garage against G2"* needs no instructions |
-| **An orange mark means "spotted"** | You can read the result off the map before you read a word |
-| **The sky follows your attack** | The further you get, the higher you fly and the darker it gets |
-| **Pixel clouds and a little airplane** | You're flight testing a plan. It should feel like it |
-| **Every number shows its count** | "59 of 130 rounds" is something you can check, and small samples say so |
-| **No scrolling on a laptop screen** | The map and the answer sit side by side |
+| Settings are written as a sentence | You can read exactly what you're testing |
+| Orange marks show where you get spotted | The result is visible on the map right away |
+| The sky changes as the attack gets further | It gives feedback while the rounds are running |
+| Habits show their round counts | You can judge how reliable each one is |
+| The map and results share one screen on a laptop | You can edit the plan and see the score change |
 
-It's also a complete loop. You scout a trap, test an attack against it, improve the plan, then print it. Nothing is a dead end.
+The pages are connected too. You can find a trap in Scout, test an attack against it in the Lab, improve the plan and download a report.
 
-![The two reports](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/img/reports.jpg)
-*The Crash Report for a plan and the scouting report for a team. Each fits on one page.*
+![Reports](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/img/reports.jpg)
+*The attack report and the scouting report*
 
-And it works for more people: every main control can be reached from the keyboard, text contrast is measured on the real page, and the motion calms down if your computer asks for less of it.
+The app works with a keyboard, meets contrast guidelines and supports reduced motion.
 
 ---
 
@@ -210,46 +204,42 @@ And it works for more people: every main control can be reached from the keyboar
 
 ## Potential Impact
 
-**The problem:** preparing for an opponent takes hours, and at the end of it you still can't try your plan.
+Crash Test is for VALORANT coaches, analysts and players who are preparing for a specific opponent. They already have hours of video to go through, and they still can't test a plan before the match.
 
-| Who | Today | With Crash Test |
-|---|---|---|
-| **Head coach** | Picks an attack from memory and a whiteboard | Compares attacks on the opponent's real rounds before choosing |
-| **Analyst** | Searches hours of video for patterns | Starts with the habits, the counts and the exact rounds to open |
-| **In-game leader** | Hears "watch out for C Window" | Sees the route, the timing and the smokes that get around it |
-| **Smaller teams** | May not have an analyst to watch everything | Get a first look in a few minutes |
+| Who | How it helps |
+|---|---|
+| **Coaches** | Compare different attacks before choosing one |
+| **Analysts** | Find a team's habits and the rounds that show them |
+| **In-game leaders** | See the exact route, timing and smokes for a plan |
+| **Smaller teams** | Scout an opponent without a full-time analyst |
 
-### Less video, better questions
+### Time saved
 
-Crash Test picks the fewest rounds that show all of a team's main habits, plus one or two where they broke the pattern.
+Scout picks a small number of rounds that show a team's main habits, so you know where to start.
 
-| Team | Match video | What to watch instead |
+| Team | Full matches | Recommended rounds |
 |---|:---:|:---:|
 | G2 on Haven | 9 hours | **3 minutes** |
-| Average over 239 team and map pairs | 5.6 hours | **3.8 minutes** |
+| Average across 239 team and map pairs | 5.6 hours | **3.8 minutes** |
 
-The point isn't to replace watching video. It's to know which three minutes to watch first.
+### Findings for Cloud9
 
-### Something Cloud9 could use
-
-| Finding | Evidence |
+| Finding | Data |
 |---|---|
-| Cloud9 GC's Cypher sets a trapwire at C Site on Haven | 30 of 38 defense rounds, and 9 of the last 12 *(small sample)* |
-| Cloud9's attacks on Lotus are most often spotted at A Lobby | 167 of 584 attack paths |
+| Cloud9 GC's Cypher often places a trapwire from C Site on Haven | 30 of 38 defense rounds, which is a small sample |
+| Cloud9's attacks on Lotus get spotted most at A Lobby | 167 of 584 attack paths |
 
-One is a habit an opponent could plan around. The other is a place to try a different smoke or a different timing, and Black Box sends it straight to the Lab.
+An opponent could prepare for the first one. For the second, the team could open those attacks in the Lab and try different timing or smokes.
 
 ![Black Box](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/clips/black-box.avif)
-*Black Box, here with Sentinels on Lotus. Each attack is only replayed against rounds its opponent had already played.*
+*Where Sentinels' attacks get spotted on Lotus*
 
-### What it won't tell you
+### Limitations
 
-I'd rather you trust it for the right things:
-
-- **It doesn't predict wins.** It measures how far you get before being spotted.
-- **Recorded defenders can't react.** They won't hear you or rotate, so each round stops the moment they'd see you.
-- **Smokes are modeled**, which flatters them. That's why Improve always shows the score without the smokes it added.
-- **It ends at the site.** Planting and holding aren't covered yet.
+- Crash Test measures how far an attack gets before it's spotted. It doesn't predict who wins the round.
+- The defenders are recordings, so they can't react to your attack.
+- Smokes are simulated. Improve also shows the score without the smokes it added.
+- The test ends when you reach the site, so planting and holding aren't included yet.
 
 ---
 
@@ -257,22 +247,18 @@ I'd rather you trust it for the right things:
 
 ## Quality of the Idea
 
-There are already good tools on both sides of this problem. Strategy boards like [ValoPlant](https://overwolf.com/app/valoplant) let you draw a plan, and it can replay your own matches too. Platforms like [statsIQ](https://statsiq.net/) tell you how an opponent plays. **Crash Test connects the two.** It takes the plan you drew and puts it inside the rounds they played.
+Teams already have tools for drawing strategies and tools for looking at stats. [ValoPlant](https://overwolf.com/app/valoplant) lets you draw a plan and replay your own matches. [statsIQ](https://statsiq.net/) shows how an opponent plays. Crash Test combines the two by running your plan inside the opponent's real rounds.
 
-| What you can do | Strategy board | Stats platform | **Crash Test** |
+| Feature | Strategy board | Stats platform | **Crash Test** |
 |---|:---:|:---:|:---:|
 | Draw an attack | ✅ | ❌ | ✅ |
-| See how an opponent plays | From matches you played | ✅ | ✅ |
-| **Run your attack against their real rounds** | ❌ | ❌ | ✅ |
-| **Get a better attack, scored on rounds it never saw** | ❌ | ❌ | ✅ |
+| See how an opponent plays | Your own matches | ✅ | ✅ |
+| **Test your attack on their real rounds** | ❌ | ❌ | ✅ |
+| **Get an improved attack tested on newer rounds** | ❌ | ❌ | ✅ |
 
-*Based on the tools I looked at and how they describe themselves.*
+*Based on the tools I looked at and their public descriptions*
 
-What makes it different:
-
-1. **It tests the future with the past.** Most scouting ends with "here's what they do". Crash Test keeps going to "here's what happens if you do this".
-2. **It learned the map from fights.** Nobody drew the walls.
-3. **It argues with itself.** It shows the version without smokes, admits when a sample is small, and says so when it can't find anything better.
+The way it learns the map is also different. I didn't trace walls or import a map file. The floor, sites and sightlines all come from match data, which is how Junie was able to add two more maps without drawing anything.
 
 ---
 
@@ -280,20 +266,17 @@ What makes it different:
 
 ## Presentation
 
-The video follows one story from start to end, all in the real app: an attack into C against G2.
+The video follows one attack against G2 from the first test to the final report.
 
-| # | What you'll see | What to look for |
-|:---:|---|---|
-| 1 | **The problem** | A plan that only gets tested on stage |
-| 2 | **Launch** | 130 real rounds at once, and one number |
-| 3 | **Scout** | The trap that explains it, with its count |
-| 4 | **Beat this setup** | The same trap, now a danger zone in the Lab |
-| 5 | **Improve** | The better plan, scored on rounds it never saw |
-| 6 | **Report** | One page to take into the meeting |
-| 7 | **Black Box** | Where G2's own attacks get spotted |
-| 8 | **How it works** | Thousands of fights turning into a map |
-
-**In one breath:** VALORANT coaches can't test a plan before a match. Crash Test runs it against every round the opponent really defended, so they can fix it the night before instead of on stage.
+| Step | What the video shows |
+|:---:|---|
+| 1 | Launching the attack against G2's 130 rounds |
+| 2 | Using Scout to find the trap that's in the way |
+| 3 | Searching for a plan that avoids the trap |
+| 4 | Comparing the original plan with the improved one |
+| 5 | Downloading the report |
+| 6 | Looking at G2's own attacks in Black Box |
+| 7 | How the map was built from match data |
 
 ---
 
@@ -301,15 +284,14 @@ The video follows one story from start to end, all in the real app: an attack in
 
 ## Challenges
 
-The hardest bugs weren't crashes. They were good-looking numbers that turned out to be wrong.
+Most of my challenges came from numbers that looked right but weren't.
 
-| What went wrong | How I noticed | What fixed it |
+| Problem | Cause | Fix |
 |---|---|---|
-| **G2 saw far too much.** They spotted the attacker within two seconds in 91 of 130 rounds | The very first screenshot looked wrong | Learning from the moments when nothing happened, not just from fights |
-| **The optimizer cheated.** It "won" by standing still until rounds ended | Its best plans all left strangely late | The Kaplan–Meier score. In a test built to fool it, the old score rose from 0% to 37.5% just by waiting. The new one didn't move up |
-| **It got lucky.** The best of about 640 plans won on old rounds and lost on new ones | Scoring it on rounds it hadn't seen | A plan now has to win in three separate time periods, even if you're 1.5 seconds early or late |
-| **GRID isn't a video.** Positions only arrive when something happens, like a shot or a kill | Measuring the gaps before building on them | A defender only counts if their position is known within four seconds |
-| **A feature coaches would love didn't hold up.** I wanted to flag habits that changed recently | It flagged 1.8% of habits. With the matches shuffled at random, it still flagged 0.9% | I left it out |
+| G2 spotted the attacker within two seconds in 91 of 130 rounds | Some sightlines were wrong | I added the time players spent near each other without fighting |
+| The search picked plans that waited for rounds to end | Those rounds were being dropped from the score | I switched to the Kaplan–Meier score |
+| The best plan on old rounds did worse on new ones | It was the luckiest of about 640 plans | A plan now has to improve in three separate time periods |
+| Player positions had gaps | GRID only records a position when something happens | A defender only counts if their position is known within four seconds |
 
 ---
 
@@ -317,12 +299,12 @@ The hardest bugs weren't crashes. They were good-looking numbers that turned out
 
 ## Accomplishments
 
-- 🛫 **Better plans that hold up.** On 10,626 rounds the search never saw, attacks went from **33% to 71%** of the way. The better plan won in **278 of 280** tests.
-- 🗺️ **A map that drew itself**, accurate enough to pick out real duels on five maps.
-- ⚡ **It feels instant.** An edit is scored against 130 real rounds in about 5 milliseconds.
-- 🤝 **Agents that checked each other.** Junie's tests found a bug that Claude Code had missed.
-- 📏 **Results I tried to break first.** For the league comparison, I committed the method and the pass rule *before* running the test. Then it passed.
-- 📄 **A finished product**, from the first launch to a printed page.
+- Improved attacks went from **33% to 71%** of the way to the site across 10,626 rounds the search never used.
+- The improved plan did better in **278 of 280** tests.
+- The app learned five maps from match data alone.
+- Changes to a plan are scored in about 5 milliseconds.
+- You can go from picking an opponent to a printable report in one app.
+- Junie and Claude Code worked on the project at the same time in separate worktrees.
 
 ---
 
@@ -330,22 +312,11 @@ The hardest bugs weren't crashes. They were good-looking numbers that turned out
 
 ## What I Learned
 
-**My favorite assumption was wrong.** I was sure that a plan tuned on G2 would beat G2 best. So I tested it across 141 teams:
-
-| Plan tuned on... | How far it got on that team's newer rounds |
-|---|:---:|
-| That team's own rounds | 68% |
-| Everyone else's rounds | **70%** |
-
-Tuning on your opponent doesn't help. A good attack is mostly good because of the *map*. It wasn't the answer I wanted, but it made the app better, because it now keeps two things apart: *Improve* finds what works on the map, and *Scout* and *Launch* show what this team really does.
-
-**So is there anything specific to a team?** Yes, but it's small. How a team differs from the league on older rounds does predict how it differs on newer ones, and the error drops by 8%. That's the "5 points harder" you see after a launch.
-
-A few more things I'll take with me:
-
-- **Look at the picture.** A screenshot caught the false sightlines before any test did.
-- **Give agents rules, not just tasks.** "Never fake a number" did more for this project than any clever prompt.
-- **An honest limit builds trust.** "Without smokes: 66%" makes the 85% next to it easier to believe.
+- **Test on data the app hasn't seen.** Early versions looked great on the rounds they were built from and got worse on new ones. Splitting each team's rounds by date made the results much more reliable.
+- **Look at the output early.** I found the sightline problem from the first screenshot of a launch, before any test caught it.
+- **Give each agent a small, clear task.** Junie's work was easy to review because each task had its own branch and its own tests.
+- **Show the sample size.** A habit from 59 of 130 rounds means a lot more than one from 3 of 4, so the app shows both numbers.
+- **Maps and teams both matter.** A strong attack tends to work against most teams on a map. Scout and Launch add what's specific to the opponent you're about to play.
 
 ---
 
@@ -353,13 +324,13 @@ A few more things I'll take with me:
 
 ## What's Next
 
-| Next | Why it matters |
+| Plan | Reason |
 |---|---|
-| 🧠 **Defenders who react** | Recorded players can't hear you or rotate. Modeling that would make smokes and timing much more realistic |
-| 💣 **After the plant** | Reaching the site is only half the round |
-| 🎯 **Plans aimed at one opponent** | Improve finds what works on the map. Next, I want it to search for what works on *this team* |
-| 💥 **Where abilities land** | The data says where a player stood, not where the smoke went |
-| 🗺️ **More maps** | Adding Split and Ascent was one Junie job, so the path is already there |
+| Defenders that react | Real players would hear you and rotate, which recordings can't do |
+| Planting and holding the site | Reaching the site is only part of the round |
+| Plans built for one opponent | The search could focus on a team's specific weaknesses |
+| Where abilities land | The data only shows where the player was standing |
+| More maps | The pipeline already supports adding them |
 
 ---
 
@@ -367,15 +338,13 @@ A few more things I'll take with me:
 
 ## Try It Yourself
 
-**[Open Crash Test](LIVE_DEMO_URL)** in a recent browser like Chrome on a computer. No account and nothing to install.
+**[Open Crash Test](LIVE_DEMO_URL)** in Chrome on a computer. You don't need an account.
 
-| Step | Do this | You'll see |
+| Step | What to do | What you'll see |
 |:---:|---|---|
-| 1 | Press **Launch** | 130 real rounds against your attack, and one number |
-| 2 | Press **Improve this attack** | A better plan, with and without its smokes |
-| 3 | Open **Scout** and pick **Vyse Razorvine at C Window** | Where G2's player stood to set it, and in how many rounds |
-| 4 | Press **Beat this setup** | The trap as a danger zone, and a way around it |
-| 5 | Press **Get report** | Your plan on one page |
-| 6 | Press the **?** in the corner | How the map drew itself |
-
-In a hurry? Add `?demo=1` to the address and the app plays the whole story by itself in about two and a half minutes.
+| 1 | Press **Launch** | Your attack tested against 130 rounds |
+| 2 | Press **Improve this attack** | A better plan and its score |
+| 3 | Open **Scout** and select **Vyse Razorvine at C Window** | Where G2's Vyse stands to place it |
+| 4 | Press **Beat this setup** | A plan that avoids the trap |
+| 5 | Press **Get report** | A one-page PDF of the plan |
+| 6 | Press **?** in the top right | How the map was built |
