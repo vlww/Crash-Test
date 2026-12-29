@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { attackerCells, segmentHitsCircle, simulateRound } from "../src/engine/contact";
+import { attackerCells, seenWithin, segmentHitsCircle, simulateRound } from "../src/engine/contact";
 import { lostTrackTimes } from "../src/engine/load";
 import type { MapData, RoundResult, TeamData } from "../src/engine/types";
 
@@ -71,5 +71,28 @@ describe("smoke geometry", () => {
     expect(segmentHitsCircle(0, 0, 1000, 0, 500, 100, 200)).toBe(true);
     expect(segmentHitsCircle(0, 0, 1000, 0, 500, 300, 200)).toBe(false);
     expect(segmentHitsCircle(0, 0, 0, 0, 50, 0, 100)).toBe(true);
+  });
+});
+
+describe("crossfires", () => {
+  const map = fixtureMap();
+  const team = fixtureTeam(map);
+  it("count the defenders who see you within a second of the first sighting, the spotter included", () => {
+    let checked = 0;
+    fx.cases.forEach((c: { routes: number[][][]; routeEnds: number[]; smokes: never[]; expected: RoundResult[] }) => {
+      const pts = c.routes[0];
+      const pos = Float32Array.from(pts.flat());
+      const rt = { pos, steps: pts.length, cells: attackerCells(map, pos, pts.length), end: c.routeEnds[0] };
+      c.expected.forEach((e, r) => {
+        if (e.outcome !== "crash" || e.route !== 0 || e.defender < 0) return;
+        const n = seenWithin(map, team, r, rt, e.step, []);
+        expect(n).toBeGreaterThanOrEqual(1);
+        expect(n).toBeLessThanOrEqual(5);
+        // a zero-length window is the first sighting alone
+        expect(seenWithin(map, team, r, rt, e.step, [], 0)).toBeGreaterThanOrEqual(1);
+        checked++;
+      });
+    });
+    expect(checked).toBeGreaterThan(0);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changeByGames, habits, NO_PICK, opProfile, pickRounds, pickWords, roundClock, roundsToWatch, timeSaved, whyText, type Cast, type CoachData, type CoachRound } from "../src/coach/model";
+import { changeByGames, habits, latestLineup, NO_PICK, opProfile, pickRounds, pickWords, roundClock, roundsToWatch, timeSaved, whyText, type Cast, type CoachData, type CoachRound } from "../src/coach/model";
 
 // a small made-up team: 12 games of 4 defence rounds, Cypher in every round, a Trapwire at C Site in
 // the first three rounds of each game, an Operator in two rounds per game
@@ -33,6 +33,13 @@ describe("filters", () => {
     expect(pickRounds(coach, { ...NO_PICK, abilities: ["cypher:trapwire"], weapons: ["odin"] })).toHaveLength(3);
     // the last 6 months, counted back from their newest game (April), still holds January
     expect(pickRounds(coach, { ...NO_PICK, recent: true }).length).toBe(48);
+  });
+  it("find the latest line-up, its rounds and its names", () => {
+    // the last match has a substitute: only the rounds with all five count
+    const sub: CoachData = { ...coach, rounds: coach.rounds.map((r) => (r.g === 11 ? { ...r, pl: r.pl.map((p, i): [string, string, string[]] => (i === 4 ? ["fy", p[1], p[2]] : p)) } : r)) };
+    expect(latestLineup(coach, "d")).toEqual({ names: ["ace", "bo", "cy", "di", "ed"], rounds: 48 });
+    expect(latestLineup(sub, "d")).toEqual({ names: ["ace", "bo", "cy", "di", "fy"], rounds: 4 });
+    expect(pickRounds(sub, { ...NO_PICK, players: latestLineup(sub, "d")!.names })).toHaveLength(4);
   });
   it("tell pistol rounds, full buys and ecos apart by the guns they had", () => {
     expect(pickRounds(coach, { ...NO_PICK, buy: "pistol" })).toHaveLength(12);
