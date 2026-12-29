@@ -1,4 +1,4 @@
-![Crash Test](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/banners/hero.gif)
+![Crash Test](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/banners/hero.avif)
 
 > **Crash Test** runs your VALORANT attack against every round a team really defended.
 > It shows how far you'd get before they spot you, finds a better plan, and scouts the team while you're at it.
@@ -7,12 +7,12 @@
 |:---:|:---:|:---:|:---:|:---:|
 | [**Open Crash Test**](LIVE_DEMO_URL) | [Watch on YouTube](VIDEO_URL) | [GitHub](https://github.com/vlww/Crash-Test) | [How every number was tested](https://github.com/vlww/Crash-Test/blob/main/docs/methodology.md) | [How the agents were used](https://github.com/vlww/Crash-Test/blob/main/AI_SHOWCASE.md) |
 
-![A launch against G2 on Haven](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/gifs/launch.gif)
+![A launch against G2 on Haven](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/clips/launch.avif)
 *One attack into C on Haven, run against all 130 rounds G2 defended there. Each orange mark is a round where they'd have spotted you.*
 
 ---
 
-![Inspiration](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/banners/inspiration.gif)
+![Inspiration](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/banners/inspiration.avif)
 
 ## Inspiration
 
@@ -28,7 +28,7 @@ So this is the whole idea: **draw the attack, then run it against every round th
 
 ---
 
-![What it does](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/banners/what-it-does.gif)
+![What it does](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/banners/what-it-does.avif)
 
 ## What It Does
 
@@ -55,31 +55,31 @@ You fill in a sentence: *Attack **Haven** through **C Garage** against **G2 Espo
 
 Drag the route, leave later, add teammates or drop a smoke. Every change is scored again against all 130 rounds as you make it.
 
-![Dropping two smokes](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/gifs/live-edit.gif)
+![Dropping two smokes](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/clips/live-edit.avif)
 *Two smokes. The first barely helps (28% to 29%). The second one does (29% to 36%).*
 
 ### Or ask for a better plan
 
 **Improve this attack** tries hundreds of routes, timings and smokes. It picks a winner using G2's older rounds, then scores it on their 42 newest, which the search never touched.
 
-![Improving the attack](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/gifs/improve.gif)
+![Improving the attack](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/clips/improve.avif)
 *27% to 85% of the way. Without the smokes it's 66%, and the app tells you that too.*
 
 ### Find out what you're walking into
 
 Scout shows a team's habits, and every habit comes with a count: *"Vyse Razorvine at C Window, 59 of 130 rounds."* It also profiles the Operator, the sniper rifle you really don't want to walk into: how often they have it, who holds it, where it stands as the round goes on, and how far forward it plays.
 
-![Scouting G2 on Haven](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/gifs/scout.gif)
+![Scouting G2 on Haven](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/clips/scout.avif)
 *Habits, the Operator over time, and the rounds worth watching.*
 
 Then comes my favorite button. Pick a trap and press **Beat this setup**. The trap turns into a danger zone in the Lab, your attack runs into it, and Crash Test looks for a way around.
 
-![Beating a trap](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/gifs/beat-setup.gif)
+![Beating a trap](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/clips/beat-setup.avif)
 *From "they do this" to "here's a way around it" in one click.*
 
 ---
 
-![How I built it](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/banners/how-i-built-it.gif)
+![How I built it](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/banners/how-i-built-it.avif)
 
 ## How I Built It
 
@@ -91,7 +91,7 @@ The match data is official VALORANT data, provided for this hackathon by GRID. A
 
 This is the part I'd show someone first.
 
-![The map learns itself](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/gifs/learned-map.gif)
+![The map learns itself](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/clips/learned-map.avif)
 *One real fight tells you two spots can see each other. Add thousands more and the map draws itself.*
 
 To know when a defender could spot you, the app has to know who can see whom. Instead of tracing walls by hand, Crash Test learns it:
@@ -126,13 +126,13 @@ G2 got 8 points less than the league on that C attack, but with 130 rounds the a
 
 ---
 
-![Technology](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/banners/technology.gif)
+![Technology](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/banners/technology.avif)
 
 ## Technological Implementation
 
 I built Crash Test in **WebStorm**. **JetBrains Air** ran Claude Code, which wrote most of the code from my briefs, while **Junie** worked beside it on its own branches.
 
-![Agents working in JetBrains Air](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/gifs/jetbrains-air.gif)
+![Agents working in JetBrains Air](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/clips/jetbrains-air.avif)
 *Claude Code building failure checks on main in Air, then Junie's finished jobs, each in its own worktree.*
 
 ### What each JetBrains tool did
@@ -182,7 +182,7 @@ The map it learned holds up too. Given a real duel and another pair of opponents
 
 ---
 
-![Design](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/banners/design.gif)
+![Design](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/banners/design.avif)
 
 ## Design
 
@@ -206,7 +206,7 @@ And it works for more people: every main control can be reached from the keyboar
 
 ---
 
-![Impact](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/banners/impact.gif)
+![Impact](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/banners/impact.avif)
 
 ## Potential Impact
 
@@ -239,7 +239,7 @@ The point isn't to replace watching video. It's to know which three minutes to w
 
 One is a habit an opponent could plan around. The other is a place to try a different smoke or a different timing, and Black Box sends it straight to the Lab.
 
-![Black Box](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/gifs/black-box.gif)
+![Black Box](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/clips/black-box.avif)
 *Black Box, here with Sentinels on Lotus. Each attack is only replayed against rounds its opponent had already played.*
 
 ### What it won't tell you
@@ -253,7 +253,7 @@ I'd rather you trust it for the right things:
 
 ---
 
-![Innovation](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/banners/innovation.gif)
+![Innovation](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/banners/innovation.avif)
 
 ## Quality of the Idea
 
@@ -276,7 +276,7 @@ What makes it different:
 
 ---
 
-![Demo](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/banners/demo.gif)
+![Demo](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/banners/demo.avif)
 
 ## Presentation
 
@@ -296,7 +296,7 @@ The video follows one story from start to end, all in the real app: an attack in
 
 ---
 
-![Challenges](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/banners/challenges.gif)
+![Challenges](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/banners/challenges.avif)
 
 ## Challenges
 
@@ -312,7 +312,7 @@ The hardest bugs weren't crashes. They were good-looking numbers that turned out
 
 ---
 
-![Accomplishments](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/banners/accomplishments.gif)
+![Accomplishments](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/banners/accomplishments.avif)
 
 ## Accomplishments
 
@@ -325,7 +325,7 @@ The hardest bugs weren't crashes. They were good-looking numbers that turned out
 
 ---
 
-![What I learned](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/banners/what-i-learned.gif)
+![What I learned](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/banners/what-i-learned.avif)
 
 ## What I Learned
 
@@ -348,7 +348,7 @@ A few more things I'll take with me:
 
 ---
 
-![What's next](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/banners/whats-next.gif)
+![What's next](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/banners/whats-next.avif)
 
 ## What's Next
 
@@ -362,7 +362,7 @@ A few more things I'll take with me:
 
 ---
 
-![Try it yourself](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/banners/try-it.gif)
+![Try it yourself](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/banners/try-it.avif)
 
 ## Try It Yourself
 
