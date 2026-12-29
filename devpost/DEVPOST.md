@@ -20,7 +20,7 @@ Nobody finds out whether a plane flies by filling it with passengers. It goes in
 
 A VALORANT attack doesn't get a wind tunnel. A coach watches hours of match video, draws a plan on a whiteboard, and the first real test happens on stage, against the team it was meant to beat.
 
-The strange part is that the evidence already exists. If you're about to attack Haven against G2, there are 130 recorded rounds of G2 defending Haven. We know where their players stood, where they set their traps and when they moved. People use those rounds to *describe* G2. I wanted to use them to *test* something.
+The strange part is that the evidence already exists. If you're about to attack Haven against G2, there are 130 recorded rounds of G2 defending Haven. We know where their players stood, where they were when they set their traps, and when they moved. People use those rounds to *describe* G2. I wanted to use them to *test* something.
 
 So this is the whole idea: **draw the attack, then run it against every round they really played.**
 
@@ -100,9 +100,9 @@ To know when a defender could spot you, the app has to know who can see whom. In
 - **The sites** are wherever the spike was planted.
 - **The sightlines** come from more than **500,000 real shots**. If players at two spots keep hitting each other, those spots can see each other.
 
-Shots alone weren't enough, because a few odd fights can make two spots look connected. So the app also learns from silence: more than **3,600 hours** of opponents standing in two spots at the same time while *nothing* happened. A sightline between spots *a* and *b* only counts if it has seen enough fights there, and at least one for every ten seconds opponents spent in those spots:
+Shots alone weren't enough, because a few odd fights can make two spots look connected. So the app also learns from silence: more than **3,600 hours** of opponents standing in two spots at the same time while *nothing* happened. A sightline between spots *a* and *b* only counts if it has seen enough fights there for the time opponents spent in those spots, about one for every ten seconds. The extra 10 stops a pair of spots from counting just because nobody spent much time there:
 
-$$\frac{\mathrm{fights}(a,b)}{\mathrm{seconds}(a,b)} \ge \frac{1}{10}$$
+$$\frac{\mathrm{fights}(a,b)}{\mathrm{seconds}(a,b) + 10} \ge \frac{1}{10}$$
 
 ### Turning 130 rounds into one number
 
@@ -112,7 +112,7 @@ Medical studies have the same problem when a patient leaves before the study end
 
 $$S(x) = \prod_{d \le x} \left( 1 - \frac{s(d)}{n(d)} \right)$$
 
-The headline number is the average height of that curve over a route of length *L*. In plain words, it's how much of the route you cover before being spotted:
+The headline number is the average height of that curve over a route of length *L*. In plain words, it's how much of the route you cover before being spotted. (The curve is cut off once too few rounds are left to trust it.)
 
 $$\mathrm{score} = \frac{1}{L} \int_{0}^{L} S(x) dx$$
 
@@ -160,7 +160,7 @@ That last one is why I liked this setup. Junie wasn't asked to agree with the ap
 |---|---|
 | Match data processed | 857 series, about 2,080 maps |
 | Rounds processed | **26,154**, on five maps |
-| Time to score an edit against 130 rounds | **2 ms** |
+| Time to score an edit against 130 rounds | **About 5 ms** |
 | Animation | 120 frames per second on my laptop |
 | Cross-check | The TypeScript engine and a Python reference give identical results on shared test cases |
 | Automated checks | Layout at six window sizes, contrast, keyboard use, broken links, 34 test reports, and no route through a wall |
@@ -195,7 +195,7 @@ A coach the night before a match doesn't want a dashboard. They want an answer. 
 | **The sky follows your attack** | The further you get, the higher you fly and the darker it gets |
 | **Pixel clouds and a little airplane** | You're flight testing a plan. It should feel like it |
 | **Every number shows its count** | "59 of 130 rounds" is something you can check, and small samples say so |
-| **No scrolling on a laptop screen** | The map and the answer are always side by side |
+| **No scrolling on a laptop screen** | The map and the answer sit side by side |
 
 It's also a complete loop. You scout a trap, test an attack against it, improve the plan, then print it. Nothing is a dead end.
 
@@ -248,7 +248,7 @@ I'd rather you trust it for the right things:
 
 - **It doesn't predict wins.** It measures how far you get before being spotted.
 - **Recorded defenders can't react.** They won't hear you or rotate, so each round stops the moment they'd see you.
-- **Smokes are modeled**, which flatters them. That's why the score without smokes is always shown.
+- **Smokes are modeled**, which flatters them. That's why Improve always shows the score without the smokes it added.
 - **It ends at the site.** Planting and holding aren't covered yet.
 
 ---
@@ -290,7 +290,8 @@ The video follows one story from start to end, all in the real app: an attack in
 | 4 | **Beat this setup** | The same trap, now a danger zone in the Lab |
 | 5 | **Improve** | The better plan, scored on rounds it never saw |
 | 6 | **Report** | One page to take into the meeting |
-| 7 | **How it works** | Thousands of fights turning into a map |
+| 7 | **Black Box** | Where G2's own attacks get spotted |
+| 8 | **How it works** | Thousands of fights turning into a map |
 
 **In one breath:** VALORANT coaches can't test a plan before a match. Crash Test runs it against every round the opponent really defended, so they can fix it the night before instead of on stage.
 
@@ -318,7 +319,7 @@ The hardest bugs weren't crashes. They were good-looking numbers that turned out
 
 - 🛫 **Better plans that hold up.** On 10,626 rounds the search never saw, attacks went from **33% to 71%** of the way. The better plan won in **278 of 280** tests.
 - 🗺️ **A map that drew itself**, accurate enough to pick out real duels on five maps.
-- ⚡ **It feels instant.** An edit is scored against 130 real rounds in 2 milliseconds.
+- ⚡ **It feels instant.** An edit is scored against 130 real rounds in about 5 milliseconds.
 - 🤝 **Agents that checked each other.** Junie's tests found a bug that Claude Code had missed.
 - 📏 **Results I tried to break first.** For the league comparison, I committed the method and the pass rule *before* running the test. Then it passed.
 - 📄 **A finished product**, from the first launch to a printed page.
@@ -366,13 +367,13 @@ A few more things I'll take with me:
 
 ## Try It Yourself
 
-**[Open Crash Test](LIVE_DEMO_URL)** in any recent browser on a computer. No account and nothing to install.
+**[Open Crash Test](LIVE_DEMO_URL)** in a recent browser like Chrome on a computer. No account and nothing to install.
 
 | Step | Do this | You'll see |
 |:---:|---|---|
 | 1 | Press **Launch** | 130 real rounds against your attack, and one number |
 | 2 | Press **Improve this attack** | A better plan, with and without its smokes |
-| 3 | Open **Scout** and pick **Vyse Razorvine at C Window** | Where G2 sets it, and in how many rounds |
+| 3 | Open **Scout** and pick **Vyse Razorvine at C Window** | Where G2's player stood to set it, and in how many rounds |
 | 4 | Press **Beat this setup** | The trap as a danger zone, and a way around it |
 | 5 | Press **Get report** | Your plan on one page |
 | 6 | Press the **?** in the corner | How the map drew itself |
