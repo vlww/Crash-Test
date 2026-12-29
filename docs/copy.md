@@ -68,6 +68,8 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | trying | Trying {n} routes |
 | fewer | {n} plans left |
 | found | Found a better way |
+| withoutSmokes | Without smokes: {n}% |
+| smokesDoMost | Most of the gain comes from the smokes. |
 | noBetter | Your plan is already strong. |
 | noBetterLine | Nothing we tried beat it on {team}'s latest {n} rounds. |
 | thin | Too few rounds to test a better plan. |
@@ -126,6 +128,7 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | smallTeam | Small sample: {n} rounds |
 | newest | {k} of their last {n} rounds |
 | sites | Sites left empty 20 s in |
+| leagueTick | league average |
 | squares | Squares: where the player stood. |
 | ults | GRID doesn't record the ultimates of Astra, Jett, Neon, Phoenix and Reyna. |
 
@@ -222,7 +225,7 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | noData | No details for this team on this map. |
 | watchHead | {n} rounds to watch |
 | watchSaved | {min} min of play instead of {hours} of {games} matches. |
-| watchRow | Round {n}, map {num} vs {opp} · {clock} |
+| watchRow | Round {n}, map {num} vs {opp}, {clock} |
 | noWatch | No habit is strong enough to pick rounds for. |
 | replayOff | No replay: their opponent's file isn't on this site. |
 | play | Play |
@@ -253,5 +256,5 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | label | Change map or team |
 | search | Search teams |
 | rounds | {n} rounds |
-| gcRounds | Game Changers · {n} rounds |
+| gcRounds | Game Changers, {n} rounds |
 | none | No team by that name |

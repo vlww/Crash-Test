@@ -13,9 +13,8 @@ import path from "node:path";
 import { Searcher, splitByDate } from "../../src/engine/search";
 import { wayName } from "../../src/engine/ways";
 import { straighten } from "../../src/lab/store";
-import { BUILD, hasBuild, loadMapNode, loadTeamNode, writeJson } from "./common";
+import { BUILD, hasBuild, loadMapNode, loadTeamNode, writeJson, MAPS } from "./common";
 
-const MAPS = ["haven", "lotus", "pearl"];
 
 describe.skipIf(!process.env.CT_TASK || !hasBuild())("best way in", () => {
   it("holds up on newer rounds", () => {

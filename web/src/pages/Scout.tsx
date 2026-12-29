@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DATA_ROOT, loadMapCached, loadTeam } from "../engine/load";
-import { onFloor as snapFloor, Walker } from "../engine/route";
+import { markAt, onFloor as snapFloor, Walker } from "../engine/route";
 import { drawLabels, placeLabels, type LabelBox } from "../render/labels";
 import type { MapData, TeamData } from "../engine/types";
 import { lab } from "../lab/store";
@@ -38,7 +38,7 @@ import {
   type Watch,
   whyText,
 } from "../coach/model";
-import { drawReplay, type Replay } from "../coach/replay";
+import { drawReplay, replayTags, type Replay } from "../coach/replay";
 
 interface League {
   maps: Record<
@@ -202,13 +202,16 @@ export function Scout() {
   const watch = useMemo<Watch[]>(() => (coach && casts && op ? roundsToWatch(coach, casts, rs, habits, op) : []), [coach, casts, rs, habits, op]);
   const saved = useMemo(() => (coach ? timeSaved(coach, rs, watch) : null), [coach, rs, watch]);
 
-  // where the player stood: on the drawn floor, or moved onto it from within 2 m; farther is dropped
+  // where the player stood, drawn inside the island: moved up to 4 m in from its edge; a position
+  // farther off the map than that wasn't really on it and is left out
+  const walker = useMemo(() => (map ? new Walker(map) : null), [map]);
+  const standAt = (x: number, y: number): [number, number] | null => (map ? markAt(map, x, y) : null);
   const placed = useMemo(() => {
     if (!casts || !map) return [];
     const out: (Cast & { fx: number; fy: number })[] = [];
     for (const c of casts) {
       if (c.side !== side || !keys.has(c.r)) continue;
-      const p = snapFloor(map, c.x, c.y);
+      const p = standAt(c.x, c.y);
       if (p) out.push({ ...c, fx: p[0], fy: p[1] });
     }
     return out;
@@ -302,10 +305,13 @@ export function Scout() {
       setReplayOff(true);
       return;
     }
-    const rc = casts.filter((c) => c.r === w.round.k && c.side === w.round.s).map((c) => {
-      const p = snapFloor(map, c.x, c.y);
-      return p ? { ...c, x: p[0], y: p[1] } : c;
-    });
+    // on the drawn floor, or moved onto it from within 2 m; farther is left out (as in Habits)
+    const rc = casts
+      .filter((c) => c.r === w.round.k && c.side === w.round.s)
+      .flatMap((c) => {
+        const p = standAt(c.x, c.y);
+        return p ? [{ ...c, x: p[0], y: p[1] }] : [];
+      });
     const moment = Math.max(0, w.t);
     clock.current = { from: Math.max(0, moment - 10), at: performance.now(), t: Math.max(0, moment - 10) };
     setReplay({ team: file, r, ours: w.round.s === "d" ? 0 : 5, casts: rc, moment, end: file.rounds[r].end });
@@ -319,10 +325,9 @@ export function Scout() {
     if (watchSel < 0 && watch.length) playRound(0);
   }, [view, watch]);
 
-  const walker = useMemo(() => (map ? new Walker(map) : null), [map]);
   const labelsRef = useRef<{ key: string; boxes: LabelBox[] }>({ key: "", boxes: [] });
   /** Place names on open floor, clear of the site letters and of `avoid`. */
-  const names = (ctx: CanvasRenderingContext2D, v: View, key: string, avoid: { x: number; y: number; w: number; h: number }[]) => {
+  const names = (ctx: CanvasRenderingContext2D, v: View, key: string, avoid: { x: number; y: number; w: number; h: number }[], hide: { x: number; y: number; w: number; h: number }[] = []) => {
     if (!map || !walker) return;
     const k = `${map.map}:${key}:${v.scale}:${v.ox}:${v.oy}`;
     if (labelsRef.current.key !== k) {
@@ -333,7 +338,9 @@ export function Scout() {
       });
       labelsRef.current = { key: k, boxes: placeLabels(ctx, map, v, walker, [...letters, ...avoid]) };
     }
-    drawLabels(ctx, labelsRef.current.boxes);
+    // a label that a player or a player's name is on right now steps aside for them
+    const under = (l: LabelBox) => hide.some((h) => Math.abs(l.x - h.x) * 2 < l.w + h.w && Math.abs(l.y - h.y) * 2 < l.h + h.h);
+    drawLabels(ctx, hide.length ? labelsRef.current.boxes.filter((l) => !under(l)) : labelsRef.current.boxes);
   };
 
   // every team: the most common trap spots across the league
@@ -382,8 +389,10 @@ export function Scout() {
     }
     if (!coach || !map) return;
     if (view === "watch") {
-      names(ctx, v, "watch", []);
-      if (!replay) return;
+      if (!replay) {
+        names(ctx, v, "watch", []);
+        return;
+      }
       const c = clock.current;
       const stop = Math.min(replay.end, Math.max(replay.moment + 8, 20));
       if (playing) {
@@ -392,6 +401,7 @@ export function Scout() {
       }
       if (clockEl.current) clockEl.current.textContent = roundClock(c.t);
       if (scrubEl.current && document.activeElement !== scrubEl.current) scrubEl.current.value = String(c.t);
+      names(ctx, v, "watch", [], replayTags(ctx, v, map, replay, c.t, z));
       drawReplay(ctx, v, map, replay, c.t, z, glyph, color);
       return;
     }
@@ -567,6 +577,11 @@ export function Scout() {
                       <span>{Math.round((s.k / Math.max(1, s.n)) * 100)}%</span>
                     </span>
                   ))}
+                  {h.sites.some((s) => s.league !== null) && (
+                    <span className="tick-key" aria-hidden="true">
+                      <em /> {copy.scout.leagueTick}
+                    </span>
+                  )}
                 </span>
               ) : (
                 <>
@@ -598,7 +613,7 @@ export function Scout() {
         <>
           <div className="op-block">
             <p className="op-h">{copy.coach.holders}</p>
-            <p className="op-holders">{op.holders.slice(0, 3).map((h) => `${h.name} (${agentName(h.agent)}) ${h.n}`).join(" · ")}</p>
+            <p className="op-holders">{op.holders.slice(0, 3).map((h) => `${h.name} (${agentName(h.agent)}) ${h.n}`).join(", ")}</p>
             {op.picked > 0 && <p className="op-small">{copy.coach.changed(op.picked, op.op)}</p>}
           </div>
           <div className="op-block">
@@ -655,7 +670,7 @@ export function Scout() {
                 {copy.coach.watchRow(w.round.n, w.game.num, cleanTeam(w.game.opp), roundClock(w.t))}
               </span>
               <span className="w-mid">
-                {shortEvent(w.game.event)} · {fmtDate(w.game.date)}
+                {shortEvent(w.game.event)}, {fmtDate(w.game.date)}
               </span>
               <span className={`w-why${w.broke ? " broke" : ""}`}>{whyText(w)}</span>
             </button>

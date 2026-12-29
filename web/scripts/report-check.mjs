@@ -28,9 +28,10 @@ function extremes(map) {
     }
   }
   const thin = [...j.teams].sort((a, b) => a.rounds - b.rounds)[0];
-  return { longName: longName.id, longEvent: longEvent.id, thin: thin.id };
+  const big = [...j.teams].sort((a, b) => b.rounds - a.rounds)[0];
+  return { longName: longName.id, longEvent: longEvent.id, thin: thin.id, big: big.id };
 }
-const X = { haven: extremes("haven"), lotus: extremes("lotus"), pearl: extremes("pearl") };
+const X = Object.fromEntries(["haven", "lotus", "pearl", "split", "ascent"].map((m) => [m, extremes(m)]));
 
 const scenarios = [
   ["haven-default", { map: "haven", team: "96" }],
@@ -51,6 +52,10 @@ const scenarios = [
   ["lotus-long-name", { map: "lotus", team: X.lotus.longName, five: true, smokes: 2 }],
   ["lotus-long-event", { map: "lotus", team: X.lotus.longEvent, smokes: 1 }],
   ["pearl-improved", { map: "pearl", team: X.pearl.longEvent, improve: true }],
+  ["split-improved", { map: "split", team: X.split.big, improve: true }],
+  ["split-long-name", { map: "split", team: X.split.longName, five: true, smokes: 2 }],
+  ["ascent-improved", { map: "ascent", team: X.ascent.big, improve: true }],
+  ["ascent-thin", { map: "ascent", team: X.ascent.thin, smokes: 1 }],
   ["pearl-five-smokes-filters", { map: "pearl", team: X.pearl.longName, five: true, smokes: 2, filters: { pick: { side: "d", recent: true, players: [], agents: [], comp: null, patches: [], weapons: [], abilities: [] } } }],
 ].filter(([n]) => !only || n.includes(only));
 
@@ -135,6 +140,9 @@ const scouts = [
   ["scout-haven-long-name", { map: "haven", team: X.haven.longName }],
   ["scout-lotus-long-event", { map: "lotus", team: X.lotus.longEvent }],
   ["scout-pearl-thin", { map: "pearl", team: X.pearl.thin }],
+  ["scout-split-most-rounds", { map: "split", team: X.split.big, ways: true }],
+  ["scout-ascent-most-rounds", { map: "ascent", team: X.ascent.big, ways: true }],
+  ["scout-ascent-long-event", { map: "ascent", team: X.ascent.longEvent, side: "a" }],
 ].filter(([n]) => !only || n.includes(only));
 for (const [name, s] of scouts) {
   const res = await page.evaluate(async (s) => {

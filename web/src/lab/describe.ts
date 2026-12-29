@@ -98,3 +98,8 @@ function list(xs: string[]) {
   const u = [...new Set(xs)].slice(0, 3);
   return u.length <= 1 ? u.join("") : `${u.slice(0, -1).join(", ")} and ${u[u.length - 1]}`;
 }
+
+/** True when the smokes Improve added make up more than half of the gain (the same plan, on the same newer rounds). */
+export function smokesDoMost(from: number, to: number, without: number): boolean {
+  return to - from > 0 && to - without > (to - from) / 2;
+}

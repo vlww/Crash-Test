@@ -16,7 +16,7 @@ import { buildPath, drawnFloor, nearestFloor, timeRoute, Walker } from "../../sr
 import { attackerCells, simulate } from "../../src/engine/contact";
 import { distances } from "../../src/engine/progress";
 import type { MapData, Route } from "../../src/engine/types";
-import { BUILD, hasBuild, loadMapNode, loadTeamNode } from "./common";
+import { BUILD, hasBuild, loadMapNode, loadTeamNode, MAPS } from "./common";
 import { Searcher } from "../../src/engine/search";
 import { straighten } from "../../src/lab/store";
 import { spotsByPlace } from "../../src/lab/danger";
@@ -44,7 +44,7 @@ function offFloor(on: (x: number, y: number) => boolean, xy: Float64Array) {
 describe.skipIf(!process.env.CT_TASK || !hasBuild())("nothing on walls", () => {
   it("checks routes, plans, positions and marks on every map", () => {
     const report: Record<string, Record<string, number | string[]>> = {};
-    for (const m of ["haven", "lotus", "pearl", "split", "ascent"].filter((x) => fs.existsSync(path.join(BUILD, x, "map.json")))) {
+    for (const m of MAPS.filter((x) => fs.existsSync(path.join(BUILD, x, "map.json")))) {
       const map = loadMapNode(m);
       const on = floorTest(map);
       const w = new Walker(map);

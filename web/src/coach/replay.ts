@@ -1,3 +1,4 @@
+import { markAt } from "../engine/route";
 import type { MapData, TeamData } from "../engine/types";
 import type { View } from "../render/view";
 import type { Cast } from "./model";
@@ -57,10 +58,12 @@ export function drawReplay(
     glyph(ctx, c.cat, x, y, 4.5 * z, catColor(c.cat));
     ctx.globalAlpha = 1;
   }
-  // kills in the last 4 seconds
+  // kills in the last 4 seconds, drawn inside the island (a few are recorded off it: moved up to 4 m in, else left out)
   for (const k of meta.kills) {
     if (k[0] > t || t - k[0] > 4) continue;
-    const [x, y] = v.toScreen(k[5], k[6]);
+    const at = markAt(map, k[5], k[6]);
+    if (!at) continue;
+    const [x, y] = v.toScreen(at[0], at[1]);
     const s = 5 * z;
     ctx.strokeStyle = "rgba(11, 31, 75, 0.85)";
     ctx.lineWidth = 2.2 * z;
@@ -112,4 +115,25 @@ export function drawReplay(
       ctx.stroke();
     }
   }
+}
+
+/** Where the replay's players and our players' names are at time t, so map labels under them can be hidden. */
+export function replayTags(ctx: CanvasRenderingContext2D, v: View, map: MapData, rp: Replay, t: number, z: number): { x: number; y: number; w: number; h: number }[] {
+  const meta = rp.team.rounds[rp.r];
+  const out: { x: number; y: number; w: number; h: number }[] = [];
+  ctx.font = `700 ${Math.round(10.5 * z)}px "Archivo Variable", sans-serif`;
+  for (let p = 0; p < 10; p++) {
+    const q = pos(map, rp.team, rp.r, p, Math.max(0, t));
+    if (!q) continue;
+    const [x, y] = v.toScreen(q[0], q[1]);
+    const mine = p >= rp.ours && p < rp.ours + 5;
+    const r = (mine ? 8.5 : 5.5) * z;
+    out.push({ x, y, w: 2 * r, h: 2 * r });
+    const name = mine ? meta.players[p]?.name : undefined;
+    if (name) {
+      const w = ctx.measureText(name).width + 4;
+      out.push({ x: x + 9 * z + w / 2, y, w, h: 14 * z });
+    }
+  }
+  return out;
 }

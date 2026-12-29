@@ -14,7 +14,7 @@ import { priorMask } from "../../src/engine/prior";
 import { distances, progressOf } from "../../src/engine/progress";
 import { STEP } from "../../src/engine/route";
 import type { MapData, RoundResult, TeamData } from "../../src/engine/types";
-import { BUILD, hasBuild, loadMapNode, loadTeamNode } from "./common";
+import { BUILD, hasBuild, loadMapNode, loadTeamNode, MAPS } from "./common";
 
 const MIN_PRIOR = 15;
 const MIN_ATTACKS = 12;
@@ -67,7 +67,7 @@ function realPath(map: MapData, team: TeamData, r: number, p: number, until: num
 
 describe.skipIf(!process.env.CT_TASK || !hasBuild())("black box for every team", () => {
   it("replays every team's attacks against earlier rounds", () => {
-    for (const mapName of ["haven", "lotus", "pearl"].filter((m) => fs.existsSync(path.join(BUILD, m, "map.json")))) {
+    for (const mapName of MAPS.filter((m) => fs.existsSync(path.join(BUILD, m, "map.json")))) {
       const map = loadMapNode(mapName);
       const outDir = path.join(BUILD, mapName, "blackbox");
       fs.mkdirSync(outDir, { recursive: true });

@@ -11,7 +11,7 @@ import { simulate } from "../engine/contact";
 import type { MapData, RoundResult, Smoke } from "../engine/types";
 import { classifyRings } from "../render/island";
 import { spotsByPlace, defenderPos, nearestCallout } from "../lab/danger";
-import { describeChange } from "../lab/describe";
+import { describeChange, smokesDoMost } from "../lab/describe";
 import type { LabStore, Plan } from "../lab/store";
 import { wayName } from "../engine/ways";
 import { isBetter } from "../engine/search";
@@ -180,8 +180,6 @@ export async function buildReport(lab: LabStore): Promise<BuiltReport> {
   const team5 = lab.plans.length > 1 && lab.teamStats;
   const rate = team5 ? lab.teamStats!.rate : (lab.progress?.share ?? 0);
   const pctNum = Math.round(rate * 100);
-  // the stamp follows the number as printed, so "50%" is never "before halfway"
-  const good = pctNum >= 50;
   const other = otherPlan(lab);
   const improved = other ? other.label === "Original" : false;
   const today = new Date();
@@ -206,9 +204,10 @@ export async function buildReport(lab: LabStore): Promise<BuiltReport> {
   page.drawRectangle({ x: M, y: H - 58, width: CW, height: 1.6, color: SKY });
 
   // ---- the stamp, top right, beside the title
-  const stamp = good ? "CLEARED FOR TAKEOFF" : "GROUNDED";
-  const sc = good ? SKY : CRASH;
-  const ss = good ? 11 : 16;
+  // one neutral stamp on every report: it says the plan was tested, never how it went
+  const stamp = "FLIGHT TESTED";
+  const sc = SKY;
+  const ss = 13;
   const sw = f.black.widthOfTextAtSize(stamp, ss) + 22;
   const shh = 32;
   const c7 = Math.cos((7 * Math.PI) / 180);
@@ -224,13 +223,15 @@ export async function buildReport(lab: LabStore): Promise<BuiltReport> {
   page.drawRectangle({ ...at(3.5, 3.5), width: sw - 7, height: shh - 7, borderColor: sc, borderWidth: 0.9, rotate: degrees(-7) });
   page.drawText(stamp, { ...at(11, (shh - ss * 0.72) / 2), size: ss, font: f.black, color: sc, rotate: degrees(-7) });
   sh.reserve(sx, stampTop, bbW, bbH, stamp);
-  const cap2 = good ? "Gets halfway or further, on average" : "Spotted before halfway, on average";
+  const cap2 = `Against ${N.toLocaleString("en-US")} real rounds`;
   const c2w = f.reg.widthOfTextAtSize(cap2, 7.5);
   sh.text(cap2, W - M - c2w, stampTop + bbH + 5, 7.5, f.reg, INK_SOFT);
   const stampBottom = stampTop + bbH + 14;
 
   // ---- title
   let y = 72;
+  for (const k of ["head", "map", "compare"] as const) delete reportLayout[k];
+  const headTop = 52;
   const titleW = sx - 20 - M;
   const title = improved ? `${lab.routeTitle}, improved` : lab.routeTitle;
   for (const l of wrap(title, f.xbold, 20, titleW)) {
@@ -250,6 +251,7 @@ export async function buildReport(lab: LabStore): Promise<BuiltReport> {
   const sline = team5 ? "of the way, on average, before they spot each player" : "of the way to the site, on average, before they spot you";
   sh.para(sline, lineX, y + 26, 14, f.bold, Math.min(300, W - M - lineX), INK, 1.25);
   y += 92;
+  reportLayout.head = { x: M, y: headTop, w: W - 2 * M, h: y - headTop };
 
   // ---- the plan: everything that went into this result
   const chips: string[] = [];
@@ -294,6 +296,7 @@ export async function buildReport(lab: LabStore): Promise<BuiltReport> {
   const footTop = H - 70;
   const chartTop = footTop - 16 - chartH;
   const mapBox = { x: M, y, w: 300, h: Math.max(220, chartTop - 22 - y) };
+  reportLayout.map = { ...mapBox };
   const { P, back, k: ppc } = projector(map, { x: mapBox.x + 6, y: mapBox.y + 6, w: mapBox.w - 12, h: mapBox.h - 12 });
   page.drawRectangle({ x: mapBox.x, y: H - mapBox.y - mapBox.h, width: mapBox.w, height: mapBox.h, color: rgb(0.86, 0.93, 1) });
   const { outer, holes } = classifyRings(map);
@@ -453,21 +456,28 @@ export async function buildReport(lab: LabStore): Promise<BuiltReport> {
     if (other) {
       const sr = lab.search.result!;
       ry += 2;
+      const compareTop = ry;
       if (!dry) T.text("Original and improved", rx, ry, 10, f.bold, INK_SOFT);
       ry += 16;
       const rows: [string, number, typeof INK][] = [
         ["Original", sr.original.test ?? 0, INK],
         ["Improved", sr.best.test ?? 0, GOLD],
       ];
+      // the same improved plan without the smokes the search added, on the same rounds
+      const wo = sr.withoutAdded;
+      if (wo) rows.push(["Without smokes", wo.test, INK_SOFT]);
+      // the numbers line up right of the longest label
+      const numRight = rx + Math.max(...rows.map(([label]) => f.bold.widthOfTextAtSize(label, 10))) + 12 + f.black.widthOfTextAtSize("100%", 17);
       for (const [label, v, color] of rows) {
         if (!dry) {
           T.text(label, rx, ry + 4, 10, f.bold, color);
           const sv = `${Math.round(v * 100)}%`;
-          T.text(sv, rx + 108 - f.black.widthOfTextAtSize(sv, 17), ry, 17, f.black, color);
+          T.text(sv, numRight - f.black.widthOfTextAtSize(sv, 17), ry, 17, f.black, color);
         }
         ry += 21;
       }
-      const note = `On their latest ${sr.split.testCount} rounds, which the search didn't use`;
+      const most = wo && smokesDoMost(sr.original.test ?? 0, sr.best.test ?? 0, wo.test);
+      const note = `On their latest ${sr.split.testCount} rounds, which the search didn't use${most ? ". Most of the gain comes from the smokes." : ""}`;
       ry = dry ? ry + wrap(note, f.reg, 7.5, rw).length * 7.5 * 1.3 : T.para(note, rx, ry, 7.5, f.reg, rw, INK_SOFT, 1.3);
       ry += 5;
       const orig = lab.search.original!;
@@ -476,6 +486,7 @@ export async function buildReport(lab: LabStore): Promise<BuiltReport> {
         put(() => page.drawRectangle({ x: rx, y: H - ry - 7.5, width: 4, height: 4, color: GOLD }));
         ry = dry ? ry + wrap(c, f.bold, 9, rw - 10).length * 9 * 1.32 : T.para(c, rx + 10, ry, 9, f.bold, rw - 10);
       }
+      if (!dry) reportLayout.compare = { x: rx - 4, y: compareTop - 4, w: rw + 8, h: ry - compareTop + 8 };
     }
     return ry;
   };
@@ -655,16 +666,49 @@ export function cap(s: string) {
 }
 
 /** In the recorded demo, the report is shown on screen for a few seconds instead of downloaded. */
-export function showForDemo(blob: Blob, ms = 9000): boolean {
+/** A block of the last report drawn, in points from the page's top left (for the demo's close-ups). */
+export interface ReportBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+export const reportLayout: { head?: ReportBox; map?: ReportBox; compare?: ReportBox } = {};
+
+/**
+ * ?demo=1 only: show the report instead of downloading it. The whole page first, then close-ups
+ * of `views` (the headline, the map, the before and after), each readable in a video.
+ */
+export function showForDemo(blob: Blob, ms = 9000, views: ReportBox[] = []): boolean {
   if (!new URLSearchParams(window.location.search).has("demo")) return false;
   const url = URL.createObjectURL(blob);
   const box = document.createElement("div");
   box.className = "demo-pdf";
-  const frame = document.createElement("iframe");
-  frame.src = `${url}#toolbar=0&navpanes=0&view=FitV`;
-  frame.title = "Report";
-  box.appendChild(frame);
   document.body.appendChild(box);
+  const show = (hash: string, zoomed: boolean) => {
+    const frame = document.createElement("iframe");
+    frame.src = `${url}#toolbar=0&navpanes=0&${hash}`;
+    frame.title = "Report";
+    frame.className = zoomed ? "zoomed" : "";
+    box.appendChild(frame);
+    // the old view stays under the new one until it has drawn, so nothing flashes
+    window.setTimeout(() => {
+      while (box.children.length > 1) box.firstElementChild!.remove();
+    }, 900);
+  };
+  show("view=FitV", false);
+  const step = ms / (views.length + 1);
+  views.forEach((v, i) =>
+    window.setTimeout(() => {
+      const W = Math.min(1240, window.innerWidth * 0.92);
+      const H = (window.innerHeight - 64) * 0.86;
+      // Chrome's viewer: at 100% a point is 4/3 px, and left and top are in those px from the page's top left
+      const pad = 10;
+      const z = Math.floor(Math.min(W / ((v.w + 2 * pad) * (4 / 3)), H / ((v.h + 2 * pad) * (4 / 3))) * 100);
+      const at = (pt: number) => Math.max(0, Math.round((pt - pad) * (4 / 3)));
+      show(`zoom=${Math.min(400, z)},${at(v.x)},${at(v.y)}`, true);
+    }, step * (i + 1)),
+  );
   window.setTimeout(() => {
     box.remove();
     URL.revokeObjectURL(url);
@@ -674,7 +718,8 @@ export function showForDemo(blob: Blob, ms = 9000): boolean {
 
 export async function downloadReport(lab: LabStore) {
   const blob = await crashReport(lab);
-  if (showForDemo(blob)) return;
+  const L = reportLayout;
+  if (showForDemo(blob, 10500, [L.head, L.map, L.compare].filter((b): b is ReportBox => !!b))) return;
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = `crash-report-${lab.mapName}-${lab.teamId}.pdf`;

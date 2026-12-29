@@ -45,6 +45,11 @@ export interface SearchResult {
   averageTest: number; // mean unseen score of all distinct candidates
   /** the best plan picked the same way without adding smokes (to measure what smokes add) */
   bestNoSmoke: Candidate;
+  /**
+   * The best plan itself with the smokes the search added taken out (yours stay), scored on the
+   * same newer rounds. Null when the search added no smokes.
+   */
+  withoutAdded: { test: number; tested: number } | null;
   evaluated: number;
   ms: number;
 }
@@ -241,7 +246,19 @@ export class Searcher {
     include: Uint8Array,
     smokes: Smoke[],
     library: LibraryRoute[],
-    opts: { seed?: number; gens?: number; perGen?: number; keep?: number; others?: Route[]; smokes?: number; pick?: PickRule; onlyRoutes?: boolean; jitter?: number } = {},
+    opts: {
+      seed?: number;
+      gens?: number;
+      perGen?: number;
+      keep?: number;
+      others?: Route[];
+      smokes?: number;
+      pick?: PickRule;
+      onlyRoutes?: boolean;
+      jitter?: number;
+      /** a fixed split instead of older/newer by date (the offline opponent check; the Lab never sets it) */
+      split?: SearchSplit;
+    } = {},
   ): SearchResult {
     const t0 = performance.now();
     const rand = rng(opts.seed ?? 7);
@@ -250,7 +267,7 @@ export class Searcher {
     const keep = opts.keep ?? 16;
     const maxSmokes = opts.smokes ?? 2;
     const pick = opts.pick ?? "steady";
-    const split = splitByDate(this.team, include);
+    const split = opts.split ?? splitByDate(this.team, include);
     const folds = chronoFolds(this.team, split.train, 3);
     const others = (opts.others ?? []).map((r) => this.sim(r));
     let nextId = 0;
@@ -366,6 +383,12 @@ export class Searcher {
     test(original);
     test(best);
     test(bestNoSmoke);
+    const own = best.smokes.filter((q) => !q.id.startsWith("auto"));
+    let withoutAdded: SearchResult["withoutAdded"] = null;
+    if (own.length < best.smokes.length) {
+      const s = this.score(best.route, split.test, own, others);
+      withoutAdded = { test: s.rate, tested: s.tested };
+    }
     let sum = 0;
     let cnt = 0;
     for (const c of routeOnly) {
@@ -376,7 +399,7 @@ export class Searcher {
         cnt++;
       }
     }
-    return { split, original, best, bestNoSmoke, generations, survivors, averageTest: cnt ? sum / cnt : 0, evaluated: candidates.length, ms: performance.now() - t0 };
+    return { split, original, best, bestNoSmoke, withoutAdded, generations, survivors, averageTest: cnt ? sum / cnt : 0, evaluated: candidates.length, ms: performance.now() - t0 };
   }
 }
 

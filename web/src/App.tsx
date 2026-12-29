@@ -37,7 +37,11 @@ export function App() {
       {page === "how" && <How />}
       {page === "scout" && <Scout />}
       {page === "blackbox" && <BlackBox />}
-      {caption && <div className="demo-caption" role="status">{caption}</div>}
+      {caption && (
+        <div className="demo-caption" role="status">
+          <span>{caption}</span>
+        </div>
+      )}
     </Suspense>
     </ErrorBoundary>
   );

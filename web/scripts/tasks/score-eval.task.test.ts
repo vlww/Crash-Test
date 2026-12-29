@@ -16,9 +16,8 @@ import { distances, progressOf } from "../../src/engine/progress";
 import { STEP } from "../../src/engine/route";
 import { splitByDate } from "../../src/engine/search";
 import type { MapData, RoundResult, TeamData } from "../../src/engine/types";
-import { BUILD, hasBuild, loadMapNode, loadTeamNode, writeJson } from "./common";
+import { BUILD, hasBuild, loadMapNode, loadTeamNode, writeJson, MAPS } from "./common";
 
-const MAPS = ["haven", "lotus", "pearl"];
 
 function nearestName(map: MapData, x: number, y: number) {
   let best = map.callouts[0];

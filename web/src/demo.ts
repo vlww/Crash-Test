@@ -73,12 +73,12 @@ export async function runDemo(caption: (text: string) => void) {
   await waitFor(() => !!lab.map && !!lab.team && !lab.loading);
   const steps: Step[] = [
     [0, () => {
-      caption("Coaches plan attacks on a whiteboard. Crash Test runs them against every round the opponent really played.");
+      caption("Crash Test runs a plan against every round G2 really defended.");
       const garage = lab.map?.presets.find((p) => p.title.includes("Garage"));
       if (garage) lab.loadPreset(garage);
     }],
     [2000, () => lab.launch()],
-    [11000, () => caption("Where G2 spots this route into C, and how far it gets before they do.")],
+    [11000, () => caption("Where G2 spots this route into C, and how far it gets first.")],
     [17000, () => {
       caption("Scout: how G2 defends Haven, with the evidence.");
       window.location.hash = "#/scout";
@@ -87,7 +87,7 @@ export async function runDemo(caption: (text: string) => void) {
       await waitFor(() => !!habitButton("Razorvine"), 6000);
       habitButton("Razorvine")?.click();
     }],
-    [25000, () => caption("Their Vyse covers C Window, right on that route, with a Razorvine.")],
+    [25000, () => caption("Their Vyse puts a Razorvine at C Window, right on that route.")],
     [29000, () => click(".fp-btn")],
     [33000, () => click(".fp-btn")],
     [35000, () => {
@@ -109,7 +109,7 @@ export async function runDemo(caption: (text: string) => void) {
     }],
     [59000, () => [...document.querySelectorAll<HTMLElement>("button")].find((b) => b.textContent === "Beat this setup")?.click()],
     [62000, () => caption("Their trap becomes an area in the Lab. The same route runs into it.")],
-    [72000, () => caption("Improve searches routes, timing and smokes around it, on G2's older rounds.")],
+    [72000, () => caption("Improve tries routes, timing and smokes, chosen on older rounds.")],
     [84000, async () => {
       await waitFor(() => lab.search.phase === "done", 30000);
       caption("Scored on G2's newest rounds, which the search never used.");
@@ -120,18 +120,19 @@ export async function runDemo(caption: (text: string) => void) {
       caption("One page to take into the meeting.");
       click(".report-btn");
     }],
-    [107000, () => {
-      caption("Black Box: where G2's own attacks get spotted, from their real matches.");
+    [108500, () => {
+      caption("");
       window.location.hash = "#/blackbox";
     }],
-    [109000, () => pickMap("Haven")],
+    [109500, () => pickMap("Haven")],
     [111000, () => pickTeam("G2")],
-    [115000, () => click(".places button", 1)],
-    [119000, () => {
+    [113000, () => caption("Black Box: where G2's own attacks get spotted.")],
+    [116000, () => click(".places button", 1)],
+    [120000, () => {
       caption("");
       window.location.hash = "#/how";
     }],
-    ...[1, 2, 3, 4, 9].map((k, i): Step => [121000 + i * 4200, () => click(".how2-dots button", k)]),
+    ...[1, 2, 3, 4, 9].map((k, i): Step => [122000 + i * 4200, () => click(".how2-dots button", k)]),
     [144000, () => {
       caption("");
       return endCard();

@@ -8,11 +8,10 @@
 import { describe, expect, it } from "vitest";
 import { isBetter, Searcher } from "../../src/engine/search";
 import { straighten } from "../../src/lab/store";
-import { BUILD, hasBuild, loadMapNode, loadTeamNode, writeJson } from "./common";
+import { BUILD, hasBuild, loadMapNode, loadTeamNode, writeJson, MAPS } from "./common";
 import fs from "node:fs";
 import path from "node:path";
 
-const MAPS = ["haven", "lotus", "pearl"];
 /** the headline set, as before: the ten teams with the most rounds (at least 70) on each map */
 const MIN_ROUNDS = 70;
 const TEAMS_PER_MAP = 10;
@@ -28,6 +27,8 @@ interface Row {
   avg: number;
   tested: number;
   smokes: number;
+  /** the better plan without the smokes the search added, on the same newer rounds (null: none added) */
+  withoutAdded: number | null;
   found: boolean;
   headline: boolean;
 }
@@ -48,6 +49,18 @@ function summarize(rows: Row[]) {
     foundNothing: rows.filter((r) => !r.found).length,
     routesOnlyImproved: rows.filter((r) => r.routesOnly > r.original).length,
     withSmokes: rows.filter((r) => r.smokes > 0).length,
+    // plans where the search added smokes: the same plan with and without them
+    addedSmokes: (() => {
+      const w = rows.filter((r) => r.withoutAdded !== null);
+      const m = (f: (r: Row) => number) => (w.length ? w.reduce((a, r) => a + f(r), 0) / w.length : 0);
+      return {
+        plans: w.length,
+        original: m((r) => r.original),
+        best: m((r) => r.best),
+        without: m((r) => r.withoutAdded!),
+        smokesDoMost: w.filter((r) => r.best - r.original > 0 && r.best - r.withoutAdded! > (r.best - r.original) / 2).length,
+      };
+    })(),
   };
 }
 
@@ -77,6 +90,7 @@ describe.skipIf(!process.env.CT_TASK || !hasBuild())("search holdout", () => {
             avg: res.averageTest,
             tested: res.best.testTested ?? 0,
             smokes: res.best.smokes.length,
+            withoutAdded: res.withoutAdded ? res.withoutAdded.test : null,
             found: isBetter(res), // the Lab's rule for showing a better plan
             headline: headline.has(t.id),
           });

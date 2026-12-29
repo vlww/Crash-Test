@@ -3241,14 +3241,17 @@ a.btn:focus {
 .demo-pdf {
   position: fixed;
   inset: 0;
+  /* below the header, where the demo's caption lives */
+  top: calc(64px * var(--z, 1));
   z-index: 60;
   display: grid;
   place-items: center;
   background: rgba(8, 24, 66, 0.72);
 }
 .demo-pdf iframe {
+  grid-area: 1 / 1;
   width: min(720px, 90vw);
-  height: 92vh;
+  height: calc((100vh - 64px * var(--z, 1)) * 0.94);
   border: 0;
   border-radius: 6px;
   background: #fbf8f1;
@@ -3360,4 +3363,58 @@ a.btn:focus {
 /* How It Works: the result card is solid, so clouds always pass behind it */
 .how2 .proof {
   background: #0d2457;
+}
+.without-smokes {
+  margin-top: -6px;
+  font-weight: 700;
+}
+/* the key for the league-average tick on "Sites left empty" */
+.tick-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+.tick-key em {
+  display: inline-block;
+  width: 2px;
+  height: 14px;
+  background: var(--gold);
+}
+.demo-pdf iframe.zoomed {
+  width: min(1240px, 92vw);
+  height: calc((100vh - 64px * var(--z, 1)) * 0.86);
+}
+/* ?demo=1: captions live in the header, between the nav and the help button, where nothing else
+   ever is: they never cover the map, a panel or a button, and they stay on one line */
+.demo-caption {
+  position: fixed;
+  top: calc(13px * var(--z, 1));
+  left: calc(556px * var(--z, 1));
+  right: calc(76px * var(--z, 1));
+  bottom: auto;
+  transform: none;
+  display: flex;
+  justify-content: center;
+  max-width: none;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  pointer-events: none;
+  z-index: 70;
+}
+.demo-caption > span {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding: 7px 16px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--white);
+  font-size: 17px;
+  font-weight: 700;
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.2);
 }

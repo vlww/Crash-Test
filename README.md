@@ -2,12 +2,12 @@
 
 **Pro VALORANT coaches plan their attack on a whiteboard and only find out on stage whether it gets past the opponent's defense. They have hours of match video and no way to try the plan first. Crash Test runs the plan against every round that opponent really defended, so the coach can decide which way in, when to go and where to smoke before the match, not during it.**
 
-**On rounds it never saw, it took 170 attacks from 36% to 74% of the way before the opponent spotted them.**
+**On rounds it never saw, it took 280 attacks from 33% to 71% of the way before the opponent spotted them.**
 
 <!-- Video and live demo links go here once they're up. -->
 
 For a coach, in three lines:
-- Test your attack against what this opponent really did, and get a better way in, checked on their newest rounds.
+- Test your attack against what this opponent really did, and get a better plan, checked on their newest rounds (a plan tuned on other teams does as well, so the gain is in the plan, not in this opponent).
 - Scout their habits, their Operator and the few rounds worth watching, each with the rounds it's based on.
 - Print a one-page report for the meeting.
 
@@ -15,7 +15,7 @@ Built for Sky's The Limit 2026, the Cloud9 x JetBrains hackathon (Category 1, VA
 
 ![One example: an attack into C around G2's Razorvine, from 27% to 83% of the way on their newest 42 rounds](docs/submission/img/5-lab-beat-setup.jpg)
 
-*One example (above): around G2's Razorvine at C Window, the attack goes from 27% to 83% of the way on G2's newest 42 rounds. The 36% to 74% above is the average over 170 attacks.*
+*One example (above): around G2's Razorvine at C Window, the attack goes from 27% to 83% of the way on G2's newest 42 rounds. The 33% to 71% above is the average over 280 attacks.*
 
 | Category 1 asks for | Where it is |
 |---|---|
@@ -30,7 +30,7 @@ The full table, with every goal, is in [docs/submission/requirements.md](docs/su
 Three pages, one question each, and two printable reports.
 
 - **Lab: "Attack [Haven] through [A Long] against [G2 Esports]."** Launch runs the route against every round G2 defended on Haven, all at once; each round stops the moment one of their recorded players could have seen you. The result is how far you get, on average, before they spot you. Every edit (a dragged waypoint, a smoke placed where you click, a later start, a teammate, a filter) updates it at once: "43% to 52%".
-  - **Improve this attack** searches routes, timing and up to two smokes on the opponent's older rounds and shows the better plan, scored on their newest rounds.
+  - **Improve this attack** searches routes, timing and up to two smokes on the opponent's older rounds and shows the better plan, scored on their newest rounds, with the same plan's result without the smokes it added. Tuning on this opponent adds nothing measurable: a plan tuned on other teams scores as well (see Results).
   - **Find the best way in** ranks every real pro route to every site, picked on older rounds and scored on newer ones.
 - **Scout: "How does [G2] [defend] [Haven]?"** Three views over the same rounds and one filter panel (when, players, agents, line-up, patch, weapon, ability), which always says how many rounds are left.
   - **Habits** with their evidence ("Vyse Razorvine at C Window, 59 of 130 rounds"), one ability at a time on the map. Select one and **Beat this setup** opens the Lab with it as an area and searches for a way around it.
@@ -67,10 +67,11 @@ In plain words: the app learns who can see whom on older matches and gets it rig
 | Real duels covered by a learned sightline | 97.5% | 96.9% | 97.3% | 98.1% | 96.8% |
 | Later rounds tested | 2,093 | 1,613 | 853 | 1,145 | 892 |
 
-- **Improve this attack holds up on rounds it never saw.** 17 real routes against the 30 opponents with the most rounds: 170 searches, scored on 7,096 newer rounds. Original routes got 36% of the way; the better plans 74%, or 60% with route and timing alone. An average alternative from the same search got 48%. The better plan won in 170 of 170. Against every team in the picker (1,419 searches), 857 have too few rounds to test (150 of the 251 teams), and the Lab says so; it finds a better plan in 536 of the other 562 and nothing in 26.
-- **Find the best way in holds up, but it's about the map.** The route that leads on a team's older rounds gets 75% of the way on its newer rounds (top 1% of all routes) and the leading way stays in the top three for 28 of 30 teams. The route best against the other 29 teams does as well (76%), so the panel is titled for the map.
-- **Rounds worth watching.** Across 164 teams, every main habit is shown in 3.6 minutes of play instead of 5.9 hours of matches on average, from the real lengths in the feed.
-- **Where they spot you.** The place the rehearsal most often spots a real attack path was where that player's first fight really happened 19% / 23% / 31% of the time (Haven / Lotus / Pearl), against 17% / 11% / 14% for always guessing the most common place.
+- **Improve this attack holds up on rounds it never saw.** 28 real routes against the 50 opponents with the most rounds (ten per map): 280 searches, scored on 10,626 newer rounds. Original routes got 33% of the way; the better plans 71%, or 57% with route and timing alone. An average alternative from the same search got 45%. The better plan won in 278 of 280. Where the search added smokes, the same plans without them got 57%, so the smokes carry much of the gain, and they are modeled (the recorded defenders never saw them). Against every team in the picker (2,169 searches), 1,389 have too few rounds to test (245 of the 384 teams), and the Lab says so; it finds a better plan in 730 of the other 780 and nothing in 50.
+- **It isn't about the opponent.** On each team's unseen rounds, a plan tuned on all the other teams (the same number of rounds, from the same period) got 70% of the way, against 68% for a plan tuned on that team, across 141 teams. The gain comes from the map and the plan, not from reading this opponent (`npm run task:opponent`, details in the methodology).
+- **Find the best way in holds up, but it's about the map.** The route that leads on a team's older rounds gets 77% of the way on its newer rounds (top 1% of all routes) and the leading way stays in the top three for 48 of 50 teams. The route best against the other 49 teams does as well (78%), so the panel is titled for the map.
+- **Rounds worth watching.** Across 239 teams, every main habit is shown in 3.8 minutes of play instead of 5.6 hours of matches on average, from the real lengths in the feed.
+- **Where they spot you.** The place the rehearsal most often spots a real attack path was where that player's first fight really happened 19% / 23% / 31% / 29% / 39% of the time (Haven / Lotus / Pearl / Split / Ascent), against 17% / 11% / 14% / 15% / 23% for always guessing the most common place.
 - **Honest about the trade-off.** Per moment, the building block ranks danger less sharply than the old exposure measure (AUC 0.60 vs 0.69 on Haven). It stays ordered: Haven moments rated under 5% led to a kill within 6 s 6.1% of the time, moments of 40% or more 17.7%.
 - **Tested and left out:** marks for habits that changed lately. They weren't clearly more common than with the matches shuffled in time (see the methodology).
 

@@ -17,12 +17,13 @@ const run = process.argv.includes("--run");
 
 if (run) {
   const steps = [
-    ["sightline tests", "uv run python run.py evaluate --maps haven,lotus,pearl", path.join(root, "pipeline")],
+    ["sightline tests", "uv run python run.py evaluate --maps haven,lotus,pearl,split,ascent", path.join(root, "pipeline")],
     ["Black Box replays", "npm run task:blackbox", web],
     ["Improve this attack", "npm run task:search", web],
     ["Find the best way in", "npm run task:ways", web],
     ["where they spot you", "npm run task:score", web],
     ["coach numbers", "npm run task:coach", web],
+    ["opponent check", "npm run task:opponent", web],
   ];
   for (const [name, cmd, cwd] of steps) {
     const t = Date.now();
@@ -45,11 +46,13 @@ const se = read("search-eval.json");
 const ways = read("ways-eval.json");
 const score = read("score-eval.json");
 const coach = read("coach-eval.json");
+const opp = read("opponent-eval.json").summary;
+const headTeams = se.rows.filter((r) => r.headline).length ? new Set(se.rows.filter((r) => r.headline).map((r) => `${r.map}|${r.team}`)).size : S.opponents;
 
 const pct = (x) => `${Math.round(x * 100)}%`;
 const pct1 = (x) => `${(x * 100).toFixed(1)}%`;
 const int = (x) => Math.round(x).toLocaleString("en-US");
-const MAPS = ["haven", "lotus", "pearl"];
+const MAPS = ["haven", "lotus", "pearl", "split", "ascent"];
 const Cap = (m) => m.charAt(0).toUpperCase() + m.slice(1);
 const thinRule = (r) => r.tested < 15 || r.rounds - r.tested < 30;
 const rows = se.rows;
@@ -70,24 +73,34 @@ const N = [
   ...MAPS.map((m) => [`testrounds-${m}`, `Later rounds tested, ${Cap(m)}`, int(how.maps[m].testRounds), [README, METHOD], "how.json"]),
   ["win-died", "Haven: attackers dead in the first 30 s when their real path was most exposed, against the rest", `${pct(how.maps.haven.winCheck.top.diedBy30)} of the time (vs ${pct(how.maps.haven.winCheck.rest.diedBy30)})`, [README, METHOD], "how.json"],
   ["win-won", "Haven: attackers' win rate in those rounds, against the rest", `${pct1(how.maps.haven.winCheck.top.attackWin)} (vs ${pct1(how.maps.haven.winCheck.rest.attackWin)})`, [README, METHOD], "how.json"],
-  ["search-tests", "Improve: searches on the 30 opponents with the most rounds", `${S.tests} searches`, [README, METHOD], "search-eval.json (task:search)"],
+  ["search-routes-n", "Improve: real routes in the test (every preset on every map)", `${S.routes} real routes`, [README, METHOD], "search-eval.json (task:search)"],
+  ["search-teams", "Improve: opponents with the most rounds (ten per map)", `${headTeams} opponents`, [README, METHOD], "search-eval.json"],
+  ["search-tests", "Improve: searches on those opponents", `${S.tests} searches`, [README, METHOD], "search-eval.json"],
   ["search-unseen", "Improve: newer rounds the searches never used", `${int(S.unseenRounds)} newer rounds`, [README, METHOD], "search-eval.json"],
   ["search-original", "Improve: original routes, on those rounds", pct(S.original), [README, METHOD, DEVPOST], "search-eval.json"],
   ["search-best", "Improve: the better plans", pct(S.best), [README, METHOD, DEVPOST], "search-eval.json"],
   ["search-routes", "Improve: route and timing only, no smokes", pct(S.routesOnly), [README, METHOD], "search-eval.json"],
+  ["smokes-plans", "Improve: better plans where the search added smokes", `${S.addedSmokes.plans} of the ${S.tests}`, [METHOD], "search-eval.json"],
+  ["smokes-without", "Improve: those plans without the smokes the search added, same rounds", pct(S.addedSmokes.without), [README, METHOD], "search-eval.json"],
+  ["smokes-most", "Improve: plans where the added smokes make up most of the gain", `${S.addedSmokes.smokesDoMost} of ${S.addedSmokes.plans}`, [METHOD], "search-eval.json"],
+  ["opp-teams", "Opponent check: teams with enough rounds (comparisons)", `${opp.teams} teams (${int(opp.rows)} comparisons)`, [METHOD], "opponent-eval.json (task:opponent)"],
+  ["opp-own", "Opponent check: plan tuned on the team, on its unseen rounds", pct(opp.teamTuned), [README, METHOD], "opponent-eval.json"],
+  ["opp-others", "Opponent check: plan tuned on all other teams, same rounds", pct(opp.othersTuned), [README, METHOD], "opponent-eval.json"],
+  ["opp-diff", "Opponent check: tuned on the team minus tuned on the others, 95% interval over teams", `${(opp.diff * 100).toFixed(1)} points (${(opp.ci[0] * 100).toFixed(1)} to ${(opp.ci[1] * 100).toFixed(1)})`, [METHOD], "opponent-eval.json"],
+  ["opp-split", "Opponent check: teams better with their own plan, with the others', the same", `${opp.teamsBetterOwn}, ${opp.teamsBetterOthers} and ${opp.teamsSame}`, [METHOD], "opponent-eval.json"],
   ["search-average", "Improve: an average alternative from the same search", pct(S.average), [README, METHOD], "search-eval.json"],
   ["search-won", "Improve: searches where the better plan beat the original", `${S.improved} of ${S.tests}`, [README, METHOD], "search-eval.json"],
   ["search-all", "Improve: searches against every team in the picker", `${int(rows.length)} searches`, [README, METHOD], "search-eval.json"],
-  ["search-thin", "Improve: searches with too few rounds to test", `${thin.length} have too few rounds`, [README, METHOD], "search-eval.json"],
+  ["search-thin", "Improve: searches with too few rounds to test", `${int(thin.length)} have too few rounds`, [README, METHOD], "search-eval.json"],
   ["search-thin-teams", "Improve: team and map pairs with too few rounds", `${pairs(thin)} of the ${pairs(rows)} teams`, [README, METHOD], "search-eval.json"],
   ["search-found", "Improve: searches with enough rounds that found a better plan", `${enough.filter((r) => r.found).length} of the other ${enough.length}`, [README, METHOD], "search-eval.json"],
   ["search-nothing", "Improve: searches with enough rounds that found nothing better", `nothing in ${enough.filter((r) => !r.found).length}`, [README, METHOD], "search-eval.json"],
   ["ways-older", "Best way in: the route leading on older rounds, on newer rounds", pct(ways.summary.olderTop), [README, METHOD], "ways-eval.json (task:ways)"],
   ["ways-percentile", "Best way in: where that route lands among all routes on newer rounds", `top ${100 - Math.round(ways.summary.teamPickPercentile * 100)}%`, [README, METHOD], "ways-eval.json"],
   ["ways-top3", "Best way in: leading way still in the top three on newer rounds", `${ways.summary.topGroupInTop3} of ${ways.summary.teams}`, [README, METHOD], "ways-eval.json"],
-  ["ways-league", "Best way in: the route best against the other 29 teams, on this team's newer rounds", pct(ways.summary.leaguePickTest), [README, METHOD], "ways-eval.json"],
+  ["ways-league", `Best way in: the route best against the other ${ways.summary.teams - 1} teams, on this team's newer rounds`, pct(ways.summary.leaguePickTest), [README, METHOD], "ways-eval.json"],
   ["ways-old-panel", "Best way in: the old panel, picked and scored on the same rounds", pct(ways.summary.oldPanel), [METHOD], "ways-eval.json"],
-  ["place-hit", "Where they spot you: right place, Haven / Lotus / Pearl", MAPS.map((m) => pct(sc(m).placeHit[0] / sc(m).placeHit[1])).join(" / "), [README, METHOD], "score-eval.json (task:score)"],
+  ["place-hit", `Where they spot you: right place, ${MAPS.map(Cap).join(" / ")}`, MAPS.map((m) => pct(sc(m).placeHit[0] / sc(m).placeHit[1])).join(" / "), [README, METHOD], "score-eval.json (task:score)"],
   ["place-base", "Where they spot you: always guessing the most common place", MAPS.map((m) => pct(sc(m).placeBaseline[0] / sc(m).placeBaseline[1])).join(" / "), [README, METHOD], "score-eval.json"],
   ["auc-moment", "Per moment on Haven: new building block against the old exposure measure", `AUC ${sc("haven").aucNewHazard.toFixed(2)} vs ${sc("haven").aucOldExposure.toFixed(2)}`, [README, METHOD], "score-eval.json"],
   ["calib-low", "Haven moments rated under 5%: a kill within 6 s", pct1(sc("haven").hazardCalibration[0].fight6), [README, METHOD], "score-eval.json"],
@@ -118,8 +131,8 @@ const row = (label, f) => `| ${label} | ${MAPS.map(f).join(" | ")} |`;
 lines.push(
   "## Sightlines, learned on older matches, tested on newer ones",
   "",
-  "| | Haven | Lotus | Pearl |",
-  "|---|---:|---:|---:|",
+  `| | ${MAPS.map(Cap).join(" | ")} |`,
+  `|---|${MAPS.map(() => "---:").join("|")}|`,
   row("Matches before the cut", (m) => `${int(how.maps[m].trainRounds)} rounds`),
   row("Shots learned from", (m) => int(how.maps[m].trainShots)),
   row("Hours of \"stood there and nothing happened\"", (m) => int(how.maps[m].exposureHours)),
@@ -130,8 +143,8 @@ lines.push(
   "",
   "## Where they spot you, against the old score (newest third of 15 teams per map)",
   "",
-  "| | Haven | Lotus | Pearl |",
-  "|---|---:|---:|---:|",
+  `| | ${MAPS.map(Cap).join(" | ")} |`,
+  `|---|${MAPS.map(() => "---:").join("|")}|`,
   row("Moments (every 2 s of a real path)", (m) => int(sc(m).moments)),
   row("AUC per moment, new building block", (m) => sc(m).aucNewHazard.toFixed(3)),
   row("AUC per moment, old exposure measure", (m) => sc(m).aucOldExposure.toFixed(3)),

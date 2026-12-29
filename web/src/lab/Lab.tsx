@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { lab } from "./store";
 import { Stage, stageLayout } from "./stage";
-import { describeChange } from "./describe";
+import { describeChange, smokesDoMost } from "./describe";
 import { isBetter, tooThin } from "../engine/search";
 import { copy } from "../copy";
 import { Header } from "../ui/Header";
@@ -381,6 +381,7 @@ export function Lab({ visible = true }: { visible?: boolean }) {
           <h1 className="lab-h wide">{copy.lab.found}</h1>
           <p className="lab-line">{lab.setup ? copy.lab.beatLine(lab.setup.label, lab.setup.k, lab.setup.n, name, res.split.testCount) : copy.lab.latest(name, res.split.testCount)}</p>
           <FromTo from={o} to={b} delay={lab.smokeFx ? 1.4 : 0} key={`ft${res.ms}`} />
+          {res.withoutAdded && <p className="lab-line without-smokes">{withoutSmokesLine(o, b, res.withoutAdded.test)}</p>}
           <div className="seg2" role="group" aria-label="Which route to show">
             <button aria-pressed={lab.showing === "mine"} onClick={() => lab.useOriginal()}>
               {copy.lab.mine}
@@ -579,6 +580,12 @@ function BigShare({ share, team, title }: { share: number; team: boolean; title?
 }
 
 /** "43% to 52% of the way", counting up so the change is felt. */
+/** The same better plan without the smokes Improve added, on the same newer rounds; says so plainly when they do most of the work. */
+export function withoutSmokesLine(from: number, to: number, without: number): string {
+  const w = Math.round(without * 100);
+  return smokesDoMost(from, to, without) ? `${copy.lab.withoutSmokes(w)}. ${copy.lab.smokesDoMost}` : copy.lab.withoutSmokes(w);
+}
+
 function FromTo({ from, to }: { from: number; to: number; delay?: number }) {
   // the result is known at once, so it shows at once: no count-up, no placeholder
   const a = Math.round(from * 100);

@@ -12,9 +12,8 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { changeByGames, habitGames, habits, hashSeed, NO_PICK, opProfile, pickRounds, roundsToWatch, timeSaved, type Cast, type CoachData, type Habit } from "../../src/coach/model";
-import { BUILD, hasBuild, writeJson } from "./common";
+import { BUILD, hasBuild, writeJson, MAPS } from "./common";
 
-const MAPS = ["haven", "lotus", "pearl"];
 
 function rng(seed: number) {
   let s = seed >>> 0;

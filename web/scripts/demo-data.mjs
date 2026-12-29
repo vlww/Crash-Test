@@ -19,7 +19,7 @@ const write = (rel, data) => {
 };
 const read = (rel) => fs.readFileSync(path.join(src, rel));
 const summary = {};
-for (const map of ["haven", "lotus", "pearl"]) {
+for (const map of ["haven", "lotus", "pearl", "split", "ascent"]) {
   if (!fs.existsSync(path.join(src, map, "map.json"))) continue;
   const mj = JSON.parse(read(`${map}/map.json`));
   const top = mj.teams.filter((t) => t.events.some((e) => TOP.includes(e))).sort((a, b) => b.rounds - a.rounds).slice(0, cfg.teamsPerMap).map((t) => t.id);

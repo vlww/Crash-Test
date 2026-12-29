@@ -8,7 +8,7 @@ import { copy, poss } from "../copy";
 import { PDFDocument, rgb } from "pdf-lib";
 import { loadTeam } from "../engine/load";
 import { Walker } from "../engine/route";
-import { onFloor } from "../engine/route";
+import { markAt, onFloor } from "../engine/route";
 import type { MapData } from "../engine/types";
 import type { WaysResult } from "../engine/ways";
 import { calloutLabel } from "../render/labels";
@@ -127,7 +127,7 @@ export async function buildScoutReport(input: ScoutInput): Promise<{ bytes: Uint
     const by = new Map<string, { x: number; y: number; n: number }>();
     for (const c of input.casts) {
       if (c.side !== side || !keys.has(c.r) || c.agent !== setup.agent || c.ab !== setup.ability || c.at !== setup.at) continue;
-      const p = onFloor(map, c.x, c.y);
+      const p = markAt(map, c.x, c.y);
       if (!p) continue;
       const gx = Math.floor((p[0] - map.grid.x0) / S);
       const gy = Math.floor((p[1] - map.grid.y0) / S);

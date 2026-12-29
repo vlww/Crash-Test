@@ -10,7 +10,7 @@ Crash Test lets a coach try it. The attack runs against every round that team re
 
 ## The data
 
-GRID's VALORANT feed: 857 series, about 2,080 maps. We use Haven, Lotus and Pearl, the three maps with the most matches and the most Cloud9 and Cloud9 GC games. A round is kept when it has five players a side, a known end and positions on the map (8,003 rounds on Haven, 6,651 on Lotus, 3,459 on Pearl).
+GRID's VALORANT feed: 857 series, about 2,080 maps. We use five maps: Haven, Lotus and Pearl, the three with the most matches and the most Cloud9 and Cloud9 GC games, and Split and Ascent, added later by Junie. A round is kept when it has five players a side, a known end and positions on the map (8,003 rounds on Haven, 6,651 on Lotus, 3,459 on Pearl, 4,524 on Split, 3,517 on Ascent).
 
 GRID records a player's position when something happens (a shot, an ability, a kill, a pickup), not continuously. Tracks are rebuilt every 0.5 s with straight lines between real samples, and a position counts as known only within 4 s of a real sample. A straight line can cut a wall corner: such positions move to the nearest floor within 2 m, or are dropped (0.6% of positions).
 
@@ -31,11 +31,11 @@ GRID records a player's position when something happens (a shot, an ability, a k
 
 Learned on each map's older matches, tested on the newest ones (cut by date). AUC compares a real duel with another opponent pair at the same moment (0.5 = guessing).
 
-| | Haven | Lotus | Pearl |
-|---|---:|---:|---:|
-| AUC | 0.930 | 0.932 | 0.924 |
-| Later real duels covered by a learned sightline | 97.5% | 96.9% | 97.3% |
-| Later rounds tested | 2,093 | 1,613 | 853 |
+| | Haven | Lotus | Pearl | Split | Ascent |
+|---|---:|---:|---:|---:|---:|
+| AUC | 0.930 | 0.932 | 0.924 | 0.940 | 0.919 |
+| Later real duels covered by a learned sightline | 97.5% | 96.9% | 97.3% | 98.1% | 96.8% |
+| Later rounds tested | 2,093 | 1,613 | 853 | 1,145 | 892 |
 
 ### Being spotted early matters, but it isn't winning
 
@@ -43,23 +43,31 @@ In the quarter of later Haven rounds where the attackers' real paths were most e
 
 ### Where they spot you
 
-For real attack paths that ran into a fight (the newest third of 15 teams per map), the place where the rehearsal most often spots that path was where the player's first fight really happened 19% / 23% / 31% of the time (Haven / Lotus / Pearl), against 17% / 11% / 14% for always guessing the map's most common place. Per moment, the building block ranks danger less sharply than the old exposure measure (AUC 0.60 vs 0.69 on Haven), because it only counts first sightings, but it stays ordered: Haven moments rated under 5% led to a kill within 6 s 6.1% of the time, moments of 40% or more 17.7%. A synthetic test (`web/tests/progress.test.ts`) shows a plan that just waits for the longest rounds fooling the old "clean rounds" score (0% to 37.5%) but not this one.
+For real attack paths that ran into a fight (the newest third of 15 teams per map), the place where the rehearsal most often spots that path was where the player's first fight really happened 19% / 23% / 31% / 29% / 39% of the time (Haven / Lotus / Pearl / Split / Ascent), against 17% / 11% / 14% / 15% / 23% for always guessing the map's most common place. Per moment, the building block ranks danger less sharply than the old exposure measure (AUC 0.60 vs 0.69 on Haven), because it only counts first sightings, but it stays ordered: Haven moments rated under 5% led to a kill within 6 s 6.1% of the time, moments of 40% or more 17.7%. A synthetic test (`web/tests/progress.test.ts`) shows a plan that just waits for the longest rounds fooling the old "clean rounds" score (0% to 37.5%) but not this one.
 
 ### Improve this attack holds up on rounds it never saw
 
-17 real routes against the 30 opponents with the most rounds: 170 searches, scored on 7,096 newer rounds, run exactly as the Lab runs them. Original routes: 36% of the way. Better plans: 74%, or 60% with route and timing alone (no smokes). An average alternative from the same search: 48%. The better plan beat the original in 170 of 170.
+28 real routes against the 50 opponents with the most rounds (ten per map): 280 searches, scored on 10,626 newer rounds, run exactly as the Lab runs them. Original routes: 33% of the way. Better plans: 71%, or 57% with route and timing alone (no smokes). An average alternative from the same search: 45%. The better plan beat the original in 278 of 280.
 
-Against every team in the picker (1,419 searches): 857 have too few rounds to test, from 150 of the 251 teams, and the Lab says so. Of the others, it finds a better plan in 536 of the other 562, and nothing in 26; the Lab then says the plan is already strong. The searches were tuned on teams ranked 11 to 22 by rounds, not on these 30.
+Against every team in the picker (2,169 searches): 1,389 have too few rounds to test, from 245 of the 384 teams, and the Lab says so. Of the others, it finds a better plan in 730 of the other 780, and nothing in 50; the Lab then says the plan is already strong. The search's settings were tuned on teams ranked 11 to 22 by rounds on the first three maps, not on these.
 
-Smokes are modeled: the recorded players never saw them and can't react, which is why a well-placed smoke helps so much.
+**Without the smokes.** The search added smokes to 274 of the 280 better plans. The same plans with those smokes taken out, on the same newer rounds, got 57% of the way, against 71% with them; in 88 of 274 the smokes make up most of the gain. The Lab and the Crash Report show this number for every better plan with added smokes ("Without smokes: 51%"), and say so plainly when the smokes do most of the work. Smokes are modeled: the recorded players never saw them and can't react, which is why a well-placed smoke helps so much.
+
+### It isn't about the opponent
+
+Run once, offline (`npm run task:opponent`). For each of the 141 teams with enough rounds to test (30 older and 15 newer, the Lab's rule) and each preset route on its map, two plans were scored on the team's newer rounds, which neither search saw:
+- tuned on the team: Improve exactly as the Lab runs it, on the team's older rounds;
+- tuned on everyone else: the same search on the same number of rounds, drawn at random from all the other teams on that map and played before the team's cut date.
+
+Across 141 teams (780 comparisons), the plan tuned on the team got 68% of the way and the plan tuned on everyone else 70%. Per team, tuning on the team itself was -2.0 points (-3.4 to -0.7), a 95% bootstrap interval over teams; 54, 74 and 13 teams did better with their own plan, with the others' plan and the same. Both searches score the original route identically on the same rounds (checked on every comparison). So Improve's gain comes from the map and the plan, not from reading this opponent: nothing in the app, the reports or these documents should be read as a plan made for a weakness of this team. Launch and Scout are different: they show what this team really did, and that is specific to them.
 
 ### Find the best way in holds up, but it's about the map
 
-For each of the same 30 teams, the route that leads on its older rounds gets 75% of the way on its newer rounds, in the top 1% of all routes there, and the leading way stays in the top three for 28 of 30. But the route that does best against the other 29 teams gets 76% on this team's newer rounds, so the ranking shows what works on the map against anyone; the panel's title says so. Picking and scoring on the same rounds, as an earlier version did, gave 77%.
+For each of the same 50 teams, the route that leads on its older rounds gets 77% of the way on its newer rounds, in the top 1% of all routes there, and the leading way stays in the top three for 48 of 50. But the route that does best against the other 49 teams gets 78% on this team's newer rounds, so the ranking shows what works on the map against anyone; the panel's title says so. Picking and scoring on the same rounds, as an earlier version did, gave 79%.
 
 ### Rounds worth watching and the Operator
 
-On the 164 teams with 40 or more defense rounds: every main habit is shown for 164 of 164 teams, in 1.7 rounds on average plus 1.1 where they broke a pattern. That is 3.6 minutes of play instead of 5.9 hours of matches, calculated from the real length of each round and each game in the feed (first barrier drop to the last round's end), never estimated. The Operator can be ranked for how far forward it plays for 139 of 164 teams (it needs 5 Operator rounds).
+On the 239 teams with 40 or more defense rounds (team and map pairs, five maps): every main habit is shown for 239 of 239, in 1.7 rounds on average plus 1.2 where they broke a pattern. That is 3.8 minutes of play instead of 5.6 hours of matches, calculated from the real length of each round and each game in the feed (first barrier drop to the last round's end), never estimated. The Operator can be ranked for how far forward it plays for 203 of 239 teams (it needs 5 Operator rounds).
 
 ### What changed lately: tested, left out
 
@@ -68,7 +76,7 @@ A mark for habits that are new, growing or fading in the newest third of a team'
 ### The engine and the reports
 
 - The browser engine (TypeScript) and a Python reference give identical results on a shared synthetic fixture, censoring included (`tests/fixtures/contact_cases.json`).
-- Nothing touches a wall: routes, improved plans, every recorded position and the map marks, on all three maps (`npm run task:walls`).
+- Nothing touches a wall: routes, improved plans, every recorded position and the map marks, on all five maps (`npm run task:walls`).
 - 19 crash reports and 8 scouting reports (long names, long events, 0%, 50%, 100%, five players, smokes, filters, a thin team, both sides) are built and checked for overlapping text (`node scripts/report-check.mjs`).
 
 ## Limits

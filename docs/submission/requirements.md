@@ -34,7 +34,7 @@ Category 1 is "VALORANT / Game Changers: Tactical Scouting, Utility Placement & 
 |---|---|---|
 | Cut manual video review | Scout, Watch | The few rounds that show every main habit, plus one or two where they broke the pattern, each with event, date, opponent, map number, round and the time on the round clock; a click replays it on our map. "3 min of play instead of 9 hours of 12 matches" (G2 on Haven), calculated from the feed |
 | Test an attack against everything a team really did | Lab | Launch runs a route against every round the team defended; the number is how far you get before they spot you |
-| A better plan that holds up | Lab, Improve this attack | Chosen on older rounds, scored on newer ones: 36% to 74% of the way on 7,096 newer rounds |
+| A better plan that holds up | Lab, Improve this attack | Chosen on older rounds, scored on newer ones: 33% to 71% of the way on 10,626 newer rounds (57% without the smokes it added); a plan tuned on other teams does as well, so it's about the map |
 | The best way in | Lab, route menu | Every pro route ranked, picked on older rounds and scored on newer ones |
 | A report to print for a meeting | Lab: Crash Report; Scout: scouting report | One US Letter page each, fits A4 |
 | Their own attacks, honestly | Black Box | Each attack replayed only against rounds its opponent had played before that match |

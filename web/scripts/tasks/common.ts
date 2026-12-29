@@ -3,6 +3,9 @@ import path from "node:path";
 import { decodeMap, decodeTeam } from "../../src/engine/load";
 import type { MapData, MapJson, TeamData } from "../../src/engine/types";
 
+/** Every map the app knows, in the picker's order. */
+export const MAPS = ["haven", "lotus", "pearl", "split", "ascent"];
+
 export const BUILD = path.resolve(process.env.CT_DATA_BUILD ?? path.join(__dirname, "..", "..", "..", "data", "build"));
 
 export function loadMapNode(name: string): MapData {

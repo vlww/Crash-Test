@@ -480,7 +480,7 @@ export function roundsToWatch(c: CoachData, casts: Cast[], rs: CoachRound[], hs:
     for (const x of best.s) covered.add(x.label);
     usedGames.add(best.r.g);
     const first = best.s.reduce((a, b) => (b.t < a.t ? b : a));
-    picked.push({ round: best.r, game: c.games[best.r.g], t: first.t, why: best.s.map((x) => x.label).join(" · "), habits: best.s.map((x) => x.label), broke: false });
+    picked.push({ round: best.r, game: c.games[best.r.g], t: first.t, why: best.s.map((x) => x.label).join(", "), habits: best.s.map((x) => x.label), broke: false });
   }
   // broke the pattern: their strongest habits skipped, in a recent round where they played the agent
   for (const h of main.filter((q) => q.k / q.n >= 0.6).slice(0, maxBreak)) {
@@ -495,7 +495,7 @@ export function roundsToWatch(c: CoachData, casts: Cast[], rs: CoachRound[], hs:
 export function whyText(w: Watch): string {
   if (w.broke) return `Broke the pattern: ${w.why}`;
   const hs = w.habits;
-  return hs.length <= 2 ? hs.join(" · ") : `${hs.slice(0, 2).join(" · ")} and ${hs.length - 2} more`;
+  return hs.length <= 2 ? hs.join(", ") : `${hs.slice(0, 2).join(", ")} and ${hs.length - 2} more`;
 }
 
 /** How long it takes to watch the picks (their action phases) against all their games, both in seconds. */

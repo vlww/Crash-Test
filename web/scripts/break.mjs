@@ -40,7 +40,7 @@ const waitIdle = (p, ms = 30000) => p.waitForFunction(() => window.__lab && wind
   const p = await newPage();
   await p.goto(base + "/#/lab");
   await p.waitForFunction(() => window.__lab?.map);
-  for (const map of ["haven", "lotus", "pearl"]) {
+  for (const map of ["haven", "lotus", "pearl", "split", "ascent"]) {
     const teams = await p.evaluate(async (m) => {
       const r = await fetch(`/data/${m}/map.json`).then((x) => x.json());
       const t = [...r.teams].sort((a, b) => a.rounds - b.rounds);

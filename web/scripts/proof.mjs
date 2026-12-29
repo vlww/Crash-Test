@@ -122,6 +122,33 @@ const SETS = {
       await p.waitForTimeout(1800);
     }],
   ],
+  part3to5: [
+    ["scout-watch-replay", async (p) => {
+      await p.goto(base + "/#/scout");
+      await p.waitForTimeout(3500);
+      await p.click(".view-btn >> nth=2");
+      await p.waitForTimeout(6500);
+    }],
+    ["scout-habits-ticks", async (p) => {
+      await p.goto(base + "/#/scout");
+      await p.waitForTimeout(3500);
+    }],
+    ["lab-improved", async (p) => {
+      await p.goto(base + "/#/lab");
+      await p.waitForFunction(() => window.__lab?.team && !window.__lab.loading);
+      await p.evaluate(() => {
+        window.__lab.launch();
+        window.__lab.skipFlight();
+        window.__lab.improve();
+      });
+      await p.waitForFunction(() => window.__lab.search.phase === "done", null, { timeout: 90000 });
+      await p.waitForTimeout(1500);
+    }],
+    ["demo-caption-at-result", async (p) => {
+      await p.goto(base + "/?demo=1");
+      await p.waitForTimeout(13500);
+    }],
+  ],
   review2: [
     ["lab-ways", async (p) => {
       await p.goto(base + "/#/lab");

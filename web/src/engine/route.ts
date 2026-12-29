@@ -286,6 +286,36 @@ export function onFloor(map: MapData, x: number, y: number): [number, number] | 
   return [x0 + (a + 0.5) * fine, y0 + (n - a * ny + 0.5) * fine];
 }
 
+/**
+ * Where to draw a mark for a recorded position: the nearest point within `reach` cm whose whole
+ * neighbourhood (`clear` cm each way) is drawn floor, so the mark sits inside the island rather
+ * than on its edge. Null when there is none: the position wasn't really on the map.
+ */
+export function markAt(map: MapData, x: number, y: number, reach = 400, clear = 100): [number, number] | null {
+  const { nx, ny, x0, y0, fine } = map.grid;
+  const { floor } = floorIndex(map);
+  const ci = Math.floor((x - x0) / fine);
+  const cj = Math.floor((y - y0) / fine);
+  const k = Math.max(1, Math.round(clear / fine));
+  const inside = (i: number, j: number) => {
+    if (i - k < 0 || j - k < 0 || i + k >= nx || j + k >= ny) return false;
+    for (let a = i - k; a <= i + k; a++) for (let b = j - k; b <= j + k; b++) if (!floor[a * ny + b]) return false;
+    return true;
+  };
+  if (inside(ci, cj)) return [x, y];
+  const R = Math.ceil(reach / fine);
+  let best: [number, number] | null = null;
+  let bd = Infinity;
+  for (let di = -R; di <= R; di++)
+    for (let dj = -R; dj <= R; dj++) {
+      const d = di * di + dj * dj;
+      if (d >= bd || d > R * R || !inside(ci + di, cj + dj)) continue;
+      bd = d;
+      best = [x0 + (ci + di + 0.5) * fine, y0 + (cj + dj + 0.5) * fine];
+    }
+  return best;
+}
+
 /** Like onFloor, but searches as far as needed: for markers that sum up many positions. */
 export function nearestFloor(map: MapData, x: number, y: number): [number, number] {
   const p = onFloor(map, x, y);

@@ -14,7 +14,7 @@ Coaches and analysts of pro and Game Changers teams, the night before a match. P
 
 ## What it does
 
-**Lab.** Pick a map, a route and an opponent: "Attack Haven through A Long against G2 Esports". Launch runs the route against every round G2 really defended on Haven, all 130 at once. Each round stops the moment one of their recorded players could have seen you, and the answer is one number: you get 42% of the way to the site, on average, before they spot you, and they usually spot you at A Lobby. Drag the route, leave later, drop a smoke where you click, add teammates, and the number updates at once. *Improve this attack* searches hundreds of plans, smokes included, and shows a better one, scored only on G2's newest rounds, which the search never used.
+**Lab.** Pick a map, a route and an opponent: "Attack Haven through A Long against G2 Esports". Launch runs the route against every round G2 really defended on Haven, all 130 at once. Each round stops the moment one of their recorded players could have seen you, and the answer is one number: you get 42% of the way to the site, on average, before they spot you, and they usually spot you at A Lobby. Drag the route, leave later, drop a smoke where you click, add teammates, and the number updates at once. *Improve this attack* searches hundreds of plans, smokes included, and shows a better one, scored only on G2's newest rounds, which the search never used, with the same plan's result without the smokes it added.
 
 **Scout.** "How does G2 defend Haven?" Their habits with the evidence ("Vyse Razorvine at C Window, 59 of 130 rounds"), the Operator (how often, who holds it, where it stands as the round goes on, how far forward compared with every other team), and the few rounds worth watching: each with the event, date, opponent, map number, round and the time on the round clock, and a replay on our map. For G2 on Haven that's 3 minutes of play instead of 9 hours of matches. Select a habit and *Beat this setup* opens the Lab with it on the map and searches for a way around it.
 
@@ -28,9 +28,10 @@ We never gave the app a map. It learned the floor from where players have stood,
 
 Everything that picks the best of many is picked on a team's older rounds and reported on its newest ones. That's why the numbers hold up:
 
-- Improve takes the plans from 36% to 74% of the way on 7,096 newer rounds the search never saw, across 170 searches against the 30 teams with the most rounds.
-- Across 164 teams, the rounds worth watching show every main habit in 3.6 minutes of play instead of 5.9 hours of matches.
-- The learned sightlines tell a real duel from another pair of players at the same moment with an AUC of 0.92 to 0.93 on all three maps.
+- Improve takes the plans from 33% to 71% of the way on 10,626 newer rounds the search never saw, across 280 searches against the 50 teams with the most rounds (ten per map); without the smokes it added, the same plans get 57%.
+- That gain isn't about the opponent: a plan tuned on every other team does as well on a team's unseen rounds (70%) as one tuned on that team (68%).
+- Across 239 teams, the rounds worth watching show every main habit in 3.8 minutes of play instead of 5.6 hours of matches.
+- The learned sightlines tell a real duel from another pair of players at the same moment with an AUC of 0.92 to 0.94 on all five maps.
 
 One command reproduces every number, and the methodology says what each test is and what it can't tell you.
 
@@ -38,6 +39,7 @@ One command reproduces every number, and the methodology says what each test is 
 
 - **Checking beats cleverness.** Our first sightlines said G2 spotted the attacker in 91 of 130 rounds within two seconds; the cause was fights learned from places opponents share quietly at round start. Our first optimizer won by waiting for rounds to end. Our first "best way in" scored routes on the same rounds it picked them on. Each was caught by testing on rounds the method had never seen.
 - **Some good ideas don't hold up.** A mark for habits that changed lately sounded essential to coaches; on this data it was barely more common than with the matches shuffled in time, so it isn't in the app.
+- **The opponent mattered less than we thought.** We expected a plan tuned on one team to beat that team best. Tested offline against plans tuned on everyone else, it didn't, so the app shows Launch and Scout as what this team really did, and Improve as a better plan for the map.
 - **Honesty is a feature.** Recorded defenders can't react, so the app says smokes are modeled; small samples say so; it never claims to predict wins.
 
 ## Built with
@@ -46,7 +48,6 @@ TypeScript, React and Canvas 2D in the browser (the whole engine runs there, in 
 
 ## What's next
 
-- More maps (Split and Ascent are next by volume).
-- Sharing a plan as a link, so a coach can send it to the players.
+- More maps beyond the five.
 - Defenders who react: today the recorded rounds can't respond to a smoke or a new route, which flatters smokes.
-- Show how much of a better plan is about the opponent, by comparing it with a plan tuned on every other team.
+- A search that looks for what is specific to one opponent, now that the check shows the current one finds what works on the map.
