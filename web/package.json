@@ -17,6 +17,7 @@
     "task:score": "CT_TASK=1 vitest run scripts/tasks/score-eval.task.test.ts",
     "task:walls": "CT_TASK=1 vitest run scripts/tasks/walls.task.test.ts --silent=false",
     "task:ways": "CT_TASK=1 vitest run scripts/tasks/ways-eval.task.test.ts --silent=false",
+    "task:league": "CT_TASK=1 vitest run scripts/tasks/league.task.test.ts --silent=false",
     "task:opponent": "CT_TASK=1 vitest run scripts/tasks/opponent.task.test.ts",
     "task:coach": "CT_TASK=1 vitest run scripts/tasks/coach.task.test.ts --silent=false",
     "numbers": "node scripts/numbers.mjs --run",

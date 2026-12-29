@@ -81,6 +81,12 @@ Across 141 teams (780 comparisons), the plan tuned on the team got 68% of the wa
 
 **Pass rule.** A measure passes when, on newer rounds, the prediction's error is lower than the baseline's, and the 95% interval of (baseline error − prediction error) excludes zero. The interval resamples by match: 2,000 draws, each resampling with replacement the matches of every team's newer rounds (each team keeps its number of matches) and recomputing the team's newer values; the league averages, k and the predictions stay as they are; the interval is the 2.5th to 97.5th percentile. If "no team effect" is chosen, the prediction is the baseline and the measure fails. Both results are reported whatever they are, and this rule is not changed after the test is run.
 
+**Result (run after the rule above was committed; `npm run task:league`).** 141 teams, 28 routes, five maps. Both measures pass.
+- **Distance** (780 team and route pairs): k = 80, chosen on older rounds. Mean squared error on newer rounds 0.0083 with the prediction against 0.0090 assuming the team plays like the league (a typical miss of 9.1 points against 9.5); the gain is 0.00071, 95% interval 0.00037 to 0.00090, resampled by match.
+- **Places** (2,237 team, route and place triples): k = 80. Error 0.0124 against 0.0130 (a typical miss of 11.2 points against 11.4); the gain is 0.00061, 95% interval 0.00022 to 0.00090.
+
+The differences are real but small: knowing a team's past difference cuts the squared error by 8% for distance and 5% for places. With k = 80, a team with 130 rounds keeps 62% of its observed difference and a team with 40 rounds 33%; the rest is pulled toward the league average. The app shows the difference after that pull, never the raw one.
+
 **What the app does with the result.** If distance passes, the Lab shows the league average after Launch and how far this team is from it, and "Find the best way in" shows each route's difference from the league average (still sorted by how far you get). If places pass, the place line shows the league average beside the team's rate. A measure that fails is not shown as a finding about the team; the Lab says once that the team can't be told apart from the league average there.
 
 ### Find the best way in holds up, but it's about the map
