@@ -61,6 +61,28 @@ Run once, offline (`npm run task:opponent`). For each of the 141 teams with enou
 
 Across 141 teams (780 comparisons), the plan tuned on the team got 68% of the way and the plan tuned on everyone else 70%. Per team, tuning on the team itself was -2.0 points (-3.4 to -0.7), a 95% bootstrap interval over teams; 54, 74 and 13 teams did better with their own plan, with the others' plan and the same. Both searches score the original route identically on the same rounds (checked on every comparison). So Improve's gain comes from the map and the plan, not from reading this opponent: nothing in the app, the reports or these documents should be read as a plan made for a weakness of this team. Launch and Scout are different: they show what this team really did, and that is specific to them.
 
+### Team against the league average (method and pass rule written on Dec 29, before the test was run)
+
+**Question.** Does a team's difference from the league average on its older rounds predict its difference on its newer rounds? If it does, the Lab can say how a team differs from the league; if it doesn't, it must not.
+
+**Routes and teams.** The standard routes: every preset route on all five maps, straightened as the Lab sends them, with no smokes. Every team with at least 30 older and 15 newer rounds on the map (the Lab's rule for testing a plan). Each team's rounds are split by date on a match boundary into the older two thirds and the newest third, as for Improve.
+
+**League average.** For a team, the league average pools the defense rounds of all the other teams on that map from the same period: for the older part, from the team's first round to its cut date; for the newer part, from the cut date to its last round. The team's own rounds are never in it.
+
+**Two measures**, each per team and route:
+- **Distance**: how far the route gets before the first sighting (the Lab's score: the Kaplan-Meier average share of the way).
+- **Places**: for each place, the share of rounds in which the first sighting is there (the Lab's "55 of 130 rounds"), for every place where the league average spots that route in at least 5% of rounds in the older period.
+
+**Prediction.** Team on newer rounds = league average on newer rounds + w × (team on older rounds − league average on older rounds), with w = n / (n + k) and n the team's number of older rounds, so small samples are pulled toward the league average. k is chosen from {0, 5, 10, 20, 40, 80, 160, 320, 640, no team effect (w = 0)} using older rounds only: each team's older rounds are split again by date (older two thirds, newest third, on a match boundary), with the league average from the same sub-periods, and k is the value that predicts the newest third of the older rounds with the lowest error. Distance and places each get their own k.
+
+**Baseline.** The team plays like the league: team on newer rounds = league average on newer rounds.
+
+**Error.** The mean squared error over all (team, route) pairs for distance, and over all (team, route, place) triples for places, each counted once.
+
+**Pass rule.** A measure passes when, on newer rounds, the prediction's error is lower than the baseline's, and the 95% interval of (baseline error − prediction error) excludes zero. The interval resamples by match: 2,000 draws, each resampling with replacement the matches of every team's newer rounds (each team keeps its number of matches) and recomputing the team's newer values; the league averages, k and the predictions stay as they are; the interval is the 2.5th to 97.5th percentile. If "no team effect" is chosen, the prediction is the baseline and the measure fails. Both results are reported whatever they are, and this rule is not changed after the test is run.
+
+**What the app does with the result.** If distance passes, the Lab shows the league average after Launch and how far this team is from it, and "Find the best way in" shows each route's difference from the league average (still sorted by how far you get). If places pass, the place line shows the league average beside the team's rate. A measure that fails is not shown as a finding about the team; the Lab says once that the team can't be told apart from the league average there.
+
 ### Find the best way in holds up, but it's about the map
 
 For each of the same 50 teams, the route that leads on its older rounds gets 77% of the way on its newer rounds, in the top 1% of all routes there, and the leading way stays in the top three for 48 of 50. But the route that does best against the other 49 teams gets 78% on this team's newer rounds, so the ranking shows what works on the map against anyone; the panel's title says so. Picking and scoring on the same rounds, as an earlier version did, gave 79%.
