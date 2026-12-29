@@ -155,6 +155,7 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | proofLine | On rounds it never saw, Improve took plans from {from}% to {to}% of the way. |
 | proofBefore | Before |
 | proofAfter | After |
+| proofWithout | After, without its smokes |
 | intro | Crash Test rehearses VALORANT attacks against rounds pro teams really played. |
 | proofSmall | {rounds} rounds from {teams} teams, newer than any the search used. Smokes are modeled. |
 | try | Try it in the Lab |
@@ -196,7 +197,10 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | recent | Their last 6 months |
 | players | Players |
 | agents | Agents |
-| comp | Line-up |
+| comp | Comp |
+| lineup | Line-up |
+| latestLineup | Latest line-up |
+| smallLineup | Small sample: {n} rounds with all five |
 | patch | Patch |
 | weapon | Weapon |
 | ability | Ability |

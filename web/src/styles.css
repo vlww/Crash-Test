@@ -3491,3 +3491,22 @@ a.btn:focus {
   font-weight: 700;
   opacity: 0.8;
 }
+/* the latest line-up's five names, beside its chip */
+.fp-names {
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(11, 31, 75, 0.75);
+}
+.fp-names.few {
+  color: #b3401a;
+}
+/* How It Works: the better plans without the smokes Improve added */
+.proof-row.without .proof-n {
+  color: #f7d79a;
+}
+.proof-row.without .proof-track i {
+  background: rgba(255, 196, 77, 0.55);
+}
+.proof-row.without .proof-lab {
+  color: #f7d79a;
+}

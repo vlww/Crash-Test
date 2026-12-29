@@ -33,6 +33,20 @@ Built from the data on 2026-12-28.
 | Improve: better plans where the search added smokes | 274 of the 280 | search-eval.json |
 | Improve: those plans without the smokes the search added, same rounds | 57% | search-eval.json |
 | Improve: plans where the added smokes make up most of the gain | 88 of 274 | search-eval.json |
+| Improve: the better plans with the smokes it added taken out, same rounds (all searches) | 57% | search-eval.json |
+| Team against the league average: teams, routes | 141 teams, 28 routes | league-eval.json (task:league) |
+| League test, distance: team and route pairs | 780 team and route pairs | league-eval.json |
+| League test, distance: k chosen on older rounds | k = 80 | league-eval.json |
+| League test, distance: error with the prediction against the league average | 0.0083 with the prediction against 0.0090 | league-eval.json |
+| League test, distance: gain and 95% interval (resampled by match) | 0.00071, 95% interval 0.00037 to 0.00090 | league-eval.json |
+| League test, distance: passes | Both measures pass | league-eval.json |
+| League test, places: team, route and place triples | 2,237 team, route and place triples | league-eval.json |
+| League test, places: error with the prediction against the league average | 0.0124 against 0.0130 | league-eval.json |
+| League test, places: gain and 95% interval (resampled by match) | 0.00061, 95% interval 0.00022 to 0.00090 | league-eval.json |
+| The demo attack (Haven, C Garage, against G2): how far it gets | 28% | league-eval.json |
+| The demo attack: league average | League average: 36% | league-eval.json |
+| The demo attack: G2's difference after the pull toward the league average | about 5 points harder | league-eval.json |
+| The demo attack: rounds where two or more defenders see you | 22 of 130 rounds | league-eval.json |
 | Opponent check: teams with enough rounds (comparisons) | 141 teams (780 comparisons) | opponent-eval.json (task:opponent) |
 | Opponent check: plan tuned on the team, on its unseen rounds | 68% | opponent-eval.json |
 | Opponent check: plan tuned on all other teams, same rounds | 70% | opponent-eval.json |

@@ -24,6 +24,7 @@ if (run) {
     ["where they spot you", "npm run task:score", web],
     ["coach numbers", "npm run task:coach", web],
     ["opponent check", "npm run task:opponent", web],
+    ["team against the league average", "npm run task:league", web],
   ];
   for (const [name, cmd, cwd] of steps) {
     const t = Date.now();
@@ -47,6 +48,9 @@ const ways = read("ways-eval.json");
 const score = read("score-eval.json");
 const coach = read("coach-eval.json");
 const opp = read("opponent-eval.json").summary;
+const lg = read("league-eval.json").summary;
+const f4 = (x) => x.toFixed(4);
+const f5 = (x) => x.toFixed(5);
 const headTeams = se.rows.filter((r) => r.headline).length ? new Set(se.rows.filter((r) => r.headline).map((r) => `${r.map}|${r.team}`)).size : S.opponents;
 
 const pct = (x) => `${Math.round(x * 100)}%`;
@@ -83,6 +87,20 @@ const N = [
   ["smokes-plans", "Improve: better plans where the search added smokes", `${S.addedSmokes.plans} of the ${S.tests}`, [METHOD], "search-eval.json"],
   ["smokes-without", "Improve: those plans without the smokes the search added, same rounds", pct(S.addedSmokes.without), [README, METHOD], "search-eval.json"],
   ["smokes-most", "Improve: plans where the added smokes make up most of the gain", `${S.addedSmokes.smokesDoMost} of ${S.addedSmokes.plans}`, [METHOD], "search-eval.json"],
+  ["search-without-all", "Improve: the better plans with the smokes it added taken out, same rounds (all searches)", pct(S.withoutSmokes), [README, METHOD, DEVPOST], "search-eval.json"],
+  ["lg-teams", "Team against the league average: teams, routes", `${lg.teams} teams, ${lg.routes} routes`, [METHOD], "league-eval.json (task:league)"],
+  ["lg-dist-items", "League test, distance: team and route pairs", `${int(lg.distance.items)} team and route pairs`, [METHOD], "league-eval.json"],
+  ["lg-dist-k", "League test, distance: k chosen on older rounds", `k = ${lg.distance.k}`, [METHOD], "league-eval.json"],
+  ["lg-dist-err", "League test, distance: error with the prediction against the league average", `${f4(lg.distance.predictionError)} with the prediction against ${f4(lg.distance.baselineError)}`, [METHOD], "league-eval.json"],
+  ["lg-dist-gain", "League test, distance: gain and 95% interval (resampled by match)", `${f5(lg.distance.gain)}, 95% interval ${f5(lg.distance.ci[0])} to ${f5(lg.distance.ci[1])}`, [METHOD], "league-eval.json"],
+  ["lg-dist-pass", "League test, distance: passes", lg.distance.pass ? "Both measures pass" : "fails", [METHOD], "league-eval.json"],
+  ["lg-place-items", "League test, places: team, route and place triples", `${int(lg.places.items)} team, route and place triples`, [METHOD], "league-eval.json"],
+  ["lg-place-err", "League test, places: error with the prediction against the league average", `${f4(lg.places.predictionError)} against ${f4(lg.places.baselineError)}`, [METHOD], "league-eval.json"],
+  ["lg-place-gain", "League test, places: gain and 95% interval (resampled by match)", `${f5(lg.places.gain)}, 95% interval ${f5(lg.places.ci[0])} to ${f5(lg.places.ci[1])}`, [METHOD], "league-eval.json"],
+  ["demo-share", "The demo attack (Haven, C Garage, against G2): how far it gets", pct(lg.demo.share), [METHOD], "league-eval.json"],
+  ["demo-league", "The demo attack: league average", `League average: ${pct(lg.demo.league)}`, [METHOD, DEVPOST], "league-eval.json"],
+  ["demo-diff", "The demo attack: G2's difference after the pull toward the league average", `about ${Math.abs(Math.round(lg.demo.diff * 100))} points ${lg.demo.diff < 0 ? "harder" : "easier"}`, [METHOD, DEVPOST], "league-eval.json"],
+  ["demo-crossfire", "The demo attack: rounds where two or more defenders see you", `${lg.demo.crossfire} of ${lg.demo.rounds} rounds`, [METHOD, DEVPOST], "league-eval.json"],
   ["opp-teams", "Opponent check: teams with enough rounds (comparisons)", `${opp.teams} teams (${int(opp.rows)} comparisons)`, [METHOD], "opponent-eval.json (task:opponent)"],
   ["opp-own", "Opponent check: plan tuned on the team, on its unseen rounds", pct(opp.teamTuned), [README, METHOD], "opponent-eval.json"],
   ["opp-others", "Opponent check: plan tuned on all other teams, same rounds", pct(opp.othersTuned), [README, METHOD], "opponent-eval.json"],

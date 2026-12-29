@@ -16,6 +16,8 @@ import { decodePlan, encodePlan, hasPlanLink, restorePlan } from "./share";
 
 const DEFAULT_MAP = "haven";
 const DEFAULT_TEAM = "96"; // G2 Esports
+/** the first attack anyone sees: the same as the demo's */
+const DEFAULT_ROUTE = "C site via Garage";
 let opened = false;
 type Panel = "timing" | "filters" | "team" | null;
 
@@ -128,13 +130,13 @@ export function Lab({ visible = true }: { visible?: boolean }) {
       const shared = decodePlan(window.location.hash);
       if (shared) {
         void restorePlan(lab, shared).then((how) => {
-          if (!lab.map || !lab.team) void lab.open(DEFAULT_MAP, DEFAULT_TEAM, 0);
+          if (!lab.map || !lab.team) void lab.open(DEFAULT_MAP, DEFAULT_TEAM, DEFAULT_ROUTE);
           if (how !== "ok") setShareWarning(how === "missingTeam" ? copy.lab.missingTeam : copy.lab.brokenLink);
         });
       } else {
         // a link that can't be read opens the usual Lab, and says so
         if (hasPlanLink(window.location.hash)) setShareWarning(copy.lab.brokenLink);
-        void lab.open(DEFAULT_MAP, DEFAULT_TEAM, 0);
+        void lab.open(DEFAULT_MAP, DEFAULT_TEAM, DEFAULT_ROUTE);
       }
     }
     return () => {
@@ -608,7 +610,7 @@ function BigShare({ share, team, title }: { share: number; team: boolean; title?
 /** The same better plan without the smokes Improve added, on the same newer rounds; says so plainly when they do most of the work. */
 export function withoutSmokesLine(from: number, to: number, without: number): string {
   const w = Math.round(without * 100);
-  return smokesDoMost(from, to, without) ? `${copy.lab.withoutSmokes(w)}. ${copy.lab.smokesDoMost}` : copy.lab.withoutSmokes(w);
+  return smokesDoMost(from, to, without) ? `${copy.lab.withoutSmokes(w)}. ${copy.lab.smokesDoMost}` : `${copy.lab.withoutSmokes(w)}.`;
 }
 
 function FromTo({ from, to }: { from: number; to: number; delay?: number }) {

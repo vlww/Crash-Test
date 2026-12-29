@@ -51,7 +51,7 @@ For real attack paths that ran into a fight (the newest third of 15 teams per ma
 
 Against every team in the picker (2,169 searches): 1,389 have too few rounds to test, from 245 of the 384 teams, and the Lab says so. Of the others, it finds a better plan in 730 of the other 780, and nothing in 50; the Lab then says the plan is already strong. The search's settings were tuned on teams ranked 11 to 22 by rounds on the first three maps, not on these.
 
-**Without the smokes.** The search added smokes to 274 of the 280 better plans. The same plans with those smokes taken out, on the same newer rounds, got 57% of the way, against 71% with them; in 88 of 274 the smokes make up most of the gain. The Lab and the Crash Report show this number for every better plan with added smokes ("Without smokes: 51%"), and say so plainly when the smokes do most of the work. Smokes are modeled: the recorded players never saw them and can't react, which is why a well-placed smoke helps so much.
+**Without the smokes.** Across all 280 searches, the better plans with the smokes the search added taken out get 57% of the way on the same newer rounds, against 71% with them; How It Works shows it beside the 33% and 71%. The search added smokes to 274 of the 280 better plans. The same plans with those smokes taken out, on the same newer rounds, got 57% of the way, against 71% with them; in 88 of 274 the smokes make up most of the gain. The Lab and the Crash Report show this number for every better plan with added smokes ("Without smokes: 51%"), and say so plainly when the smokes do most of the work. Smokes are modeled: the recorded players never saw them and can't react, which is why a well-placed smoke helps so much.
 
 ### It isn't about the opponent
 
@@ -60,6 +60,10 @@ Run once, offline (`npm run task:opponent`). For each of the 141 teams with enou
 - tuned on everyone else: the same search on the same number of rounds, drawn at random from all the other teams on that map and played before the team's cut date.
 
 Across 141 teams (780 comparisons), the plan tuned on the team got 68% of the way and the plan tuned on everyone else 70%. Per team, tuning on the team itself was -2.0 points (-3.4 to -0.7), a 95% bootstrap interval over teams; 54, 74 and 13 teams did better with their own plan, with the others' plan and the same. Both searches score the original route identically on the same rounds (checked on every comparison). So Improve's gain comes from the map and the plan, not from reading this opponent: nothing in the app, the reports or these documents should be read as a plan made for a weakness of this team. Launch and Scout are different: they show what this team really did, and that is specific to them.
+
+### Crossfires
+
+After Launch the Lab counts, for one player, the rounds in which two or more defenders can see you within one second of the first sighting: the step that spotted you and the four quarter-second steps after it, following the same route with the same smokes ("Two or more defenders see you in 22 of 130 rounds" for the demo's attack). The Crash Report prints the same line. Sightlines are learned from where kills and hits happened, so this counts the fights you could be in; it doesn't predict who wins them.
 
 ### Team against the league average (method and pass rule written on Dec 29, before the test was run)
 
@@ -85,9 +89,11 @@ Across 141 teams (780 comparisons), the plan tuned on the team got 68% of the wa
 - **Distance** (780 team and route pairs): k = 80, chosen on older rounds. Mean squared error on newer rounds 0.0083 with the prediction against 0.0090 assuming the team plays like the league (a typical miss of 9.1 points against 9.5); the gain is 0.00071, 95% interval 0.00037 to 0.00090, resampled by match.
 - **Places** (2,237 team, route and place triples): k = 80. Error 0.0124 against 0.0130 (a typical miss of 11.2 points against 11.4); the gain is 0.00061, 95% interval 0.00022 to 0.00090.
 
-The differences are real but small: knowing a team's past difference cuts the squared error by 8% for distance and 5% for places. With k = 80, a team with 130 rounds keeps 62% of its observed difference and a team with 40 rounds 33%; the rest is pulled toward the league average. The app shows the difference after that pull, never the raw one.
+The differences are real but small: knowing a team's past difference cuts the squared error by 8% for distance and 5% for places. For the demo's attack (Haven, C Garage, against G2's 130 rounds) the route gets 28% of the way; League average: 36%, so G2 is about 5 points harder after the pull (8 points before it). With k = 80, a team with 130 rounds keeps 62% of its observed difference and a team with 40 rounds 33%; the rest is pulled toward the league average. The app shows the difference after that pull, never the raw one.
 
 **What the app does with the result.** If distance passes, the Lab shows the league average after Launch and how far this team is from it, and "Find the best way in" shows each route's difference from the league average (still sorted by how far you get). If places pass, the place line shows the league average beside the team's rate. A measure that fails is not shown as a finding about the team; the Lab says once that the team can't be told apart from the league average there.
+
+**What the app shows (both passed).** After Launch, for one player on all of a team's rounds (no filters and no setup, which change the rounds): "League average: 36%. G2 is about 5 points harder.", and the place line "They spot you there in 55 of 130 rounds, 42%, mostly from C Window. League average: 31%." The Crash Report prints the same. On a standard route the league average is precomputed from every other team's rounds in the same period; on a route you draw or change, or with smokes, it comes from a sample of 400 league rounds per map, drawn at random from every team's defense rounds and labeled "from a sample of 400 rounds". "Find the best way in" uses the sample too (its routes are pro routes, not the standard ones), shows each route's difference ("3 points easier than the league average") and lists five ways instead of six so the panel still fits. The sample adds 8 MB to the data (1.6 MB a map, defenders only).
 
 ### Find the best way in holds up, but it's about the map
 
@@ -114,7 +120,12 @@ A mark for habits that are new, growing or fading in the newest third of a team'
 - Positions are known only near real events (84 to 90% of round-seconds), so some sightings are missed.
 - Small teams give noisy numbers. The app marks small samples, and Improve and the best way in refuse to call a plan better on fewer than 15 newer rounds.
 - Scout shows where a player stood when they used an ability, not where it landed. GRID never records the ultimates of Astra, Jett, Neon, Phoenix and Reyna.
-- Three maps: Haven, Lotus and Pearl.
+- **It stops at the site.** The score ends when you reach the site unseen. The plant, the post-plant and retakes aren't modeled, so a plan that arrives unseen can still lose the site.
+- **No sound.** Recorded defenders react to nothing, including footsteps, abilities and gunfire you'd make; a real defender who hears you rotates or peeks.
+- **No rotations.** Each recorded defender moves as they really did in that round, whatever your plan does; a defense that would rotate to your hit doesn't here.
+- **Crossfires count fights you could be in, not who wins them.** Sightlines are learned from where kills and hits happened, so "two or more defenders see you" means more than one could shoot at you within a second of the first sighting. It doesn't say who would win the fight, or whether a teammate could trade.
+- **The league average is about routes, not teams.** It compares how far a route gets and where it is spotted; the differences that held up on newer rounds are small (see "Team against the league average").
+- Five maps: Haven, Lotus, Pearl, Split and Ascent.
 
 ## Reproduce
 

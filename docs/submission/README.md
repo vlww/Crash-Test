@@ -14,5 +14,5 @@
 - Check `requirements.md` against the Category 1 page and the Submission Specifics tab on Devpost (the pages couldn't be read automatically).
 - Fill in the **[Your words]** parts of `AI_SHOWCASE.md`, and what Junie delivered once its work is merged.
 - Record the video from `?demo=1` with your voice, and upload it (YouTube, public or unlisted as the rules ask).
-- Host the demo build (`npm run build:demo`, then upload `web/dist`) and put the link in the Devpost form and the README.
+- Host the build (`npm run build` in `web/`, then upload `web/dist`, about 86 MB with its data) and put the link in the Devpost form and the README. Check first that the data terms allow hosting the processed data it includes.
 - Push, and make the repository public before the deadline.

@@ -1,5 +1,6 @@
-// Copies the processed excerpt the public demo needs into web/public/data (git-ignored).
-// Reads demo.config.json at the repo root. Run before `vite build` (npm run build:demo).
+// Copies the processed excerpt the public demo needs into web/public/data (git-ignored), so
+// `npm run build` gives a web/dist folder that works from any static server with its data.
+// Reads demo.config.json at the repo root. Without data/build (as in CI) it copies nothing.
 import fs from "node:fs";
 import path from "node:path";
 
@@ -40,6 +41,13 @@ for (const map of ["haven", "lotus", "pearl", "split", "ascent"]) {
     write(`${map}/blackbox/index.json`, JSON.stringify(ix));
     for (const t of ix.teams) write(`${map}/blackbox/${t.id}.json`, read(`${map}/blackbox/${t.id}.json`));
   }
+  // the league average: each standard route's precomputed averages (for the teams kept) and the sample
+  if (fs.existsSync(path.join(src, map, "league-routes.json"))) {
+    const lr = JSON.parse(read(`${map}/league-routes.json`));
+    for (const r of Object.values(lr.routes)) r.teams = Object.fromEntries(Object.entries(r.teams).filter(([id]) => keep.has(id)));
+    write(`${map}/league-routes.json`, JSON.stringify(lr));
+  }
+  for (const f of ["league-sample.json", "league-sample.bin"]) if (fs.existsSync(path.join(src, map, f))) write(`${map}/${f}`, read(`${map}/${f}`));
   summary[map] = mj.teams.map((t) => t.name);
 }
 if (fs.existsSync(path.join(src, "how.json"))) {
@@ -48,6 +56,9 @@ if (fs.existsSync(path.join(src, "how.json"))) {
   write("how.json", JSON.stringify(h));
 }
 if (fs.existsSync(path.join(src, "league.json"))) write("league.json", read("league.json"));
-if (fs.existsSync(path.join(src, "search-eval.json"))) write("search-eval.json", JSON.stringify({ summary: JSON.parse(read("search-eval.json")).summary }));
+if (fs.existsSync(path.join(src, "search-eval.json"))) {
+  const se = JSON.parse(read("search-eval.json"));
+  write("search-eval.json", JSON.stringify({ built: se.built, summary: se.summary }));
+}
 console.log(`demo data: ${(bytes / 1e6).toFixed(1)} MB into ${dst}`);
 for (const [m, names] of Object.entries(summary)) console.log(`  ${m}: ${names.join(", ")}`);

@@ -28,7 +28,7 @@ interface Scene {
   focus: number; // the one round that spots you in step 6
   swarm: { xy: Float64Array; share: number }[];
   best: number;
-  proof: { from: number; to: number; rounds: number; teams: number } | null;
+  proof: { from: number; to: number; without: number | null; rounds: number; teams: number } | null;
 }
 
 export function How() {
@@ -84,7 +84,7 @@ export function How() {
         });
       const best = swarm.reduce((b, s, i) => (s.share > swarm[b].share ? i : b), 0);
       const lines = (how?.maps?.haven?.killLines as number[][] | undefined) ?? [];
-      const proof = se?.summary ? { from: se.summary.original, to: se.summary.best, rounds: se.summary.unseenRounds, teams: se.summary.opponents } : null;
+      const proof = se?.summary ? { from: se.summary.original, to: se.summary.best, without: se.summary.withoutSmokes ?? null, rounds: se.summary.unseenRounds, teams: se.summary.opponents } : null;
       if (alive)
         setScene({
           map,
@@ -209,12 +209,14 @@ export function How() {
       const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016);
       last = now;
       t += dt;
+      // the tween runs on frame time (t, each frame's step capped), so a slow frame never jumps it ahead
+      const ft = t * 1000;
       if (progress.current !== tween.to) {
         const far = Math.abs(progress.current - shown);
-        Object.assign(tween, { from: shown, to: progress.current, t0: now, dur: stepMs(Math.max(1, far), reduced) });
+        Object.assign(tween, { from: shown, to: progress.current, t0: ft, dur: stepMs(Math.max(1, far), reduced) });
         wheel.current.moved(now, tween.dur); // the lock holds until this tween is done
       }
-      const u = tween.dur ? clamp((now - tween.t0) / tween.dur) : 1;
+      const u = tween.dur ? clamp((ft - tween.t0) / tween.dur) : 1;
       shown = tween.from + (tween.to - tween.from) * (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
       // each step's picture is centred on its own position; the first screen is only the title
       const p = shown + 0.5 - 1;
@@ -418,6 +420,7 @@ export function How() {
                   {[
                     [copy.how.proofBefore, proof.from, ""],
                     [copy.how.proofAfter, proof.to, " best"],
+                    ...(proof.without !== null ? [[copy.how.proofWithout, proof.without, " without"]] : []),
                   ].map(([label, v, cls]) => (
                     <div key={label as string} className={`proof-row${cls}`}>
                       <span className="proof-n wide">{Math.round((v as number) * 100)}%</span>

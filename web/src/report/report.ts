@@ -182,8 +182,10 @@ export async function buildReport(lab: LabStore): Promise<BuiltReport> {
   const pctNum = Math.round(rate * 100);
   const other = otherPlan(lab);
   const improved = other ? other.label === "Original" : false;
-  const today = new Date();
-  const ymd = `${String(today.getFullYear()).slice(2)}${String(today.getMonth() + 1).padStart(2, "0")}${String(today.getDate()).padStart(2, "0")}`;
+  // ?demo=1 dates the report with the data's build date, so every take of the demo is the same
+  const demoDate = (globalThis as { __demoDate?: string }).__demoDate;
+  const today = demoDate ? new Date(`${demoDate}T12:00:00Z`) : new Date();
+  const ymd = `${String(today.getUTCFullYear()).slice(2)}${String(today.getUTCMonth() + 1).padStart(2, "0")}${String(today.getUTCDate()).padStart(2, "0")}`;
   const fileNo = `CT-${map.map.slice(0, 3).toUpperCase()}-${lab.teamId.padStart(5, "0")}-${ymd}`;
   const N = lab.progress?.rounds ?? lab.score.tested;
   const used = team.rounds.filter((_, r) => lab.incl[r]);

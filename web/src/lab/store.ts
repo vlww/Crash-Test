@@ -154,6 +154,9 @@ export class LabStore {
    */
   league: { share: number; diff: number; sample: number; places: Record<string, number> | null; distancePass: boolean; placesPass: boolean } | null = null;
   private leagueFor = "";
+  /** the league files for this map have been asked for and answered (found or not) */
+  leagueReady = false;
+  private smokeSeq = 0;
   /** after Improve: which of the two routes is on the map */
   showing: "mine" | "better" = "mine";
   /** team mode: several routes at once */
@@ -217,7 +220,7 @@ export class LabStore {
 
   /** what failed to load, and what was asked for, so it can be retried */
   failure: unknown = null;
-  private want = { map: "haven", team: "96", preset: 0 };
+  private want: { map: string; team: string; preset: number | string } = { map: "haven", team: "96", preset: "C site via Garage" };
 
   retry() {
     this.map = null;
@@ -233,7 +236,8 @@ export class LabStore {
     this.emit();
   }
 
-  async open(mapName: string, teamId: string, presetIndex = 0) {
+  /** Open a map and team on a preset route, by index or by its title (the first one if it isn't there). */
+  async open(mapName: string, teamId: string, presetIndex: number | string = 0) {
     this.want = { map: mapName, team: teamId, preset: presetIndex };
     this.loading = true;
     this.error = null;
@@ -252,7 +256,7 @@ export class LabStore {
       this.teamId = teamId;
       this.coach = await loadCoach(mapName, teamId);
       this.applyFilters();
-      const preset = this.map.presets[presetIndex] ?? this.map.presets[0];
+      const preset = (typeof presetIndex === "string" ? this.map.presets.find((p) => p.title === presetIndex) : this.map.presets[presetIndex]) ?? this.map.presets[0];
       this.loadPreset(preset, false);
       this.loading = false;
       this.emit();
@@ -268,10 +272,12 @@ export class LabStore {
     this.leagueFor = map.map;
     this.leagueRoutes = null;
     this.leagueSample = null;
+    this.leagueReady = false;
     Promise.all([loadLeagueRoutes(map.map), loadLeagueSample(map)]).then(([routes, sample]) => {
       if (this.map !== map) return;
       this.leagueRoutes = routes;
       this.leagueSample = sample;
+      this.leagueReady = true;
       this.computeLeague();
       this.emit();
     });
@@ -727,7 +733,7 @@ export class LabStore {
     const [t0, t1] = this.smokeTiming(sx, sy);
     const before = this.results.map((r) => ({ ...r }));
     const from = this.share;
-    const sm = { id: `s${Date.now()}`, x: sx, y: sy, r: SMOKE_RADIUS, t0, t1 };
+    const sm = { id: `s${++this.smokeSeq}`, x: sx, y: sy, r: SMOKE_RADIUS, t0, t1 };
     this.smokes = [...this.smokes, sm];
     this.selectedSmoke = this.smokes.length - 1;
     this.recompute();

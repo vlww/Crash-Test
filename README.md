@@ -29,10 +29,10 @@ The full table, with every goal, is in [docs/submission/requirements.md](docs/su
 
 Three pages, one question each, and two printable reports.
 
-- **Lab: "Attack [Haven] through [A Long] against [G2 Esports]."** Launch runs the route against every round G2 defended on Haven, all at once; each round stops the moment one of their recorded players could have seen you. The result is how far you get, on average, before they spot you. Every edit (a dragged waypoint, a smoke placed where you click, a later start, a teammate, a filter) updates it at once: "43% to 52%".
+- **Lab: "Attack [Haven] through [C Garage] against [G2 Esports]."** Launch runs the route against every round G2 defended on Haven, all at once; each round stops the moment one of their recorded players could have seen you. The result is how far you get, on average, before they spot you, with the league average beside it ("League average: 36%. G2 is about 5 points harder."), the league average beside the place they usually spot you, and crossfires ("Two or more defenders see you in 22 of 130 rounds"). Every edit (a dragged waypoint, a smoke placed where you click, a later start, a teammate, a filter such as their latest line-up) updates it at once: "43% to 52%".
   - **Improve this attack** searches routes, timing and up to two smokes on the opponent's older rounds and shows the better plan, scored on their newest rounds, with the same plan's result without the smokes it added. Tuning on this opponent adds nothing measurable: a plan tuned on other teams scores as well (see Results).
-  - **Find the best way in** ranks every real pro route to every site, picked on older rounds and scored on newer ones.
-- **Scout: "How does [G2] [defend] [Haven]?"** Three views over the same rounds and one filter panel (when, players, agents, line-up, patch, weapon, ability), which always says how many rounds are left.
+  - **Find the best way in** ranks every real pro route to every site, picked on older rounds and scored on newer ones, with each route's difference from the league average.
+- **Scout: "How does [G2] [defend] [Haven]?"** Three views over the same rounds and one filter panel (their latest line-up in one click, when, buy, players, agents, comp, patch, weapon, ability), which always says how many rounds are left.
   - **Habits** with their evidence ("Vyse Razorvine at C Window, 59 of 130 rounds"), one ability at a time on the map. Select one and **Beat this setup** opens the Lab with it as an area and searches for a way around it.
   - **Operator**: how often (and the Odin), who holds it, where it stands as the round goes on, and how far forward compared with every other team.
   - **Watch**: the few rounds that show every main habit, plus one or two where they broke the pattern, with event, date, opponent, map number, round and the time on the round clock. A click replays the round on our map. For G2 on Haven: "3 min of play instead of 9 hours of 12 matches."
@@ -69,6 +69,7 @@ In plain words: the app learns who can see whom on older matches and gets it rig
 
 - **Improve this attack holds up on rounds it never saw.** 28 real routes against the 50 opponents with the most rounds (ten per map): 280 searches, scored on 10,626 newer rounds. Original routes got 33% of the way; the better plans 71%, or 57% with route and timing alone. An average alternative from the same search got 45%. The better plan won in 278 of 280. Where the search added smokes, the same plans without them got 57%, so the smokes carry much of the gain, and they are modeled (the recorded defenders never saw them). Against every team in the picker (2,169 searches), 1,389 have too few rounds to test (245 of the 384 teams), and the Lab says so; it finds a better plan in 730 of the other 780 and nothing in 50.
 - **It isn't about the opponent.** On each team's unseen rounds, a plan tuned on all the other teams (the same number of rounds, from the same period) got 70% of the way, against 68% for a plan tuned on that team, across 141 teams. The gain comes from the map and the plan, not from reading this opponent (`npm run task:opponent`, details in the methodology).
+- **A team's difference from the league average holds up, a little.** Planned and committed before it ran: does a team's difference from the league average on its older rounds predict its difference on its newer rounds? Yes, for how far a route gets and for where it is spotted (141 teams, 28 routes; both 95% intervals, resampled by match, exclude zero), but the differences are small: the squared error drops 8% and 5%. The Lab shows the difference pulled toward the league average for small samples (`npm run task:league`).
 - **Find the best way in holds up, but it's about the map.** The route that leads on a team's older rounds gets 77% of the way on its newer rounds (top 1% of all routes) and the leading way stays in the top three for 48 of 50 teams. The route best against the other 49 teams does as well (78%), so the panel is titled for the map.
 - **Rounds worth watching.** Across 239 teams, every main habit is shown in 3.8 minutes of play instead of 5.6 hours of matches on average, from the real lengths in the feed.
 - **Where they spot you.** The place the rehearsal most often spots a real attack path was where that player's first fight really happened 19% / 23% / 31% / 29% / 39% of the time (Haven / Lotus / Pearl / Split / Ascent), against 17% / 11% / 14% / 15% / 23% for always guessing the most common place.
@@ -118,6 +119,7 @@ cd ../web
 npm install
 npm run task:blackbox     # every team's attacks, replayed -> data/build/<map>/blackbox/
 npm run task:search       # Improve this attack on unseen rounds -> data/build/search-eval.json
+npm run task:league       # the league average test, and the league files the Lab uses -> data/build/
 npm run dev               # http://localhost:5199
 ```
 
@@ -142,7 +144,9 @@ With the data built: `npm run numbers` re-runs every test that produces a publis
 | `first-minute.mjs` | the first minute as a new visitor, five times, with real clicks |
 | `perf.mjs` | frame times of every animation and the speed of edits, Improve and the best way in (on the production build) |
 
-**Hosted demo:** `npm run build:demo` copies only the processed files for the teams in `demo.config.json` (never GRID's originals) into `web/public/data` and builds `web/dist`. The first screen fetches about 2 MB; each matchup loads when picked. Nothing is deployed automatically.
+**Build:** `npm run build` copies only the processed files for the teams in `demo.config.json` (never GRID's originals) into `web/public/data` and builds `web/dist`, a folder that runs from any static server at its root (for example `cd web/dist && python3 -m http.server`) with its data included: about 86 MB, 84 MB of it data. The first screen fetches about 2 MB; each matchup loads when picked. Without the data built (as in CI) it builds the app alone. Nothing is deployed automatically.
+
+**Recording:** `?demo=1` plays the video's sequence by itself; `?demo=1&captions=0` plays it with no captions. `window.__demo` gives `{ step, of, name, done }`. All its timing comes from `setTimeout`, `requestAnimationFrame` and `performance.now`, so a recorder that controls the clock controls the demo, and a step that waits (for the search worker or the report) pushes the rest back instead of rushing them. `node scripts/demo-repeat.mjs` plays it twice and checks both runs say and show the same at every step.
 
 ## Credits and license
 

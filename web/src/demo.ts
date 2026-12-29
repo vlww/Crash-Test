@@ -7,6 +7,11 @@ import { DATA_ROOT } from "./engine/load";
  * Razorvine), Beat this setup and Improve find a way around it, the report, Black Box, How It Works.
  * Effects that use randomness are seeded so every take looks the same. Captions never contain a
  * number: the numbers on screen are the real ones.
+ *
+ * For recording: ?demo=1&captions=0 plays it with no captions. All timing comes from setTimeout,
+ * requestAnimationFrame and performance.now, so a recorder that controls the clock controls the demo;
+ * a step that has to wait (for the search worker, say) pushes the rest back instead of rushing them,
+ * and window.__demo = { step, of, name, done } says where it is.
  */
 export function isDemo(): boolean {
   return new URLSearchParams(window.location.search).has("demo");
@@ -21,6 +26,21 @@ export function seedRandom(seed = 1234) {
 }
 
 type Step = [number, () => void | Promise<void>];
+
+/** Where the demo is, for a recorder: the step index, how many there are, its name, and whether it ended. */
+export interface DemoState {
+  step: number;
+  of: number;
+  name: string;
+  done: boolean;
+}
+declare global {
+  interface Window {
+    __demo?: DemoState;
+  }
+}
+
+export const demoCaptions = () => new URLSearchParams(window.location.search).get("captions") !== "0";
 
 function waitFor(cond: () => boolean, ms = 20000): Promise<void> {
   return new Promise((resolve) => {
@@ -65,12 +85,17 @@ const habitButton = (text: string) => [...document.querySelectorAll<HTMLElement>
 
 let started = false;
 
-export async function runDemo(caption: (text: string) => void) {
+export async function runDemo(setCaption: (text: string) => void) {
   // React runs effects twice in development; the sequence must run once
   if (started) return;
   started = true;
+  const caption = demoCaptions() ? setCaption : () => undefined;
+  window.__demo = { step: -1, of: 0, name: "loading", done: false };
   seedRandom();
-  await waitFor(() => !!lab.map && !!lab.team && !lab.loading);
+  await waitFor(() => !!lab.map && !!lab.team && !lab.loading && lab.leagueReady, Infinity);
+  // the report is dated with the data's build date, so every take is the same on any day
+  const se = await fetch(`${DATA_ROOT}/search-eval.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (se?.built) (window as unknown as { __demoDate?: string }).__demoDate = se.built;
   const steps: Step[] = [
     [0, () => {
       caption("Crash Test runs a plan against every round G2 really defended.");
@@ -111,14 +136,18 @@ export async function runDemo(caption: (text: string) => void) {
     [62000, () => caption("Their trap becomes an area in the Lab. The same route runs into it.")],
     [72000, () => caption("Improve tries routes, timing and smokes, chosen on older rounds.")],
     [84000, async () => {
-      await waitFor(() => lab.search.phase === "done", 30000);
+      // the search runs in a worker: wait for it however long it takes
+      await waitFor(() => lab.search.phase === "done", Infinity);
       caption("Scored on G2's newest rounds, which the search never used.");
     }],
     [90000, () => lab.search.phase === "done" && lab.showing === "better" && lab.useOriginal()],
     [93000, () => lab.search.phase === "done" && lab.useBest()],
-    [97000, () => {
+    [97000, async () => {
       caption("One page to take into the meeting.");
       click(".report-btn");
+      // the report is built, shown and zoomed into; the demo goes on only when it has closed
+      await waitFor(() => !!document.querySelector(".demo-pdf"), Infinity);
+      await waitFor(() => !document.querySelector(".demo-pdf"), Infinity);
     }],
     [108500, () => {
       caption("");
@@ -140,10 +169,17 @@ export async function runDemo(caption: (text: string) => void) {
     [152000, () => undefined],
   ];
 
-  const t0 = performance.now();
-  for (const [at, fn] of steps) {
-    const wait = at - (performance.now() - t0);
+  // each step at its time from the start; a step that ran late pushes the rest back by as much, so
+  // nothing is ever skipped or rushed
+  let base = performance.now();
+  window.__demo = { step: 0, of: steps.length, name: "start", done: false };
+  for (let i = 0; i < steps.length; i++) {
+    const [at, fn] = steps[i];
+    const wait = base + at - performance.now();
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    else base -= wait;
+    window.__demo = { step: i, of: steps.length, name: fn.name || `step ${i}`, done: false };
     await fn();
   }
+  window.__demo = { step: steps.length - 1, of: steps.length, name: "end", done: true };
 }

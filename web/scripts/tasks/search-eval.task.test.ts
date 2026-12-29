@@ -43,6 +43,8 @@ function summarize(rows: Row[]) {
     original: mean((r) => r.original),
     best: mean((r) => r.best),
     routesOnly: mean((r) => r.routesOnly),
+    // the better plans with the smokes the search added taken out (plans without added smokes as they are), same rounds
+    withoutSmokes: mean((r) => r.withoutAdded ?? r.best),
     average: mean((r) => r.avg),
     improved: rows.filter((r) => r.best > r.original).length,
     worse: rows.filter((r) => r.best < r.original).length,

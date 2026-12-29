@@ -314,7 +314,7 @@ export function Scout() {
         return p ? [{ ...c, x: p[0], y: p[1] }] : [];
       });
     const moment = Math.max(0, w.t);
-    clock.current = { from: Math.max(0, moment - 10), at: performance.now(), t: Math.max(0, moment - 10) };
+    clock.current = { from: Math.max(0, moment - 10), at: frameT.current, t: Math.max(0, moment - 10) };
     setReplay({ team: file, r, ours: w.round.s === "d" ? 0 : 5, casts: rc, moment, end: file.rounds[r].end });
     setPlaying(true);
   };
@@ -359,7 +359,11 @@ export function Scout() {
     return out;
   }, [league, mapName]);
 
-  const draw = (ctx: CanvasRenderingContext2D, v: View) => {
+  // the replay runs on frame time (the canvas adds each frame's step, capped), so a slow frame never
+  // jumps it ahead and a recorder that controls the clock controls it too
+  const frameT = useRef(0);
+  const draw = (ctx: CanvasRenderingContext2D, v: View, ft: number) => {
+    frameT.current = ft;
     const z = fz(1);
     if (every && map) {
       names(ctx, v, "every", []);
@@ -397,7 +401,7 @@ export function Scout() {
       const c = clock.current;
       const stop = Math.min(replay.end, Math.max(replay.moment + 8, 20));
       if (playing) {
-        c.t = Math.min(stop, c.from + ((performance.now() - c.at) / 1000) * 2);
+        c.t = Math.min(stop, c.from + (ft - c.at) * 2);
         if (c.t >= stop) setPlaying(false);
       }
       if (clockEl.current) clockEl.current.textContent = roundClock(c.t);
@@ -742,7 +746,7 @@ export function Scout() {
                       const c = clock.current;
                       if (!playing && c.t >= Math.min(replay.end, Math.max(replay.moment + 8, 20)) - 0.05) c.t = Math.max(0, replay.moment - 10);
                       c.from = c.t;
-                      c.at = performance.now();
+                      c.at = frameT.current;
                       setPlaying(!playing);
                     }}
                   >
@@ -761,7 +765,7 @@ export function Scout() {
                       const c = clock.current;
                       c.t = Number(e.target.value);
                       c.from = c.t;
-                      c.at = performance.now();
+                      c.at = frameT.current;
                     }}
                   />
                 </div>

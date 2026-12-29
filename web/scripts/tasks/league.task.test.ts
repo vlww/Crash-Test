@@ -13,7 +13,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { simulate } from "../../src/engine/contact";
+import { seenWithin, simulate } from "../../src/engine/contact";
 import { distances, kaplanMeier, restrictedMean, type Obs } from "../../src/engine/progress";
 import { Searcher, splitByDate } from "../../src/engine/search";
 import type { MapData, TeamData } from "../../src/engine/types";
@@ -73,6 +73,8 @@ describe.skipIf(!process.env.CT_TASK || !hasBuild())("team against the league av
   it("tests whether a team's difference from the league holds up on newer rounds", () => {
     const pairs: Pair[] = [];
     const appData: Record<string, unknown> = {};
+    // the demo's attack (Haven, C Garage, against G2), as the Lab shows it after Launch
+    let demo: Record<string, unknown> | null = null;
     for (const mapName of MAPS.filter((m) => fs.existsSync(path.join(BUILD, m, "map.json")))) {
       const map: MapData = loadMapNode(mapName);
       const teams = map.teams.map((t) => ({ info: t, data: loadTeamNode(map, t.id) as TeamData }));
@@ -121,6 +123,15 @@ describe.skipIf(!process.env.CT_TASK || !hasBuild())("team against the league av
           );
         }
         const routeOut: Record<string, unknown> = {};
+        if (mapName === "haven" && p.title === "C site via Garage") {
+          const g2 = teams.find((t) => t.info.id === "96");
+          if (g2) {
+            const all = new Uint8Array(g2.data.rounds.length).fill(1);
+            const { results } = simulate(map, g2.data, all, [sim], [], undefined, []);
+            const crossfire = results.filter((res, r) => res.outcome === "crash" && seenWithin(map, g2.data, r, sim, res.step, []) >= 2).length;
+            demo = { route: p.title, team: g2.info.name, rounds: results.length, share: share(per.get("96")!, L), crossfire };
+          }
+        }
         for (const { info, data } of teams) {
           const mine = per.get(info.id)!;
           const others = (from: string, to: string, inclusiveTo: boolean) => {
@@ -265,7 +276,17 @@ describe.skipIf(!process.env.CT_TASK || !hasBuild())("team against the league av
     const kp = pickK(place, true);
     const distance = { ...test(dist, false, kd.k), kGrid: kd.grid };
     const places = { ...test(place, true, kp.k), kGrid: kp.grid };
+    if (demo) {
+      // its league average and the difference the Lab shows (after the pull toward the league average)
+      const entry = (appData.haven as Record<string, { title: string; teams: Record<string, { league: number; places: Record<string, number> }> }>)[
+        Object.keys(appData.haven as object).find((id) => (appData.haven as Record<string, { title: string }>)[id].title === "C site via Garage")!
+      ].teams["96"];
+      const n = demo.rounds as number;
+      const k = kd.k === Infinity ? 0 : kd.k;
+      demo = { ...demo, league: entry.league, diff: k ? (n / (n + k)) * ((demo.share as number) - entry.league) : 0, places: entry.places };
+    }
     const summary = {
+      demo,
       teams: new Set(pairs.map((q) => `${q.map}|${q.teamId}`)).size,
       pairs: pairs.length,
       routes: new Set(pairs.map((q) => `${q.map}|${q.route}`)).size,

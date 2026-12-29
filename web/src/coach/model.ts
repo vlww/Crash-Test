@@ -132,6 +132,20 @@ export function pickRounds(c: CoachData, pick: Pick, sideOnly = true): CoachRoun
 }
 
 /** What the filter panel offers: values that occur in this team's rounds on this side, most common first. */
+/**
+ * The team's latest line-up: the five players of its newest round on this map (by match date, then
+ * map number and round), and how many rounds on this side all five of them played.
+ */
+export function latestLineup(c: CoachData, side: Side): { names: string[]; rounds: number } | null {
+  if (!c.rounds.length) return null;
+  const key = (r: CoachRound) => `${c.games[r.g]?.date ?? ""}|${String(c.games[r.g]?.num ?? 0).padStart(2, "0")}|${String(r.n).padStart(2, "0")}`;
+  const last = c.rounds.reduce((a, r) => (key(r) > key(a) ? r : a));
+  const names = last.pl.map((p) => p[0]);
+  if (names.length < 5) return null;
+  const rounds = c.rounds.filter((r) => r.s === side && names.every((n) => r.pl.some((p) => p[0] === n))).length;
+  return { names, rounds };
+}
+
 export function filterOptions(c: CoachData, side: Side) {
   const rs = c.rounds.filter((r) => r.s === side);
   const count = (f: (r: CoachRound) => string[]) => {
@@ -141,6 +155,7 @@ export function filterOptions(c: CoachData, side: Side) {
   };
   return {
     rounds: rs.length,
+    lineup: latestLineup(c, side),
     buys: (["pistol", "full", "eco"] as Buy[]).map((b) => [b, rs.filter((r) => buyOf(r) === b).length] as [Buy, number]),
     players: count((r) => r.pl.map((p) => p[0])),
     agents: count((r) => r.pl.map((p) => p[1])),
@@ -158,7 +173,7 @@ export function pickWords(p: Pick): string[] {
   if (p.buy) out.push({ pistol: "pistol rounds", full: "full buys", eco: "ecos" }[p.buy]);
   if (p.players.length) out.push(`with ${p.players.join(" and ")}`);
   if (p.agents.length) out.push(`with ${p.agents.map(agentName).join(" and ")}`);
-  if (p.comp) out.push(`line-up ${p.comp.split(",").map(agentName).join(", ")}`);
+  if (p.comp) out.push(`comp ${p.comp.split(",").map(agentName).join(", ")}`);
   if (p.patches.length) out.push(`patch ${p.patches.join(", ")}`);
   if (p.weapons.length) out.push(`rounds with ${p.weapons.map((w) => (w === "operator" ? "an Operator" : `a ${w.charAt(0).toUpperCase()}${w.slice(1)}`)).join(" or ")}`);
   if (p.abilities.length) out.push(`rounds with ${p.abilities.map(abilityLabel).join(" or ")}`);

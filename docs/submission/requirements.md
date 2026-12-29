@@ -22,7 +22,7 @@ Category 1 is "VALORANT / Game Changers: Tactical Scouting, Utility Placement & 
 | Asked for | Where |
 |---|---|
 | A public repository with an open-source licence | This repository, MIT (`LICENSE`) |
-| A working demo judges can open | `npm run build:demo` builds `web/dist` (30 matchups); hosting it is a manual step |
+| A working demo judges can open | `npm run build` builds `web/dist`, which runs from any static server with its data (five maps, the top teams of each); hosting it is a manual step |
 | A description of the JetBrains tools used | `AI_SHOWCASE.md`, `.run/` (WebStorm run configurations), `.junie/guidelines.md` |
 | A short methodology write-up | `docs/methodology.md`, with every number in `docs/numbers.md` |
 | A demo video of up to three minutes | `docs/submission/video-script.md` (2:40), played by `?demo=1` |

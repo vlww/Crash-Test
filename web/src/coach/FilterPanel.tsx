@@ -90,6 +90,7 @@ export function FilterBody({
   const total = opts.rounds;
   const few = left < FEW_ROUNDS;
   const on = isPicked(pick) || !!extra;
+  const isLineup = !!opts.lineup && pick.players.length === opts.lineup.names.length && opts.lineup.names.every((n) => pick.players.includes(n));
   const toggle = (k: "players" | "agents" | "patches" | "weapons" | "abilities", v: string) => {
     const cur = pick[k];
     onChange({ ...pick, [k]: cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v] });
@@ -118,6 +119,23 @@ export function FilterBody({
         )}
       </div>
       {extra && <div className="fp-row">{extra}</div>}
+      {opts.lineup && (
+        <div className="fp-row">
+          <span className="fp-k">{copy.filters.lineup}</span>
+          <button
+            type="button"
+            className="fchip"
+            aria-pressed={isLineup}
+            onClick={() => onChange({ ...pick, players: isLineup ? [] : opts.lineup!.names })}
+          >
+            {copy.filters.latestLineup} <small>{opts.lineup.rounds}</small>
+          </button>
+          <span className={`fp-names${opts.lineup.rounds < FEW_ROUNDS ? " few" : ""}`}>
+            {opts.lineup.names.join(", ")}
+            {opts.lineup.rounds < FEW_ROUNDS ? `. ${copy.filters.smallLineup(opts.lineup.rounds)}` : ""}
+          </span>
+        </div>
+      )}
       <div className="fp-row">
         <span className="fp-k">{copy.filters.when}</span>
         <button type="button" className="fchip" aria-pressed={pick.recent} onClick={() => onChange({ ...pick, recent: !pick.recent })}>
