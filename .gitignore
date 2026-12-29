@@ -30,3 +30,8 @@ __pycache__/
 .idea/shelf/
 .claude/
 shots/
+
+# Vercel: the CLI link and anything it writes; the demo is deployed from web/dist, never from git
+.vercel/
+.env*.local
+*.bin.gz

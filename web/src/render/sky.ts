@@ -46,6 +46,8 @@ interface Cloud {
   h: number;
   speed: number;
   depth: number;
+  /** the cloud drawn once per device pixel ratio and sky shade (see Sky.sprite) */
+  sprites?: Map<string, { body: HTMLCanvasElement; line: HTMLCanvasElement }>;
 }
 
 function rand(seed: number) {
@@ -339,28 +341,69 @@ export class Sky {
     }
   }
 
-  private drawCloud(ctx: CanvasRenderingContext2D, c: Cloud, x: number, y: number, a: number, alt: number) {
+  /**
+   * A cloud drawn once, opaque, on its own canvas at the screen's pixel ratio, with every block's
+   * edges on whole device pixels. Drawn block by block at fractional ratios (125%, 133%, 150%), the
+   * translucent blocks overlapped by part of a pixel and left a faint grid where they met; the
+   * sprite is placed on whole device pixels and faded as one piece instead. The white outline along
+   * the top of each column is its own sprite, because it is a little more opaque than the body.
+   */
+  private sprite(c: Cloud, dpr: number, dusk: boolean) {
+    const key = `${dpr}:${dusk ? 1 : 0}`;
+    c.sprites ??= new Map();
+    const hit = c.sprites.get(key);
+    if (hit) return hit;
     const { cell, shape, w, h } = c;
-    const shade = alt > 0.5 ? "rgba(170,190,235," : "rgba(214,236,255,";
+    const TOP = 2; // the outline sits 2 px above the top block
+    const px = (u: number) => Math.round(u * dpr);
+    const make = () => {
+      const e = document.createElement("canvas");
+      e.width = px(w * cell);
+      e.height = px(h * cell + TOP);
+      return e;
+    };
+    const body = make();
+    const line = make();
+    const bc = body.getContext("2d")!;
+    const lc = line.getContext("2d")!;
+    const shade = dusk ? "rgb(170,190,235)" : "rgb(214,236,255)";
+    const lowerFrom = h - Math.max(2, Math.round(h * 0.3));
     for (let j = 0; j < h; j++) {
+      bc.fillStyle = j >= lowerFrom ? shade : "#ffffff";
       for (let i = 0; i < w; i++) {
         if (!shape[j * w + i]) continue;
-        const px = x + i * cell;
-        const py = y + j * cell;
-        const lower = j >= h - Math.max(2, Math.round(h * 0.3));
-        ctx.fillStyle = lower ? `${shade}${a})` : `rgba(255,255,255,${a})`;
-        ctx.fillRect(px, py, cell, cell);
+        const x0 = px(i * cell);
+        const y0 = px(TOP + j * cell);
+        bc.fillRect(x0, y0, px((i + 1) * cell) - x0, px(TOP + (j + 1) * cell) - y0);
       }
     }
-    // white outline along the top edge of each column
-    ctx.fillStyle = `rgba(255,255,255,${Math.min(1, a + 0.2)})`;
+    lc.fillStyle = "#ffffff";
     for (let i = 0; i < w; i++) {
       for (let j = 0; j < h; j++) {
         if (shape[j * w + i]) {
-          ctx.fillRect(x + i * cell, y + j * cell - 2, cell, 2);
+          const x0 = px(i * cell);
+          const y0 = px(TOP + j * cell - 2);
+          lc.fillRect(x0, y0, px((i + 1) * cell) - x0, px(TOP + j * cell) - y0);
           break;
         }
       }
     }
+    const s = { body, line };
+    c.sprites.set(key, s);
+    return s;
+  }
+
+  private drawCloud(ctx: CanvasRenderingContext2D, c: Cloud, x: number, y: number, a: number, alt: number) {
+    const dpr = ctx.getTransform().a || 1;
+    const s = this.sprite(c, dpr, alt > 0.5);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const dx = Math.round(x * dpr);
+    const dy = Math.round((y - 2) * dpr);
+    ctx.globalAlpha = a;
+    ctx.drawImage(s.body, dx, dy);
+    ctx.globalAlpha = Math.min(1, a + 0.2);
+    ctx.drawImage(s.line, dx, dy);
+    ctx.restore();
   }
 }

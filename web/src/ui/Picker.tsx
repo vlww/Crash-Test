@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { loadMapCached } from "../engine/load";
-import type { MapData } from "../engine/types";
+import { loadMapJsonCached } from "../engine/load";
+import type { MapData, MapJson } from "../engine/types";
 import { classifyRings } from "../render/island";
 import { copy } from "../copy";
 import { Icon } from "./Icon";
@@ -10,7 +10,7 @@ export const MAPS = ["haven", "lotus", "pearl", "split", "ascent"];
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** A small drawing of a map's island from its learned outline. */
-export function MapThumb({ map, size = 44 }: { map: MapData | null; size?: number }) {
+export function MapThumb({ map, size = 44 }: { map: Pick<MapJson, "transform" | "outline"> | null; size?: number }) {
   const d = useMemo(() => {
     if (!map) return "";
     const t = map.transform;
@@ -37,7 +37,7 @@ export function MapThumb({ map, size = 44 }: { map: MapData | null; size?: numbe
 export function Picker({ mapName, map, teamId, onPick }: { mapName: string; map: MapData; teamId: string; onPick: (map: string, team: string) => void }) {
   const [open, setOpen] = useState(false);
   const [pickMap, setPickMap] = useState(mapName);
-  const [maps, setMaps] = useState<Record<string, MapData | null>>({ [mapName]: map });
+  const [maps, setMaps] = useState<Record<string, MapData | MapJson | null>>({ [mapName]: map });
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
   const box = useRef<HTMLDivElement>(null);
@@ -52,7 +52,7 @@ export function Picker({ mapName, map, teamId, onPick }: { mapName: string; map:
 
   useEffect(() => {
     if (!open) return;
-    for (const m of MAPS) if (!maps[m]) loadMapCached(m).then((d) => setMaps((x) => ({ ...x, [m]: d }))).catch(() => undefined);
+    for (const m of MAPS) if (!maps[m]) loadMapJsonCached(m).then((d) => setMaps((x) => ({ ...x, [m]: d }))).catch(() => undefined);
     window.setTimeout(() => input.current?.focus(), 0);
     const close = (e: MouseEvent) => {
       if (box.current && !box.current.contains(e.target as Node)) setOpen(false);

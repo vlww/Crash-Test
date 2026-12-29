@@ -3,7 +3,7 @@
  * Operator profile, and the few rounds worth watching. Everything is computed from the team's
  * coach and Scout files for the rounds the filters leave, so every number follows the filters.
  */
-import { DATA_ROOT } from "../engine/load";
+import { dataUrl } from "../engine/load";
 
 export type Side = "d" | "a";
 export type Cat = "trap" | "recon" | "smoke" | "stall" | "flash";
@@ -73,7 +73,7 @@ export function loadCoach(map: string, team: string): Promise<CoachData | null> 
   if (!cache.has(key))
     cache.set(
       key,
-      fetch(`${DATA_ROOT}/${map}/teams/${team}.coach.json`)
+      fetch(dataUrl(`${map}/teams/${team}.coach.json`))
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null),
     );

@@ -3,14 +3,64 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Test a VALORANT attack against every real pro round before you play it." />
     <title>Crash Test</title>
+    <meta name="description" content="Test a VALORANT attack against every round a pro team really defended: how far you get before they spot you, where, and a better plan, checked on rounds it never saw." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta name="theme-color" content="#1c5dcb" />
+    <!-- how the link looks when pasted -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Crash Test" />
+    <meta property="og:title" content="Crash Test: test a VALORANT attack before the match" />
+    <meta property="og:description" content="Run your attack against every round a pro team really defended, see how far you get before they spot you, and find a better plan." />
+    <meta property="og:url" content="https://crash-test-cloud9.vercel.app/" />
+    <meta property="og:image" content="https://crash-test-cloud9.vercel.app/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="800" />
+    <meta property="og:image:alt" content="Crash Test: an attack on Haven tested against a pro team's real rounds" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Crash Test: test a VALORANT attack before the match" />
+    <meta name="twitter:description" content="Run your attack against every round a pro team really defended, see how far you get before they spot you, and find a better plan." />
+    <meta name="twitter:image" content="https://crash-test-cloud9.vercel.app/og.png" />
+    <script>
+      // before anything paints: the interface scale and the Lab's dark side band, as the app computes
+      // them (src/ui/scale.ts, src/lab/stage.ts), so the first screen below matches the app exactly
+      (function () {
+        var w = innerWidth, h = innerHeight, d = document.documentElement;
+        var z = Math.max(1, Math.min(1.6, w / 1512, h / 827));
+        d.style.setProperty("--z", String(z));
+        var side = Math.max(380, Math.min(540, (w / z) * 0.3)) * z;
+        d.style.setProperty("--boot-band", w >= 1100 ? w - side - 64 + 40 - 90 + "px" : "200vw");
+      })();
+    </script>
   </head>
-  <body style="margin: 0; background: #2270d8">
+  <body style="margin: 0; background: linear-gradient(rgb(26, 85, 196), rgb(92, 157, 239)) fixed">
+    <!-- the first screen in plain HTML: the Lab's sky (its colours as the app first draws them), its dark side band and the
+         header, with the app's own classes; the app replaces it in place when it starts -->
     <div id="root">
-      <div style="position: fixed; inset: 0; display: grid; place-items: center; background: linear-gradient(#2270d8, #5a9ae9); color: #fff; font: 700 18px system-ui, sans-serif">Loading Crash Test</div>
+      <div class="app">
+        <div class="side-band" style="left: var(--boot-band)" aria-hidden="true"></div>
+        <header class="header">
+          <a class="wordmark wide" href="#/lab" aria-label="Crash Test"><img width="30" height="30" alt="" src="/src/assets/brand/crash-test-mark-light.svg" />CRASH TEST</a>
+          <nav class="nav" aria-label="Sections"><a href="#/lab" aria-current="page">Lab</a><a href="#/blackbox">Black Box</a><a href="#/scout">Scout</a></nav>
+          <div class="header-right">
+            <a class="help" href="#/how" aria-label="How It Works" title="How It Works"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" cx="12" cy="12" r="9"></circle><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"></path></svg></a>
+          </div>
+        </header>
+      </div>
     </div>
+    <script>
+      // the page the address asks for is the one marked in the nav
+      (function () {
+        var page = (location.hash.replace(/^#\/?/, "").split("?")[0] || "lab");
+        var links = document.querySelectorAll("#root .nav a");
+        for (var i = 0; i < links.length; i++) {
+          var here = links[i].getAttribute("href") === "#/" + page;
+          if (here) links[i].setAttribute("aria-current", "page");
+          else links[i].removeAttribute("aria-current");
+        }
+        if (page !== "lab") document.querySelector("#root .side-band").style.display = "none";
+      })();
+    </script>
     <noscript>
       <div style="position: fixed; inset: 0; display: grid; place-items: center; background: #2270d8; color: #fff; font: 700 18px system-ui, sans-serif; padding: 24px; text-align: center">Crash Test needs JavaScript. Any recent Chrome, Edge, Firefox or Safari works.</div>
     </noscript>

@@ -1,8 +1,10 @@
 // Copies the processed excerpt the public demo needs into web/public/data (git-ignored), so
 // `npm run build` gives a web/dist folder that works from any static server with its data.
 // Reads demo.config.json at the repo root. Without data/build (as in CI) it copies nothing.
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import zlib from "node:zlib";
 
 const root = path.resolve(import.meta.dirname, "..", "..");
 const src = path.resolve(process.env.CT_DATA_BUILD ?? path.join(root, "data", "build"));
@@ -12,11 +14,20 @@ const TOP = ["VCT Americas", "VALORANT Masters"];
 fs.rmSync(dst, { recursive: true, force: true });
 fs.mkdirSync(dst, { recursive: true });
 let bytes = 0;
+let raw = 0;
+const hash = crypto.createHash("sha256");
+// every .bin ships gzipped (vis.bin.gz) and never as itself; the app unpacks it (DecompressionStream)
 const write = (rel, data) => {
+  raw += Buffer.byteLength(data);
+  if (rel.endsWith(".bin")) {
+    data = zlib.gzipSync(data, { level: 9 });
+    rel += ".gz";
+  }
   const f = path.join(dst, rel);
   fs.mkdirSync(path.dirname(f), { recursive: true });
   fs.writeFileSync(f, data);
   bytes += Buffer.byteLength(data);
+  hash.update(rel).update(data);
 };
 const read = (rel) => fs.readFileSync(path.join(src, rel));
 const summary = {};
@@ -60,5 +71,7 @@ if (fs.existsSync(path.join(src, "search-eval.json"))) {
   const se = JSON.parse(read("search-eval.json"));
   write("search-eval.json", JSON.stringify({ built: se.built, summary: se.summary }));
 }
-console.log(`demo data: ${(bytes / 1e6).toFixed(1)} MB into ${dst}`);
+// the data's version: every data URL in the build carries it, so the files can be cached for a year
+if (bytes) fs.writeFileSync(path.join(dst, "version.json"), JSON.stringify({ version: hash.digest("hex").slice(0, 10), packed: true }));
+console.log(`demo data: ${(bytes / 1e6).toFixed(1)} MB (${(raw / 1e6).toFixed(1)} MB before gzipping the .bin files) into ${dst}`);
 for (const [m, names] of Object.entries(summary)) console.log(`  ${m}: ${names.join(", ")}`);

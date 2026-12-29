@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { DATA_ROOT, loadMapCached, loadTeam } from "../engine/load";
+import { dataUrl, loadMapCached, loadTeam } from "../engine/load";
 import { markAt, onFloor as snapFloor, Walker } from "../engine/route";
 import { drawLabels, placeLabels, type LabelBox } from "../render/labels";
 import type { MapData, TeamData } from "../engine/types";
@@ -53,7 +53,7 @@ interface League {
 }
 let leagueCache: Promise<League | null> | null = null;
 export const loadLeague = () =>
-  (leagueCache ??= fetch(`${DATA_ROOT}/league.json`)
+  (leagueCache ??= fetch(dataUrl(`league.json`))
     .then((r) => (r.ok ? r.json() : null))
     .catch(() => null));
 
@@ -184,7 +184,7 @@ export function Scout() {
     setPick((p) => ({ ...NO_PICK, side: p.side }));
     if (teamId === "all") return;
     let alive = true;
-    fetch(`${DATA_ROOT}/${mapName}/teams/${teamId}.scout.json`)
+    fetch(dataUrl(`${mapName}/teams/${teamId}.scout.json`))
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => alive && setCasts(d?.abilities ?? []))
       .catch(() => alive && setCasts([]));

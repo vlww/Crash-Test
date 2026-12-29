@@ -288,19 +288,21 @@ export function Lab({ visible = true }: { visible?: boolean }) {
   );
 
   const result = () => {
-    if (!map || !team || !plan) return null;
+    if (!map || !plan) return null;
+    // Launch shows with the map and the route; pressed before their rounds arrive, it starts when they do
     if (pb.mode === "idle" && search.phase === "idle" && !lab.ways) {
       return (
         <>
-        {!lab.launched && <p className="lab-pitch">{copy.lab.pitch(name)}</p>}
-        <div className="lab-actions">
-          <button className="btn primary big launch" onClick={launch}>
-            {copy.lab.launch}
-          </button>
-        </div>
+          {!lab.launched && <p className="lab-pitch">{copy.lab.pitch(name)}</p>}
+          <div className="lab-actions">
+            <button className="btn primary big launch" onClick={launch} aria-busy={lab.pendingLaunch || undefined}>
+              {lab.pendingLaunch ? copy.lab.launchWaiting : copy.lab.launch}
+            </button>
+          </div>
         </>
       );
     }
+    if (!team) return null;
     if (flying) {
       return (
         <div className="live">
@@ -558,7 +560,8 @@ export function Lab({ visible = true }: { visible?: boolean }) {
       {/* the dark band behind the panel's text, beside the map; when stacked it is the panel's own
           background (.lab-side.compact::before), so it never covers the map and grows with the text */}
       {!L.compact && <div className="side-band" style={{ left: L.side.x - 90 }} aria-hidden="true" />}
-      {map && team && plan && (
+      {/* the panel comes with the map and the route; the result inside it waits for their rounds */}
+      {map && plan && (
         <section
           className={`lab-side${L.compact ? " compact" : ""}`}
           style={L.compact ? { left: L.side.x, top: L.side.y, width: L.side.w, minHeight: L.side.h } : { left: L.side.x, top: L.side.y, width: L.side.w, height: L.side.h }}

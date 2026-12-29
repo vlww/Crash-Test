@@ -93,3 +93,8 @@ Short factual notes. Tool: Claude Code (Claude Opus 5.5) unless noted.
 
 - At 1089x771 the Lab's band covered the map and its filter panel ran over the header. Checking every page at 1089x771, 1024x768, 900x800 and 768x1024 found more: the stacked Lab's text ran past the window with nothing to scroll (870 px of content in 771), its toolbar wrapped over the sentence, Scout and Black Box never stacked at all (a later two-column rule overrode the narrow one), Scout's More panel opened off the top of a scrolled page, and text at the bottom of Scout's panel at 768x1024 was 2.5:1 against light sky. All fixed; Junie's suite now runs at those four sizes too and passes at nine.
 - The demo's Improve numbers in the docs (83%, 59%) came from the full data; the build gives 85% and 66% because it ships 360 of Haven's 1,200 pro routes. The docs now quote the build, and `npm run numbers` reads the build itself.
+
+## Online (Dec 29)
+
+- The live "before" was deployed but replaced before it was measured, so before and after were measured on the same local static server instead (the last commit built with the same data). A machine whose security software intercepts Chrome's HTTPS (NordVPN Threat Protection here) adds its own 157 kB script to every page; the live measurements went through a plain CONNECT tunnel (`CT_PROXY`) to see the site as visitors get it.
+- Putting the stylesheet in the HTML was added after the first live measurement: with the preloads sharing a slow link, the separate stylesheet arrived later, and the first paint on slow 4G was 0.77 s, slower than the old 0.46 s.

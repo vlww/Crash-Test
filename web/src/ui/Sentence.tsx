@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { loadMapCached } from "../engine/load";
-import type { MapData } from "../engine/types";
+import { loadMapJsonCached } from "../engine/load";
+import type { MapData, MapJson } from "../engine/types";
 import { copy } from "../copy";
 import { Icon } from "./Icon";
 import { MapThumb, MAPS } from "./Picker";
@@ -123,9 +123,10 @@ function useListKeys(n: number, pick: (i: number) => void, start = 0) {
 }
 
 export function MapMenu({ current, onPick, close }: { current: string; onPick: (m: string) => void; close: () => void }) {
-  const [maps, setMaps] = useState<Record<string, MapData | null>>({});
+  const [maps, setMaps] = useState<Record<string, MapJson | null>>({});
   useEffect(() => {
-    for (const m of MAPS) loadMapCached(m).then((d) => setMaps((x) => ({ ...x, [m]: d }))).catch(() => undefined);
+    // thumbnails need only each map's outline (map.json); a map's sightlines load when it's picked
+    for (const m of MAPS) loadMapJsonCached(m).then((d) => setMaps((x) => ({ ...x, [m]: d }))).catch(() => undefined);
   }, []);
   return (
     <span className="dd-maps" role="radiogroup" aria-label="Map">

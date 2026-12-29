@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { attackerCells, simulate } from "../engine/contact";
-import { DATA_ROOT, loadMapCached, loadTeam } from "../engine/load";
+import { dataUrl, loadMapCached, loadTeam } from "../engine/load";
 import { distances, progressOf } from "../engine/progress";
 import { buildPath, STEP, timeRoute, Walker } from "../engine/route";
 import type { MapData, RoundResult, TeamData } from "../engine/types";
@@ -45,8 +45,8 @@ export function How() {
     (async () => {
       const [map, how, se] = await Promise.all([
         loadMapCached("haven"),
-        fetch(`${DATA_ROOT}/how.json`).then((r) => (r.ok ? r.json() : null)),
-        fetch(`${DATA_ROOT}/search-eval.json`).then((r) => (r.ok ? r.json() : null)),
+        fetch(dataUrl(`how.json`)).then((r) => (r.ok ? r.json() : null)),
+        fetch(dataUrl(`search-eval.json`)).then((r) => (r.ok ? r.json() : null)),
       ]);
       const team = await loadTeam(map, "96");
       const w = new Walker(map);

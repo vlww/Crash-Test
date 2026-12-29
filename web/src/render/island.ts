@@ -28,7 +28,7 @@ export const ISLAND: IslandTheme = {
 };
 
 /** Ring classification: a ring nested inside an odd number of rings is a hole (a wall block). */
-export function classifyRings(map: MapData): { outer: number[]; holes: number[] } {
+export function classifyRings(map: Pick<MapData, "outline">): { outer: number[]; holes: number[] } {
   const rings = map.outline;
   const outer: number[] = [];
   const holes: number[] = [];

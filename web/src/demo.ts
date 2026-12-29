@@ -1,5 +1,5 @@
 import { lab } from "./lab/store";
-import { DATA_ROOT } from "./engine/load";
+import { dataUrl } from "./engine/load";
 
 /**
  * ?demo=1 plays the video's story (docs/submission/video-script.md), about 2 minutes 32, on one
@@ -71,7 +71,7 @@ async function pickMap(name: string) {
 
 /** The last card of the video: the name, the line and the overall result, read from the test results. */
 async function endCard() {
-  const se = await fetch(`${DATA_ROOT}/search-eval.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const se = await fetch(dataUrl(`search-eval.json`)).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const s = se?.summary;
   const card = document.createElement("div");
   card.className = "demo-end";
@@ -94,7 +94,7 @@ export async function runDemo(setCaption: (text: string) => void) {
   seedRandom();
   await waitFor(() => !!lab.map && !!lab.team && !lab.loading && lab.leagueReady, Infinity);
   // the report is dated with the data's build date, so every take is the same on any day
-  const se = await fetch(`${DATA_ROOT}/search-eval.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const se = await fetch(dataUrl(`search-eval.json`)).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   if (se?.built) (window as unknown as { __demoDate?: string }).__demoDate = se.built;
   const steps: Step[] = [
     [0, () => {

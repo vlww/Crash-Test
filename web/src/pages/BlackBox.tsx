@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { DATA_ROOT, loadMapCached } from "../engine/load";
+import { dataUrl, loadMapCached } from "../engine/load";
 import type { MapData, TeamInfo } from "../engine/types";
 import { lab } from "../lab/store";
 import { drawAttacker, INK } from "../lab/stage";
@@ -63,7 +63,7 @@ export function BlackBox() {
 
   useEffect(() => {
     loadMapCached(mapName).then(setMap, setFail);
-    fetch(`${DATA_ROOT}/${mapName}/blackbox/index.json`)
+    fetch(dataUrl(`${mapName}/blackbox/index.json`))
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((ix: BBIndex) => {
         setIndex(ix);
@@ -75,7 +75,7 @@ export function BlackBox() {
   useEffect(() => {
     setData(null);
     setSel(0);
-    fetch(`${DATA_ROOT}/${mapName}/blackbox/${teamId}.json`)
+    fetch(dataUrl(`${mapName}/blackbox/${teamId}.json`))
       .then((r) => (r.ok ? r.json() : null))
       .then(setData)
       .catch(() => setData(null));

@@ -1,5 +1,5 @@
 import { attackerCells, seenWithin, segmentHitsCircle, simulate, type Score, type SimRoute } from "../engine/contact";
-import { loadLeagueRoutes, loadLeagueSample, loadMap, loadMapCached, loadTeam, type LeagueRoutes } from "../engine/load";
+import { dataUrl, loadLeagueRoutes, loadLeagueSample, loadMap, loadMapCached, loadTeam, prefetch, rememberMap, whenIdle, type LeagueRoutes } from "../engine/load";
 import { buildPath, nearestFloor, STEP, timeRoute, Walker, type BuiltPath, type Timed } from "../engine/route";
 import type { MapData, Preset, Route, RoundResult, Smoke, TeamData, TeamPreset, TrapZone } from "../engine/types";
 import { isBetter, SMOKE_EARLIEST, SMOKE_R, SMOKE_S, splitByDate, tooThin, type SearchResult } from "../engine/search";
@@ -249,17 +249,30 @@ export class LabStore {
         this.map.presets = this.map.presets.map((p) => ({ ...p, ...straighten(p) }));
         this.walker = new Walker(this.map);
         this.mapName = mapName;
+        rememberMap(mapName, this.map);
       }
-      this.loadLeague();
       if (!this.map.teams.some((t) => t.id === teamId)) teamId = [...this.map.teams].sort((a, b) => b.rounds - a.rounds)[0].id;
-      this.team = await loadTeam(this.map, teamId);
-      this.teamId = teamId;
-      this.coach = await loadCoach(mapName, teamId);
-      this.applyFilters();
       const preset = (typeof presetIndex === "string" ? this.map.presets.find((p) => p.title === presetIndex) : this.map.presets[presetIndex]) ?? this.map.presets[0];
+      // first the map and the route, with Launch, while their rounds load (a Launch pressed now waits for them)
+      if (this.teamId !== teamId || this.team?.team !== teamId) this.team = null;
+      this.teamId = teamId;
       this.loadPreset(preset, false);
+      this.emit();
+      // then their rounds: the first screen is ready, and a waiting Launch goes
+      this.team = await loadTeam(this.map, teamId);
+      this.applyFilters();
+      this.recompute();
       this.loading = false;
       this.emit();
+      if (this.pendingLaunch) {
+        this.pendingLaunch = false;
+        this.launch();
+      }
+      // then what the first screen doesn't need: their coach data (for the filters), and the league
+      this.coach = await loadCoach(mapName, teamId);
+      if (isPicked(this.filters.pick)) this.applyFilters();
+      this.emit();
+      this.loadLeague();
     } catch (e) {
       this.fail(e);
     }
@@ -273,13 +286,23 @@ export class LabStore {
     this.leagueRoutes = null;
     this.leagueSample = null;
     this.leagueReady = false;
-    Promise.all([loadLeagueRoutes(map.map), loadLeagueSample(map)]).then(([routes, sample]) => {
+    // the small file of league averages first (the Launch line needs it); the 400-round sample, only for
+    // routes you draw, once the first screen is idle; then, quietly, what Scout needs for this team
+    loadLeagueRoutes(map.map).then((routes) => {
       if (this.map !== map) return;
       this.leagueRoutes = routes;
-      this.leagueSample = sample;
       this.leagueReady = true;
       this.computeLeague();
       this.emit();
+      whenIdle(() =>
+        loadLeagueSample(map).then((sample) => {
+          if (this.map !== map) return;
+          this.leagueSample = sample;
+          this.computeLeague();
+          this.emit();
+          whenIdle(() => prefetch([`${map.map}/teams/${this.teamId}.scout.json`, "league.json"]));
+        }),
+      );
     });
   }
 
@@ -1177,7 +1200,15 @@ export class LabStore {
     this.emit();
   }
 
+  /** pressed before the team's rounds arrived: Launch starts the moment they do */
+  pendingLaunch = false;
+
   launch() {
+    if (!this.team) {
+      this.pendingLaunch = true;
+      this.emit();
+      return;
+    }
     this.launched = true;
     this.change = null;
     this.editFrom = null;
@@ -1214,4 +1245,6 @@ export const lab = new LabStore();
   report: () => import("../report/report"),
   scoutReport: () => import("../report/scoutReport"),
   coach: () => import("../coach/model"),
+  // the data URLs, for scripts that fetch files the way the app does (already in the main bundle)
+  load: async () => ({ dataUrl }),
 };

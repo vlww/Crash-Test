@@ -43,6 +43,7 @@ export const copy = {
     mine: "Your route",
     better: "Better route",
     launch: "Launch",
+    launchWaiting: "Loading their rounds",
     pitch: (team: string) => `Runs your attack against every round ${team} really defended, and shows how far you get before they spot you.`,
     launchAgain: "Launch again",
     skip: "Skip to the result",

@@ -4,7 +4,9 @@
 
 **On rounds it never saw, it took 280 attacks from 33% to 71% of the way before the opponent spotted them.**
 
-<!-- Video and live demo links go here once they're up. -->
+**Live demo: [crash-test-cloud9.vercel.app](https://crash-test-cloud9.vercel.app)**, in Chrome on a computer. No account needed.
+
+<!-- Video link goes here once it's up. -->
 
 For a coach, in three lines:
 - Test your attack against what this opponent really did, and get a better plan, checked on their newest rounds (a plan tuned on other teams does as well, so the gain is in the plan, not in this opponent).

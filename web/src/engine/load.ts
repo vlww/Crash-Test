@@ -5,6 +5,35 @@ export const DATA_ROOT = (import.meta as { env?: { BASE_URL?: string } }).env?.B
   ? `${(import.meta as { env: { BASE_URL: string } }).env.BASE_URL}data`
   : "/data";
 
+declare const __DATA_VERSION__: string;
+declare const __DATA_PACKED__: boolean;
+/**
+ * The build's data version (a hash of its data files), added to every data URL so the files can be
+ * cached for a year without going stale: new data, new URLs. Empty on the dev server.
+ */
+const VERSION = typeof __DATA_VERSION__ === "string" && __DATA_VERSION__ ? `?v=${__DATA_VERSION__}` : "";
+/** The build ships every .bin file gzipped (vis.bin.gz); the dev server serves them as they are. */
+const PACKED = typeof __DATA_PACKED__ === "boolean" && __DATA_PACKED__;
+
+/** A data file's URL, with the build's version. */
+export const dataUrl = (path: string) => `${DATA_ROOT}/${path}${VERSION}`;
+const versioned = (url: string) => (VERSION && url.startsWith(`${DATA_ROOT}/`) && !url.includes("?") ? url + VERSION : url);
+
+/**
+ * A packed .bin arrives gzipped and is unpacked here. If the host already unpacked it on the way
+ * (it served the .gz with Content-Encoding: gzip), the bytes no longer start with gzip's magic
+ * number and are used as they are; if unpacking fails, too.
+ */
+async function unpack(buf: ArrayBuffer): Promise<ArrayBuffer> {
+  const b = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
+  if (b.length < 2 || b[0] !== 0x1f || b[1] !== 0x8b || typeof DecompressionStream === "undefined") return buf;
+  try {
+    return await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+  } catch {
+    return buf;
+  }
+}
+
 function b64ToBytes(b64: string): Uint8Array {
   const bin = atob(b64);
   const out = new Uint8Array(bin.length);
@@ -40,6 +69,22 @@ export function decodeMap(j: MapJson, visBuf: ArrayBuffer): MapData {
 }
 
 const mapCache = new Map<string, Promise<MapData>>();
+/** A map already loaded (by the Lab), shared with the other pages. */
+export function rememberMap(name: string, map: MapData) {
+  if (!mapCache.has(name)) mapCache.set(name, Promise.resolve(map));
+}
+
+/** Run when the browser is idle (after the first screen), or soon if it can't tell. */
+export function whenIdle(fn: () => void) {
+  const w = globalThis as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => void };
+  if (w.requestIdleCallback) w.requestIdleCallback(fn, { timeout: 4000 });
+  else setTimeout(fn, 1200);
+}
+
+/** Fetch data files quietly into the browser's cache, at low priority, for a page that may come next. */
+export function prefetch(paths: string[]) {
+  for (const p of paths) fetch(dataUrl(p), { priority: "low" } as RequestInit).catch(() => undefined);
+}
 
 /** Why the data didn't load: not built (or not on this site), or the connection failed. */
 export class DataError extends Error {
@@ -55,7 +100,7 @@ export class DataError extends Error {
 async function get(url: string): Promise<Response> {
   let r: Response;
   try {
-    r = await fetch(url);
+    r = await fetch(versioned(url));
   } catch {
     throw new DataError("network", url);
   }
@@ -63,7 +108,13 @@ async function get(url: string): Promise<Response> {
   return r;
 }
 export const getJson = <T,>(url: string) => get(url).then((r) => r.json() as Promise<T>);
-export const getBytes = (url: string) => get(url).then((r) => r.arrayBuffer());
+/** A binary data file: in a build, its gzipped copy (.bin.gz), unpacked. */
+export const getBytes = (url: string) =>
+  PACKED && url.endsWith(".bin")
+    ? get(`${url}.gz`)
+        .then((r) => r.arrayBuffer())
+        .then(unpack)
+    : get(url).then((r) => r.arrayBuffer());
 
 /** loadMap, fetched once per map (a failed load is forgotten, so it can be retried). */
 export function loadMapCached(name: string): Promise<MapData> {
@@ -72,6 +123,18 @@ export function loadMapCached(name: string): Promise<MapData> {
     p = loadMap(name);
     mapCache.set(name, p);
     p.catch(() => mapCache.delete(name));
+  }
+  return p;
+}
+
+const outlineCache = new Map<string, Promise<MapJson>>();
+/** Only a map's map.json (its outline, for a thumbnail): the sightlines load when the map is picked. */
+export function loadMapJsonCached(name: string): Promise<MapJson> {
+  let p = outlineCache.get(name);
+  if (!p) {
+    p = getJson<MapJson>(`${DATA_ROOT}/${name}/map.json`);
+    outlineCache.set(name, p);
+    p.catch(() => outlineCache.delete(name));
   }
   return p;
 }
