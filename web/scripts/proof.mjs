@@ -122,6 +122,32 @@ const SETS = {
       await p.waitForTimeout(1800);
     }],
   ],
+  junie: [
+    ["lab-team-menu", async (p) => {
+      await p.goto("about:blank");
+      await p.goto(base + "/#/lab");
+      await p.waitForFunction(() => window.__lab?.team && !window.__lab.loading);
+      await p.locator(".sentence .dd-btn").nth(2).click();
+      await p.waitForTimeout(500);
+    }],
+    ["scout-filter-panel", async (p) => {
+      await p.goto("about:blank");
+      await p.goto(base + "/#/scout");
+      await p.waitForTimeout(3500);
+      await p.click(".fp-btn");
+      await p.waitForTimeout(500);
+    }],
+    ["scout-side-menu-keyboard", async (p) => {
+      await p.goto("about:blank");
+      await p.goto(base + "/#/scout");
+      await p.waitForTimeout(3500);
+      await p.locator(".split-side .dd-btn").nth(1).focus();
+      await p.keyboard.press("Enter");
+      await p.waitForTimeout(300);
+      await p.keyboard.press("ArrowDown");
+      await p.waitForTimeout(300);
+    }],
+  ],
   part3to5: [
     ["scout-watch-replay", async (p) => {
       await p.goto(base + "/#/scout");

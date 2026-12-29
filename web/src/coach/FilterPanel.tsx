@@ -59,7 +59,7 @@ export function FilterPanel({
       </button>
       {open && opts && (
         <div className="fp-panel" role="dialog" aria-label={copy.filters.button} ref={panel}>
-          <FilterBody coach={coach} side={side} pick={pick} onChange={onChange} left={left} extra={extra} />
+          <FilterBody coach={coach} side={side} pick={pick} onChange={onChange} left={left} extra={extra} done={() => setOpen(false)} />
         </div>
       )}
     </div>
@@ -67,7 +67,24 @@ export function FilterPanel({
 }
 
 /** The filter sections themselves, for the Scout popup and the Lab's Filters tool. */
-export function FilterBody({ coach, side, pick, onChange, left, extra }: { coach: CoachData | null; side: Side; pick: Pick; onChange: (p: Pick) => void; left: number; extra?: ReactNode }) {
+export function FilterBody({
+  coach,
+  side,
+  pick,
+  onChange,
+  left,
+  extra,
+  done,
+}: {
+  coach: CoachData | null;
+  side: Side;
+  pick: Pick;
+  onChange: (p: Pick) => void;
+  left: number;
+  extra?: ReactNode;
+  /** the popup's own close button (it can sit over the Filters button when it moves up to fit) */
+  done?: () => void;
+}) {
   const opts = useMemo(() => (coach ? filterOptions(coach, side) : null), [coach, side]);
   if (!opts) return null;
   const total = opts.rounds;
@@ -92,6 +109,11 @@ export function FilterBody({ coach, side, pick, onChange, left, extra }: { coach
         {(on || extra) && (
           <button type="button" className="linkish" onClick={() => onChange({ ...NO_PICK, side })}>
             {copy.filters.clear}
+          </button>
+        )}
+        {done && (
+          <button type="button" className="fp-done" onClick={done}>
+            {copy.filters.done}
           </button>
         )}
       </div>

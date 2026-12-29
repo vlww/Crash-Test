@@ -169,6 +169,7 @@ export const copy = {
     clear: "Clear",
     when: "When",
     buy: "Buy",
+    done: "Done",
     buys: { pistol: "Pistol rounds", full: "Full buys", eco: "Ecos" } as Record<string, string>,
     recent: "Their last 6 months",
     players: "Players",
@@ -235,7 +236,7 @@ export const copy = {
     label: "Change map or team",
     search: "Search teams",
     rounds: (n: number) => `${n} rounds`,
-    gcRounds: (n: number) => `Game Changers, ${n} rounds`,
+    gc: "Game Changers",
     none: "No team by that name",
   },
 

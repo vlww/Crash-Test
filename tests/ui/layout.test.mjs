@@ -11,8 +11,8 @@ const require = createRequire(new URL("../../web/package.json", import.meta.url)
 const { chromium } = require("playwright");
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const web = path.join(root, "web");
-const port = process.env.UI_TEST_PORT ?? "5299";
-const base = `http://127.0.0.1:${port}`;
+const port = process.env.UI_TEST_PORT ?? "5199";
+let base = `http://127.0.0.1:${port}`;
 const viewports = [
   [1359, 769],
   [1440, 760],
@@ -30,6 +30,17 @@ function rawDataDir() {
 }
 
 async function startServer(dataDir) {
+  // the app may already be running on this port (npm run dev listens on localhost): use it as it is
+  for (const host of ["127.0.0.1", "localhost"]) {
+    try {
+      if ((await fetch(`http://${host}:${port}`)).ok) {
+        base = `http://${host}:${port}`;
+        return null;
+      }
+    } catch {
+      // nothing there: try the next, then start one
+    }
+  }
   const server = spawn(path.join(web, "node_modules/.bin/vite"), ["--host", "127.0.0.1", "--port", port, "--strictPort"], {
     cwd: web,
     env: { ...process.env, STL_DATA_DIR: dataDir },
@@ -171,9 +182,11 @@ const keyboardCheck = () => {
 test("all pages, menus, and panels fit and work by keyboard at every target viewport", async () => {
   const dataDir = rawDataDir();
   assert.ok(fs.existsSync(dataDir), `STL_DATA_DIR does not exist: ${dataDir}`);
-  assert.ok(fs.existsSync(path.join(web, "public/data/haven/map.json")), "copy processed data to web/public/data before running this test");
+  // the dev server serves data/build (the full build), else web/public/data (the demo copy)
+  const dataRoot = [path.join(root, "data/build"), path.join(web, "public/data")].find((d) => fs.existsSync(path.join(d, "haven/map.json")));
+  assert.ok(dataRoot, "build the data (see the README) or copy processed data to web/public/data before running this test");
   for (const team of ["96", "3429"]) {
-    assert.ok(fs.existsSync(path.join(web, `public/data/haven/teams/${team}.coach.json`)), `copy processed Haven team ${team} coach data to web/public/data before running this test`);
+    assert.ok(fs.existsSync(path.join(dataRoot, `haven/teams/${team}.coach.json`)), `processed Haven team ${team} coach data is missing from ${dataRoot}`);
   }
 
   const server = await startServer(dataDir);
@@ -309,14 +322,14 @@ test("all pages, menus, and panels fit and work by keyboard at every target view
           await page.keyboard.press("Escape");
         }
         for (const [index, view] of ["habits", "operator", "watch"].entries()) {
-          await audit(`scout-${view}`, async () => page.locator('[role="tab"]').nth(index).click());
+          await audit(`scout-${view}`, async () => page.locator(".view-btn").nth(index).click());
         }
         await audit("scout-attack", async () => {
           await page.locator(".split-side .dd-btn").nth(1).click();
           await page.locator(".dd-menu").waitFor({ timeout: 5000 });
           await page.locator('.dd-menu [role="option"]').nth(1).click();
-          await page.locator('[role="tab"]').first().waitFor({ timeout: 5000 });
-          await page.locator('[role="tab"]').first().click();
+          await page.locator(".view-btn").first().waitFor({ timeout: 5000 });
+          await page.locator(".view-btn").first().click();
         });
         await audit("scout-every-team", async () => {
           await page.locator(".split-side .dd-btn").first().click();
@@ -339,8 +352,10 @@ test("all pages, menus, and panels fit and work by keyboard at every target view
     }
   } finally {
     await browser.close();
-    server.kill("SIGTERM");
-    await Promise.race([once(server, "exit"), new Promise((resolve) => setTimeout(resolve, 2000))]);
+    if (server) {
+      server.kill("SIGTERM");
+      await Promise.race([once(server, "exit"), new Promise((resolve) => setTimeout(resolve, 2000))]);
+    }
   }
 
   assert.equal(findings.length, 0, `UI audit found ${findings.length} issue(s):\n${findings.join("\n")}`);

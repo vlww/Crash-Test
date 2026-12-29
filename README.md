@@ -127,16 +127,18 @@ Add `?demo=1` to the URL for a fixed, repeatable sequence for recording the vide
 
 **Tests:** `npm run check` (types, lint, and unit tests: engine parity, the score and its exploit test, the winner pick, setup areas, the coach numbers, How It Works' one-step scrolling, the report's overlap check) and, in `pipeline/`, `uv run ruff check . && uv run pytest`. Both run in CI (`.github/workflows/checks.yml`) without the match data.
 
-With the data built: `npm run numbers` re-runs every test that produces a published number (about 3 minutes, timed in a fresh clone) and checks that the README and docs agree, and `npm run task:walls` checks that nothing sits on a wall. With the app running (`web/scripts/`):
+With the data built: `npm run numbers` re-runs every test that produces a published number (about 3 minutes, timed in a fresh clone) and checks that the README and docs agree, `npm run task:walls` checks that nothing sits on a wall, and `npm run test:ui` (Junie's suite, `tests/ui/`) opens every page, menu, panel and How It Works step at five window sizes and checks scrolling, clipped or overlapping text and keyboard reach. With the app running (`web/scripts/`):
 
 | Script | Checks |
 |---|---|
-| `report-check.mjs` | 27 crash and scouting reports, no overlapping text, rendered to PNG |
+| `report-check.mjs` | 34 crash and scouting reports on all five maps, no overlapping text, rendered to PNG |
 | `audit.mjs` | every screen, menu and panel at six window sizes: nothing clipped, nothing off screen, no stranded words |
 | `a11y.mjs` | axe-core (WCAG 2.1 AA) on every main state, and a visible focus ring on every control reached with Tab |
 | `contrast.mjs` | text contrast measured on the rendered page, where the sky is a canvas a checker can't see |
 | `resilience.mjs` | no blank screen with no data, no network, an old browser or a slow connection |
-| `how-steps.mjs` | How It Works: one step per trackpad swipe, mouse notch, key or touch |
+| `how-steps.mjs` | How It Works: one slide per gesture (a flick, a steady, slow, uneven or 5 s scroll, one huge delta), down and up, and two gestures 600 ms apart are two; keys, dots and touch |
+| `share-link.mjs` | Copy link: every part of a plan comes back in a fresh browser, and broken links fall back safely |
+| `demo-captions.mjs` | `?demo=1`: every caption on one line, covering nothing, and the report's close-ups |
 | `first-minute.mjs` | the first minute as a new visitor, five times, with real clicks |
 | `perf.mjs` | frame times of every animation and the speed of edits, Improve and the best way in (on the production build) |
 

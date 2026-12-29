@@ -11,7 +11,7 @@ import { Icon } from "../ui/Icon";
 import { IslandCanvas } from "../ui/IslandCanvas";
 import { loadProblem, Problem } from "../ui/Problem";
 import { SkyBackdrop } from "../ui/SkyBackdrop";
-import { Dropdown, keepInside, MapMenu, TeamMenu, cap } from "../ui/Sentence";
+import { Dropdown, keepInside, MapMenu, RouteMenu, TeamMenu, cap } from "../ui/Sentence";
 import { shortName } from "../ui/teams";
 import type { View } from "../render/view";
 import { fz } from "../ui/scale";
@@ -35,6 +35,7 @@ import {
   type CoachData,
   type Habit,
   type Pick,
+  type Side,
   type Watch,
   whyText,
 } from "../coach/model";
@@ -779,26 +780,22 @@ export function Scout() {
               ) : (
                 <Dropdown label="Side" size="small" value={side === "d" ? copy.coach.defend : copy.coach.attack}>
                   {(close) => (
-                    <span className="dd-list" role="listbox" aria-label="Side">
-                      {(["d", "a"] as const).map((s) => (
-                        <li
-                          key={s}
-                          role="option"
-                          aria-selected={side === s}
-                          className={side === s ? "current" : undefined}
-                          onClick={() => {
-                            close();
-                            setPick({ ...NO_PICK, side: s });
-                            setSel(null);
-                            setAbSel(null);
-                            setWatchSel(-1);
-                            setReplay(null);
-                          }}
-                        >
-                          <span>{s === "d" ? copy.coach.defend : copy.coach.attack}</span>
-                        </li>
-                      ))}
-                    </span>
+                    <RouteMenu
+                      label="Side"
+                      choices={[
+                        { id: "d", label: copy.coach.defend },
+                        { id: "a", label: copy.coach.attack },
+                      ]}
+                      current={side}
+                      close={close}
+                      onPick={(id) => {
+                        setPick({ ...NO_PICK, side: id as Side });
+                        setSel(null);
+                        setAbSel(null);
+                        setWatchSel(-1);
+                        setReplay(null);
+                      }}
+                    />
                   )}
                 </Dropdown>
               )}{" "}

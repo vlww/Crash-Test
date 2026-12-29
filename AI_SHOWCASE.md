@@ -5,7 +5,11 @@ Only facts that `docs/build-log.md`, `docs/decisions.md` and the git history sup
 ## The tools
 
 - **Claude Code** (Claude Opus 5.5), running as an agent session started from **JetBrains Air**, on the WebStorm project. It wrote the pipeline, the app, the tests, the checks and the docs, working from written briefs and running everything it built.
-- **JetBrains Junie**, in separate git worktrees of the same repository, took three self-contained jobs: the UI tests in `tests/ui/`, the "Copy link" feature, and the maps Split and Ascent. **[Your words: what Junie delivered, what you kept, and what its tests found. Fill this in once its work is merged.]**
+- **JetBrains Junie**, in separate git worktrees of the same repository, took three self-contained jobs, merged unchanged as three commits:
+  - **Copy link** (`ccc1fca`): a plan packed into a versioned, validated link, with a fallback when the clipboard or the team isn't there, and unit tests. On merge, Claude Code put the ports back to 5199, made links work on the new maps and carry the Buy filter, made broken links say so, and tested it in a browser with data, which Junie couldn't do.
+  - **Split and Ascent** (`f18fd4b`): the two maps in the pipeline, the picker and the wall check, with a test and the README's sightline numbers for both. The rebuild reproduced those numbers exactly; Claude Code then ran every evaluation on five maps and updated every number that changed.
+  - **UI tests** (`9efb02d`): a Chrome suite that opens every page, menu, panel and How It Works step at five window sizes and checks scrolling, clipped or overlapping text, popups and keyboard reach. **Its test caught a real bug**: Scout's Side menu couldn't be used from the keyboard. Claude Code fixed it, adapted the suite to the current app, and fixed what the suite then caught (menus and the filter panel scrolling inside themselves); it passes at all five sizes. Details in `docs/build-log.md`.
+  - **[Your words: how you set Junie's tasks up and what you thought of the result.]**
 - **WebStorm**: the project's shared run configurations live in `.run/` (App, Checks, Unit tests, Pipeline, Demo build, Numbers), and `.junie/guidelines.md` gives Junie the project's real rules.
 - **[Your words: anything else you used, such as AI Assistant in the editor, and for what.]**
 
@@ -22,7 +26,7 @@ These are the moments where checking the work changed the result. Each is record
 ## How the work was checked
 
 - Unit tests for the engine, the score, the search, setup areas, the coach numbers and the report layout; pipeline tests on synthetic feeds; a TypeScript engine that matches a Python reference exactly.
-- Scripts that open every screen, menu and panel at six window sizes, build 27 reports and check that no text overlaps, run accessibility and contrast checks, and make sure no failure shows a blank screen.
+- Scripts that open every screen, menu and panel at six window sizes, build 34 reports on five maps and check that no text overlaps, run accessibility and contrast checks, and make sure no failure shows a blank screen.
 - Fresh-eyes reviews by new agents who saw only screenshots, and a fresh clone that followed only the README.
 
 ## What the human did

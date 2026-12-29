@@ -77,7 +77,7 @@ A mark for habits that are new, growing or fading in the newest third of a team'
 
 - The browser engine (TypeScript) and a Python reference give identical results on a shared synthetic fixture, censoring included (`tests/fixtures/contact_cases.json`).
 - Nothing touches a wall: routes, improved plans, every recorded position and the map marks, on all five maps (`npm run task:walls`).
-- 19 crash reports and 8 scouting reports (long names, long events, 0%, 50%, 100%, five players, smokes, filters, a thin team, both sides) are built and checked for overlapping text (`node scripts/report-check.mjs`).
+- 23 crash reports and 11 scouting reports on all five maps (long names, long events, 0%, 50%, 100%, five players, smokes, filters, a thin team, both sides) are built and checked for overlapping text (`node scripts/report-check.mjs`).
 
 ## Limits
 

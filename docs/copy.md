@@ -183,6 +183,7 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | clear | Clear |
 | when | When |
 | buy | Buy |
+| done | Done |
 | buys.pistol | Pistol rounds |
 | buys.full | Full buys |
 | buys.eco | Ecos |
@@ -256,5 +257,5 @@ Every visible string. Generated from `web/src/copy.ts` by `node scripts/copy-doc
 | label | Change map or team |
 | search | Search teams |
 | rounds | {n} rounds |
-| gcRounds | Game Changers, {n} rounds |
+| gc | Game Changers |
 | none | No team by that name |

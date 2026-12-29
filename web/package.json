@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:ui": "node --test ../tests/ui/layout.test.mjs",
     "typecheck": "tsc --noEmit",
     "build:demo": "node scripts/demo-data.mjs && tsc --noEmit && vite build",
     "shots": "node scripts/shot.mjs /",
