@@ -222,14 +222,14 @@ export function How() {
       const p = shown + 0.5 - 1;
       const v = view!;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const night = clamp((p + 0.5) / 1.0) * clamp(1 - (p - 2.6) / 1.2);
+      const night = clamp((p + 0.5) / 1.0) * clamp(1 - (p - 2.6) / 0.9);
       sky.draw(ctx, 0.35 + night * 0.65, t, reduced);
       ctx.fillStyle = `rgba(3, 8, 30, ${night * 0.55})`;
       ctx.fillRect(0, 0, w, h);
 
       // 2-3: kill lines, one, then a hundred, then all of them
       const n = p < 1 ? 0 : p < 2 ? 1 : Math.floor(Math.pow(clamp(p - 2), 1.8) * scene.lines.length) + 1;
-      const glow = clamp(1 - (p - 3.2) / 0.8);
+      const glow = clamp(1 - (p - 2.7) / 0.8);
       if (n > 0 && glow > 0) {
         // the fights glow brighter as they build up: a sharp layer plus a soft bloom, redrawn only
         // when the number of lines changes
@@ -251,7 +251,7 @@ export function How() {
         }
       }
       // 4: the glow hardens into the island
-      const isl = ease(clamp((p - 2.9) / 1.0));
+      const isl = ease(clamp((p - 2.7) / 0.8));
       if (isl > 0 && island) {
         ctx.globalAlpha = isl;
         if (w && h) ctx.drawImage(island.canvas as HTMLCanvasElement, 0, 0, w, h);
