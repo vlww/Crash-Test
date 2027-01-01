@@ -2,11 +2,9 @@
 
 > **Crash Test** lets VALORANT teams test an attack against every round their opponent defended on that map. It shows where they would get spotted, suggests a better plan and scouts the opponent.
 
-| Live Demo | Project Code | Methodology | Bonus Prize |
-|:---:|:---:|:---:|:---:|
-| [**Open Crash Test**](https://crash-test-cloud9.vercel.app) | [GitHub Repository](https://github.com/vlww/Crash-Test) | [How it was tested](https://github.com/vlww/Crash-Test/blob/main/docs/methodology.md) | [AI Workflow Story](https://github.com/vlww/Crash-Test/blob/main/AI_SHOWCASE.md) |
-
-**Category 1:** VALORANT Tactical Scouting, Utility Placement & Operator Profiler
+| Live Demo | Project Code | Bonus Prize |
+|:---:|:---:|:---:|
+| [**Open Crash Test**](https://crash-test-cloud9.vercel.app) | [GitHub Repository](https://github.com/vlww/Crash-Test) | [AI Workflow Story](https://github.com/vlww/Crash-Test/blob/main/AI_SHOWCASE.md) |
 
 ![Launching an attack](https://raw.githubusercontent.com/vlww/Crash-Test/main/devpost/clips/launch.avif)
 *Testing an attack on Haven against 130 rounds G2 defended*
@@ -464,7 +462,3 @@ Most of my challenges came from numbers that looked right but weren't.
 | 4 | Press **Beat this setup** | A plan that avoids the trap |
 | 5 | Press **Get report** | A one-page PDF of the plan |
 | 6 | Press **?** in the top right | How the map was built |
-
----
-
-*Match data provided by GRID. Crash Test isn't endorsed by Riot Games, Cloud9 or JetBrains. VALORANT is a trademark of Riot Games, Inc.*
